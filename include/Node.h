@@ -16,7 +16,7 @@ class QueryResult;
 class Node
 {
 public:
-	using AttributeList = std::vector<std::pair<std::string, std::string>>;
+	using AttributeList = std::unordered_map<std::string, std::string>;
 
 	Node() = delete;
 	Node(xmlNodePtr node) : node_(node) {}

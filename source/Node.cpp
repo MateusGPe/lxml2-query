@@ -184,7 +184,9 @@ Node::AttributeList Node::Attributes() const
 
 	while (attr && attr->name && attr->children)
 	{
-		attributes.emplace_back(std::string(reinterpret_cast<const char *>(attr->name)), GetPropNodeValue(node_->doc, attr->children));
+		std::string_view attr_name(reinterpret_cast<const char *>(attr->name));
+
+		attributes[toLower(attr_name)] = GetPropNodeValue(node_->doc, attr->children);
 		attr = attr->next;
 	}
 	return attributes;
