@@ -18,9 +18,9 @@ jobs:
           - os: ubuntu-latest
             cmake_args: "-DLXML2_QUERY_TESTS=ON"
           - os: macos-latest
-            cmake_args: "-DLXML2_QUERY_TESTS=ON"
+            cmake_args: "-DLXML2_QUERY_TESTS=ON -DLibXml2_ROOT=/opt/homebrew/opt/libxml2"
           - os: windows-latest
-            cmake_args: "-DLXML2_QUERY_TESTS=ON"
+            cmake_args: "-DLXML2_QUERY_TESTS=ON -DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake"
 
     steps:
     - uses: actions/checkout@v4
@@ -46,8 +46,6 @@ jobs:
         cmake -B build
         -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
         ${{ matrix.cmake_args }}
-        ${{ runner.os == 'macOS' && format('-DLibXml2_ROOT={0}', '/opt/homebrew/opt/libxml2') || '' }}
-        ${{ runner.os == 'Windows' && format('-DCMAKE_TOOLCHAIN_FILE={0}/scripts/buildsystems/vcpkg.cmake', env.VCPKG_INSTALLATION_ROOT) || '' }}
 
     - name: Build
       run: cmake --build build --config ${{ matrix.build_type }}

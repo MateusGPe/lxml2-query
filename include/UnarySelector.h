@@ -14,7 +14,7 @@ public:
 
     UnarySelector() = delete;
     UnarySelector(Operator _operator, SelectorPtr selector) : selector_(selector), operator_(_operator) {}
-    ~UnarySelector() = default;
+    ~UnarySelector() override = default;
     bool matches(xmlNodePtr node) const override;
     std::string toString() const override;
 

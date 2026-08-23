@@ -16,7 +16,7 @@ public:
 
     Selector() = default;
     virtual bool matches(xmlNodePtr) const { return true; }
-    virtual std::string toString() const { return "*"; };
+    virtual std::string toString() const { return "*"; }
     virtual NodeSet Filter(NodeSet nodes) const;
     virtual NodeSet MatchAll(xmlNodePtr node) const;
     virtual ~Selector() = default;

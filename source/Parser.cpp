@@ -276,13 +276,15 @@ SelectorPtr SelectorParser::ParsePseudoclassSelector()
     SelectorType type = it->second;
 
 #define CONSUME_PARENS_AND_CHECK(T)                                                                      \
-    if (lx_.TryConsumeSpaced<true>('('))                                                                 \
-    {                                                                                                    \
-        if (!lx_.TryConsumeSpaced<false>(')'))                                                           \
+    do {                                                                                                 \
+        if (lx_.TryConsumeSpaced<true>('('))                                                             \
         {                                                                                                \
-            throw lxml2::ParseException("PseudoClass (" #T "): expected ')' but didn't find it", lx_.GetOffset()); \
+            if (!lx_.TryConsumeSpaced<false>(')'))                                                       \
+            {                                                                                            \
+                throw lxml2::ParseException("PseudoClass (" #T "): expected ')' but didn't find it", lx_.GetOffset()); \
+            }                                                                                            \
         }                                                                                                \
-    }
+    } while (0)
 
     switch (type)
     {

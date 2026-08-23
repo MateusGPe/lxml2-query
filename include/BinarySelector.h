@@ -18,7 +18,7 @@ public:
     BinarySelector() = delete;
     BinarySelector(Operator _operator, SelectorPtr lselector, SelectorPtr rselector) : lselector_(lselector), rselector_(rselector), operator_(_operator), adjacent_(false) {}
     BinarySelector(SelectorPtr lselector, SelectorPtr rselector, bool adjacent) : lselector_(lselector), rselector_(rselector), operator_(Operator::Adjacent), adjacent_(adjacent) {}
-    ~BinarySelector() = default;
+    ~BinarySelector() override = default;
     bool matches(xmlNodePtr node) const override;
 
     std::string toString() const override;
