@@ -2,7 +2,7 @@
 
 #include "Selector.h"
 
-class TagSelector : public Selector
+class LXQ_API TagSelector : public Selector
 {
 public:
     enum class Operator

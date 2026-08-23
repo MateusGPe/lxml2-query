@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 #include "TestsUtils.hpp"
-//#include <sstream>
+#include "Document.h"
+#include "Exceptions.h"
+#include <sstream>
 
 namespace lxml2query
 {
@@ -74,5 +76,37 @@ namespace lxml2query
 		Document doc;
 		ASSERT_TRUE(doc.parseMemory(large_html.str()));
 		ASSERT_TRUE(doc.isValid());
+	}
+
+	TEST(DocumentTest, parseXmlMemory_ValidXml)
+	{
+		const std::string input_xml = "<catalog><book id='bk101'><title>XML Developer's Guide</title></book></catalog>";
+		Document doc;
+		ASSERT_TRUE(doc.parseXmlMemory(input_xml));
+		ASSERT_TRUE(doc.isValid());
+		QueryResult res = doc.Find("book#bk101 title");
+		EXPECT_EQ(res.size(), 1);
+		EXPECT_EQ(res.at(0)->Text(), "XML Developer's Guide");
+	}
+
+	TEST(DocumentTest, UninitializedThrowsDocumentException)
+	{
+		Document doc;
+		EXPECT_THROW(doc.Find("div"), lxml2::DocumentException);
+	}
+
+	TEST(DocumentTest, MoveSemantics)
+	{
+		Document doc1;
+		ASSERT_TRUE(doc1.parseMemory("<div class='hello'>World</div>"));
+		ASSERT_TRUE(doc1.isValid());
+
+		Document doc2 = std::move(doc1);
+		EXPECT_FALSE(doc1.isValid());
+		EXPECT_TRUE(doc2.isValid());
+
+		QueryResult res = doc2.Find(".hello");
+		EXPECT_EQ(res.size(), 1);
+		EXPECT_EQ(res.at(0)->Text(), "World");
 	}
 } // namespace lxml2query

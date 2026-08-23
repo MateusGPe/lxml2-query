@@ -1,10 +1,30 @@
 #include "TextSelector.h"
 #include "Node.h"
+#include "Exceptions.h"
+
+TextSelector::TextSelector(Operator _operator, std::string_view value)
+	: value_(value), operator_(_operator)
+{
+	if (operator_ == Operator::Matches || operator_ == Operator::MatchesOwn)
+	{
+		try
+		{
+			regex_ = std::regex(std::string(value), std::regex::ECMAScript);
+		}
+		catch (const std::regex_error &e)
+		{
+			throw lxml2::InvalidSelectorException(std::string("Invalid regular expression '") + std::string(value) + "': " + e.what());
+		}
+	}
+}
 
 bool TextSelector::matches(xmlNodePtr node) const
 {
 	if (!node)
+	{
 		return false;
+	}
+
 	std::string text;
 	switch (operator_)
 	{
@@ -17,12 +37,20 @@ bool TextSelector::matches(xmlNodePtr node) const
 	case Operator::Matches:
 	{
 		text = NodeText(node);
-		return std::regex_search(text, std::regex(value_));
+		if (regex_.has_value())
+		{
+			return std::regex_search(text, *regex_);
+		}
+		return false;
 	}
 	case Operator::MatchesOwn:
 	{
 		text = NodeOwnText(node);
-		return std::regex_search(text, std::regex(value_));
+		if (regex_.has_value())
+		{
+			return std::regex_search(text, *regex_);
+		}
+		return false;
 	}
 	default:
 		return false;

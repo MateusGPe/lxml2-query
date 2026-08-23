@@ -37,10 +37,33 @@ set(INSTALL_GTEST
 add_subdirectory(${CMAKE_CURRENT_BINARY_DIR}/googletest-src
                  ${CMAKE_CURRENT_BINARY_DIR}/googletest-build EXCLUDE_FROM_ALL)
 
-file(GLOB_RECURSE TEST_SOURCES
-    ${CMAKE_CURRENT_SOURCE_DIR}/*.cpp)
+if(LXML2_QUERY_TESTS)
+  file(GLOB TEST_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/*Test.cpp)
 
-add_executable(lxml2-query-test ${TEST_SOURCES})
-target_link_libraries(lxml2-query-test gtest_main lxml2-query)
+  add_executable(lxml2-query-test ${TEST_SOURCES})
+  target_link_libraries(lxml2-query-test gtest_main lxml2-query)
 
-gtest_discover_tests(lxml2-query-test)
+  if(LXML2_QUERY_SANITIZE)
+    if(MSVC)
+      target_compile_options(lxml2-query-test PUBLIC /fsanitize=address)
+    else()
+      target_compile_options(lxml2-query-test PUBLIC -fsanitize=address,undefined -fno-omit-frame-pointer)
+      target_link_options(lxml2-query-test PUBLIC -fsanitize=address,undefined)
+    endif()
+  endif()
+
+  gtest_discover_tests(lxml2-query-test)
+endif()
+
+if(LXML2_QUERY_FUZZING)
+  add_executable(fuzz-parser FuzzParser.cpp)
+  target_link_libraries(fuzz-parser lxml2-query)
+  if(LXML2_QUERY_SANITIZE)
+    if(MSVC)
+      target_compile_options(fuzz-parser PUBLIC /fsanitize=address)
+    else()
+      target_compile_options(fuzz-parser PUBLIC -fsanitize=address,undefined -fno-omit-frame-pointer)
+      target_link_options(fuzz-parser PUBLIC -fsanitize=address,undefined)
+    endif()
+  endif()
+endif()

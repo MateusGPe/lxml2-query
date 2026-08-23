@@ -1,122 +1,144 @@
 #include "AttributeSelector.h"
 #include "Node.h"
+#include "Exceptions.h"
 #include <iomanip>
-#include <iostream>
+#include <sstream>
+
+AttributeSelector::AttributeSelector(Operator _operator, std::string_view key, std::string_view value, bool sensitive)
+    : key_(toLower(key)),
+      value_(sensitive ? toLower(value) : std::string(value)),
+      operator_(_operator),
+      icase_(sensitive)
+{
+    if (operator_ == Operator::Regex)
+    {
+        try
+        {
+            auto flags = std::regex::ECMAScript;
+            if (icase_)
+            {
+                flags |= std::regex::icase;
+            }
+            regex_ = std::regex(std::string(value), flags);
+        }
+        catch (const std::regex_error &e)
+        {
+            throw lxml2::InvalidSelectorException(std::string("Invalid regular expression '") + std::string(value) + "': " + e.what());
+        }
+    }
+}
 
 bool AttributeSelector::matches(xmlNodePtr node) const
 {
-	if (!node)
-	{
-		return false;
-	}
-	if (node->type != XML_ELEMENT_NODE)
-	{
-		return false;
-	}
+    if (!node || node->type != XML_ELEMENT_NODE)
+    {
+        return false;
+    }
 
-	xmlAttr *attr = node->properties;
+    xmlAttr *attr = node->properties;
 
-	while (attr && attr->name && attr->children)
-	{
-		/*if (key_ == "data-中文")
-		{
-			std::cout << "[UTF-8]: v:'" << toLower(normalizeHtmlText((char *)attr->name)) << "' r:'" << key_ << "' " << std::endl;
-		}*/
-		if (key_ != toLower(normalizeHtmlText(reinterpret_cast<const char*>(attr->name))))
-		{
-			attr = attr->next;
-			continue;
-		}
+    while (attr && attr->name)
+    {
+        if (key_ != toLower(normalizeHtmlText(reinterpret_cast<const char *>(attr->name))))
+        {
+            attr = attr->next;
+            continue;
+        }
 
-		std::string value((GetPropNodeValue(node->doc, attr->children)));
+        if (operator_ == Operator::Exists)
+        {
+            return true;
+        }
 
-		if (icase_)
-		{
-			std::transform(value.begin(), value.end(), value.begin(), [](unsigned char c)
-						   { return std::tolower(c); });
-		}
+        std::string value(GetPropNodeValue(node->doc, attr->children));
 
-		switch (operator_)
-		{
-		case Operator::Exists:
-			return true;
-		case Operator::Equals:
-			return value_ == value;
-		case Operator::Includes:
-			return Includes(value, value_);
-		case Operator::DashMatch:
-			if (value_ == value)
-			{
-				return true;
-			}
-			if (value.size() < value_.size())
-			{
-				return false;
-			}
-			return value.substr(0, value_.size()) == value_ && value[value_.size()] == '-';
-		case Operator::Prefix:
-			return value.size() >= value_.size() && value.substr(0, value_.size()) == value_;
-		case Operator::Suffix:
-			// std::cout << "value: " << value << " value_: " << value_ << std::endl;
-			return value.size() >= value_.size() && value.substr(value.size() - value_.size()) == value_;
-		case Operator::SubString:
-			return value.find(value_) != std::string::npos;
-		case Operator::Regex:
-			return std::regex_search(value, std::regex(value_));
-		default:
-			return false;
-		}
+        if (icase_ && operator_ != Operator::Regex)
+        {
+            value = toLower(value);
+        }
 
-		attr = attr->next;
-	}
-	return false;
+        switch (operator_)
+        {
+        case Operator::Exists:
+            return true;
+        case Operator::Equals:
+            return value_ == value;
+        case Operator::Includes:
+            return Includes(value, value_);
+        case Operator::DashMatch:
+            if (value_ == value)
+            {
+                return true;
+            }
+            if (value.size() < value_.size())
+            {
+                return false;
+            }
+            return value.substr(0, value_.size()) == value_ && value[value_.size()] == '-';
+        case Operator::Prefix:
+            return value.size() >= value_.size() && value.substr(0, value_.size()) == value_;
+        case Operator::Suffix:
+            return value.size() >= value_.size() && value.substr(value.size() - value_.size()) == value_;
+        case Operator::SubString:
+            return value.find(value_) != std::string::npos;
+        case Operator::Regex:
+            if (regex_.has_value())
+            {
+                return std::regex_search(value, *regex_);
+            }
+            return false;
+        default:
+            return false;
+        }
+    }
+    return false;
 }
 
 std::string AttributeSelector::toString() const
 {
-	std::stringstream ss;
+    std::stringstream ss;
 
-	ss << "[" << key_;
-	switch (operator_)
-	{
-	case Operator::Exists:
-		return ss.str() + "]";
-	case Operator::Equals:
-		if (key_ == "id")
-		{
-			return "#" + value_;
-		}
-		ss << "=";
-		break;
-	case Operator::Includes:
-		if (key_ == "class")
-		{
-			return "." + value_;
-		}
-		ss << "~=";
-		break;
-	case Operator::DashMatch:
-		ss << "|=";
-		break;
-	case Operator::Prefix:
-		ss << "^=";
-		break;
-	case Operator::Suffix:
-		ss << "$=";
-		break;
-	case Operator::SubString:
-		ss << "*=";
-		break;
-	case Operator::Regex:
-		ss << "#=";
-		break;
-	default:
-		break;
-	}
-	ss << std::quoted(value_);
-	if (!icase_)
-	{
-		ss << "s";
-	}
-	return ss.str() + "]";
+    ss << "[" << key_;
+    switch (operator_)
+    {
+    case Operator::Exists:
+        return ss.str() + "]";
+    case Operator::Equals:
+        if (key_ == "id")
+        {
+            return "#" + value_;
+        }
+        ss << "=";
+        break;
+    case Operator::Includes:
+        if (key_ == "class")
+        {
+            return "." + value_;
+        }
+        ss << "~=";
+        break;
+    case Operator::DashMatch:
+        ss << "|=";
+        break;
+    case Operator::Prefix:
+        ss << "^=";
+        break;
+    case Operator::Suffix:
+        ss << "$=";
+        break;
+    case Operator::SubString:
+        ss << "*=";
+        break;
+    case Operator::Regex:
+        ss << "#=";
+        break;
+    default:
+        break;
+    }
+    ss << std::quoted(value_);
+    if (!icase_)
+    {
+        ss << "s";
+    }
+    return ss.str() + "]";
 }

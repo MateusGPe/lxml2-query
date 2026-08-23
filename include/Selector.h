@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Platform.h"
 #include <libxml/HTMLparser.h>
 #include <libxml/tree.h>
 #include <set>
@@ -8,7 +9,7 @@
 #include <regex>
 #include <memory>
 
-class Selector
+class LXQ_API Selector
 {
 public:
     using NodeSet = std::set<xmlNodePtr>;

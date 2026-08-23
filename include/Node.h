@@ -5,63 +5,71 @@
 
 #include <optional>
 #include <string>
-#include <functional>
-#include <locale>
+#include <string_view>
+#include <vector>
+#include <unordered_map>
 
+#include "Platform.h"
 #include "Selector.h"
 #include "Helpers.h"
 
 class QueryResult;
 
-class Node
+class LXQ_API Node
 {
 public:
 	using AttributeList = std::unordered_map<std::string, std::string>;
 
 	Node() = delete;
-	Node(xmlNodePtr node) : node_(node) {}
+	Node(xmlNodePtr node) noexcept : node_(node) {}
 	virtual ~Node() = default;
 
-	std::optional<Node> Parent() const;
-	std::optional<Node> NextSibling() const;
-	std::optional<Node> PrevSibling() const;
-	std::optional<Node> ChildAt(std::size_t i) const;
-	unsigned long ChildNum() const;
-	std::optional<std::string> Attribute(const std::string &) const;
-	std::optional<std::string> Text() const;
-	std::optional<std::string> OwnText() const;
-	std::optional<std::string> TextNormalized() const;
-	std::optional<std::string> OwnTextNormalized() const;
-	std::optional<std::string> TagName() const;
-	AttributeList Attributes() const;
-	QueryResult NextSiblings() const;
-	QueryResult Siblings() const;
-	QueryResult Find(std::string_view) const;
-	QueryResult Find(const SelectorPtr) const;
-	QueryResult PrevSiblings() const;
-	QueryResult Children() const;
+	[[nodiscard]] std::optional<Node> Parent() const;
+	[[nodiscard]] std::optional<Node> NextSibling() const;
+	[[nodiscard]] std::optional<Node> PrevSibling() const;
+	[[nodiscard]] std::optional<Node> ChildAt(std::size_t i) const;
+	[[nodiscard]] unsigned long ChildNum() const;
+	[[nodiscard]] std::optional<std::string> Attribute(std::string_view key) const;
+	[[nodiscard]] std::optional<std::string> Text() const;
+	[[nodiscard]] std::optional<std::string> OwnText() const;
+	[[nodiscard]] std::optional<std::string> TextNormalized() const;
+	[[nodiscard]] std::optional<std::string> OwnTextNormalized() const;
+	[[nodiscard]] std::optional<std::string> TagName() const;
+	[[nodiscard]] AttributeList Attributes() const;
+	[[nodiscard]] QueryResult NextSiblings() const;
+	[[nodiscard]] QueryResult Siblings() const;
+	[[nodiscard]] QueryResult Find(std::string_view selector) const;
+	[[nodiscard]] QueryResult Find(const SelectorPtr &selector) const;
+	[[nodiscard]] QueryResult PrevSiblings() const;
+	[[nodiscard]] QueryResult Children() const;
 
-	bool HasAttribute(const std::string &key) const;
-	bool HasClass(const std::string &className) const;
-	std::vector<std::string> Classes() const;
-	std::optional<Node> Closest(std::string_view selector) const;
+	[[nodiscard]] bool HasAttribute(std::string_view key) const;
+	[[nodiscard]] bool HasClass(std::string_view className) const;
+	[[nodiscard]] std::vector<std::string> Classes() const;
+	[[nodiscard]] std::optional<Node> Closest(std::string_view selector) const;
+	[[nodiscard]] std::optional<Node> Closest(const SelectorPtr &selector) const;
 
-	std::optional<Node> FirstElementChild() const;
-	std::optional<Node> LastElementChild() const;
+	[[nodiscard]] std::optional<Node> FirstElementChild() const;
+	[[nodiscard]] std::optional<Node> LastElementChild() const;
 
-	operator xmlNodePtr() const
+	[[nodiscard]] operator xmlNodePtr() const noexcept
 	{
 		return node_;
 	}
 
-	xmlNodePtr operator()() const
+	[[nodiscard]] xmlNodePtr operator()() const noexcept
 	{
 		return node_;
 	}
 
-	bool valid() const
+	[[nodiscard]] bool valid() const noexcept
 	{
 		return node_ != nullptr;
+	}
+
+	[[nodiscard]] xmlNodePtr getRaw() const noexcept
+	{
+		return node_;
 	}
 
 protected:

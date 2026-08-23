@@ -1,15 +1,11 @@
 #include "Node.h"
 #include "QueryResult.h"
+#include "Parser.h"
 #include <libxml/xmlsave.h>
 
 std::optional<Node> Node::Parent() const
 {
-	if (node_ == nullptr)
-	{
-		return std::nullopt;
-	}
-
-	if (node_->parent == nullptr)
+	if (node_ == nullptr || node_->parent == nullptr)
 	{
 		return std::nullopt;
 	}
@@ -61,12 +57,7 @@ std::optional<Node> Node::PrevSibling() const
 
 std::optional<Node> Node::ChildAt(std::size_t i) const
 {
-	if (node_ == nullptr)
-	{
-		return std::nullopt;
-	}
-
-	if (node_->type != XML_ELEMENT_NODE)
+	if (node_ == nullptr || node_->type != XML_ELEMENT_NODE)
 	{
 		return std::nullopt;
 	}
@@ -90,7 +81,7 @@ std::optional<Node> Node::ChildAt(std::size_t i) const
 
 unsigned long Node::ChildNum() const
 {
-	if (node_->type != XML_ELEMENT_NODE)
+	if (node_ == nullptr || node_->type != XML_ELEMENT_NODE)
 	{
 		return 0;
 	}
@@ -98,27 +89,14 @@ unsigned long Node::ChildNum() const
 	return xmlChildElementCount(node_);
 }
 
-std::optional<std::string> Node::Attribute(const std::string &key) const
+std::optional<std::string> Node::Attribute(std::string_view key) const
 {
-	if (node_ == nullptr)
+	if (node_ == nullptr || node_->type != XML_ELEMENT_NODE)
 	{
 		return std::nullopt;
 	}
 
-	if (node_->type != XML_ELEMENT_NODE)
-	{
-		return std::nullopt;
-	}
-	xmlChar *val = xmlGetProp(node_, reinterpret_cast<const xmlChar *>(key.c_str()));
-
-	if (val != nullptr)
-	{
-		std::string ret = (char *)val;
-		xmlFree(val);
-		return ret;
-	}
-
-	return std::nullopt;
+	return GetAttributeValue(node_, key);
 }
 
 std::optional<std::string> Node::Text() const
@@ -159,11 +137,7 @@ std::optional<std::string> Node::OwnTextNormalized() const
 
 std::optional<std::string> Node::TagName() const
 {
-	if (node_ == nullptr)
-	{
-		return std::nullopt;
-	}
-	if (node_->type != XML_ELEMENT_NODE)
+	if (node_ == nullptr || node_->type != XML_ELEMENT_NODE || node_->name == nullptr)
 	{
 		return std::nullopt;
 	}
@@ -185,7 +159,6 @@ Node::AttributeList Node::Attributes() const
 	while (attr && attr->name && attr->children)
 	{
 		std::string_view attr_name(reinterpret_cast<const char *>(attr->name));
-
 		attributes[toLower(attr_name)] = GetPropNodeValue(node_->doc, attr->children);
 		attr = attr->next;
 	}
@@ -219,12 +192,7 @@ QueryResult Node::Siblings() const
 {
 	QueryResult::NodeSet nodes;
 
-	if (node_ == nullptr)
-	{
-		return nodes;
-	}
-
-	if (node_->parent == nullptr)
+	if (node_ == nullptr || node_->parent == nullptr)
 	{
 		return nodes;
 	}
@@ -244,7 +212,7 @@ QueryResult Node::Find(std::string_view selector) const
 	return QueryResult::Find(node_, selector);
 }
 
-QueryResult Node::Find(const SelectorPtr selector) const
+QueryResult Node::Find(const SelectorPtr &selector) const
 {
 	return QueryResult::Find(node_, selector);
 }
@@ -259,18 +227,6 @@ QueryResult Node::PrevSiblings() const
 	}
 
 	xmlNodePtr sibling = node_->prev;
-
-	std::vector<Node> temp_nodes;
-	while (sibling != nullptr)
-	{
-		if (sibling->type == XML_ELEMENT_NODE)
-		{
-			temp_nodes.push_back(Node(sibling));
-		}
-		sibling = sibling->prev;
-	}
-
-	sibling = node_->prev;
 	while (sibling != nullptr)
 	{
 		if (sibling->type == XML_ELEMENT_NODE)
@@ -346,44 +302,31 @@ std::optional<Node> Node::LastElementChild() const
 	return std::nullopt;
 }
 
-bool Node::HasAttribute(const std::string &key) const
+bool Node::HasAttribute(std::string_view key) const
 {
 	if (node_ == nullptr || node_->type != XML_ELEMENT_NODE)
 	{
 		return false;
 	}
 
-	return xmlHasProp(node_, reinterpret_cast<const xmlChar *>(key.c_str())) != nullptr;
+	std::string key_str(key);
+	return xmlHasProp(node_, reinterpret_cast<const xmlChar *>(key_str.c_str())) != nullptr;
 }
 
-bool Node::HasClass(const std::string &className) const
+bool Node::HasClass(std::string_view className) const
 {
-	if (node_ == nullptr || node_->type != XML_ELEMENT_NODE)
+	if (node_ == nullptr || node_->type != XML_ELEMENT_NODE || className.empty())
 	{
 		return false;
 	}
 
 	std::optional<std::string> class_attr = Attribute("class");
-
 	if (!class_attr)
 	{
 		return false;
 	}
 
-	std::stringstream ss(*class_attr);
-	std::string token;
-	while (std::getline(ss, token, ' '))
-	{
-		token.erase(0, token.find_first_not_of(' '));
-		token.erase(token.find_last_not_of(' ') + 1);
-
-		if (!token.empty() && token == className)
-		{
-			return true;
-		}
-	}
-
-	return false;
+	return Includes(*class_attr, className);
 }
 
 std::vector<std::string> Node::Classes() const
@@ -396,22 +339,34 @@ std::vector<std::string> Node::Classes() const
 	}
 
 	std::optional<std::string> class_attr = Attribute("class");
-
 	if (!class_attr)
 	{
 		return class_list;
 	}
 
-	std::stringstream ss(*class_attr);
-	std::string token;
-	while (std::getline(ss, token, ' '))
+	std::string_view text(*class_attr);
+	std::size_t start = 0;
+	std::size_t end = 0;
+
+	while (end < text.length())
 	{
-		token.erase(0, token.find_first_not_of(' '));
-		token.erase(token.find_last_not_of(' ') + 1);
-		if (!token.empty())
+		while (start < text.length() && std::isspace(static_cast<unsigned char>(text[start])))
 		{
-			class_list.push_back(token);
+			start++;
 		}
+
+		end = start;
+
+		while (end < text.length() && !std::isspace(static_cast<unsigned char>(text[end])))
+		{
+			end++;
+		}
+
+		if (end > start)
+		{
+			class_list.emplace_back(text.substr(start, end - start));
+		}
+		start = end;
 	}
 
 	return class_list;
@@ -424,19 +379,24 @@ std::optional<Node> Node::Closest(std::string_view selector) const
 		return std::nullopt;
 	}
 
-	xmlNodePtr current = node_;
+	SelectorPtr sel = SelectorParser::Create(selector);
+	return Closest(sel);
+}
 
+std::optional<Node> Node::Closest(const SelectorPtr &selector) const
+{
+	if (node_ == nullptr || !selector)
+	{
+		return std::nullopt;
+	}
+
+	xmlNodePtr current = node_;
 	while (current != nullptr)
 	{
-		Node current_node_obj(current);
-
-		QueryResult match_result = QueryResult::Find(current, selector);
-
-		if (!match_result.empty() /*&& match_result.size() == 1 */)
+		if (current->type == XML_ELEMENT_NODE && selector->matches(current))
 		{
-			return current_node_obj;
+			return Node(current);
 		}
-
 		current = current->parent;
 	}
 

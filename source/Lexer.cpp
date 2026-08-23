@@ -1,86 +1,69 @@
 #include "Lexer.h"
-#include <stdexcept>
-#include <array>
+#include "Exceptions.h"
+#include <charconv>
+#include <cctype>
 
-#define error(message) std::runtime_error((std::string((message)) + " -  at: " + std::to_string(offset_)))
-
-// namespace
-// {
-//     template <size_t Start, size_t End, size_t Diff, size_t Size, typename T>
-//     constexpr void fillArrayRange(std::array<T, Size> &arr)
-//     {
-//         for (size_t i = Start; i < End; ++i)
-//             arr[i] = (Diff == 1) ? -1 : static_cast<T>(i - Diff);
-//     }
-//     template <size_t S>
-//     constexpr std::array<char, S> generateHexLookupTable()
-//     {
-//         std::array<char, S> lut{};
-//         fillArrayRange<0, 10, 0, S>(lut);
-//         fillArrayRange<10, 17, 1, S>(lut);
-//         fillArrayRange<17, 23, 7, S>(lut);
-//         fillArrayRange<23, 49, 1, S>(lut);
-//         fillArrayRange<49, 55, 39, S>(lut);
-//         return lut;
-//     }
-//     constexpr auto hex_lut = generateHexLookupTable<55>();
-// }
-
-char SelectorLexer::CurrentChar() const
+char SelectorLexer::CurrentChar() const noexcept
 {
+    if (offset_ >= length_)
+    {
+        return '\0';
+    }
     return input_[offset_];
 }
 
-bool SelectorLexer::HasRemaining() const
+bool SelectorLexer::HasRemaining() const noexcept
 {
     return offset_ < length_;
 }
 
-bool SelectorLexer::EndOfFile() const
+bool SelectorLexer::EndOfFile() const noexcept
 {
     return offset_ >= length_;
 }
 
-std::string_view SelectorLexer::PeekSubstring(size_t size)
+std::string_view SelectorLexer::PeekSubstring(size_t size) noexcept
 {
-    if (offset_ + size >= length_)
+    if (offset_ >= length_)
     {
-        if (offset_ >= length_)
-        {
-            return "";
-        }
+        return "";
+    }
+    if (offset_ + size > length_)
+    {
         size = length_ - offset_;
     }
     return input_.substr(offset_, size);
 }
 
-void SelectorLexer::Advance(int i)
+void SelectorLexer::Advance(int i) noexcept
 {
     long long offset = static_cast<long long>(offset_) + i;
-    if (size_t(offset) >= length_)
+    if (offset < 0)
+    {
+        offset_ = 0;
+        return;
+    }
+    if (static_cast<size_t>(offset) >= length_)
     {
         offset_ = length_;
         return;
     }
-    offset_ = size_t(offset);
+    offset_ = static_cast<size_t>(offset);
 }
 
-char SelectorLexer::ConsumeChar()
+char SelectorLexer::ConsumeChar() noexcept
 {
-    // std::cerr << "(" << offset_ << ", '" << input_[offset_] << "') ";
     if (offset_ >= length_)
     {
         return '\0';
     }
 
     char ch = input_[offset_];
-
     offset_++;
-
     return ch;
 }
 
-char SelectorLexer::PeekChar() const
+char SelectorLexer::PeekChar() const noexcept
 {
     if (offset_ >= length_)
     {
@@ -89,27 +72,26 @@ char SelectorLexer::PeekChar() const
     return input_[offset_];
 }
 
-bool SelectorLexer::SkipSpaceCmts()
+bool SelectorLexer::SkipSpaceCmts() noexcept
 {
     const std::size_t startOffset = offset_;
 
     while (offset_ < length_)
     {
         char ch_ = input_[offset_];
-        if (std::isspace(ch_))
+        if (std::isspace(static_cast<unsigned char>(ch_)))
         {
             offset_++;
         }
         else if (ch_ == '/' && length_ > (offset_ + 1) && input_[offset_ + 1] == '*')
         {
             std::size_t pos = input_.find("*/", offset_ + 2);
-            if (pos == std::string::npos)
+            if (pos == std::string_view::npos)
             {
                 offset_ = length_;
                 break; // Unclosed comment
             }
             offset_ = pos + 2;
-            ch_ = input_[offset_];
         }
         else
         {
@@ -121,28 +103,39 @@ bool SelectorLexer::SkipSpaceCmts()
 
 int SelectorLexer::ReadInteger()
 {
-    std::size_t offset;
-    int i;
-
-    try
+    if (offset_ >= length_)
     {
-        i = std::stoi(input_.data() + offset_, &offset);
-    }
-    catch (const std::invalid_argument &)
-    {
-        throw error("expected integer, but didn't find it.");
-    }
-    catch (const std::out_of_range &)
-    {
-        throw error("integer out of range.");
+        throw lxml2::ParseException("expected integer, found EOF instead", offset_);
     }
 
-    if (offset == 0)
-    {
-        throw error("expected integer, but didn't find it.");
-    }
-    offset_ += offset;
+    const char *begin = input_.data() + offset_;
+    const char *end = input_.data() + length_;
+    std::size_t prefixLen = 0;
 
+    if (begin < end && *begin == '+')
+    {
+        begin++;
+        prefixLen = 1;
+    }
+
+    if (begin >= end)
+    {
+        throw lxml2::ParseException("expected integer, but didn't find it", offset_);
+    }
+
+    int i = 0;
+    auto [ptr, ec] = std::from_chars(begin, end, i);
+
+    if (ec == std::errc::invalid_argument || ptr == begin)
+    {
+        throw lxml2::ParseException("expected integer, but didn't find it", offset_);
+    }
+    if (ec == std::errc::result_out_of_range)
+    {
+        throw lxml2::ParseException("integer out of range", offset_);
+    }
+
+    offset_ += prefixLen + static_cast<std::size_t>(ptr - begin);
     return i;
 }
 
@@ -152,7 +145,7 @@ std::string SelectorLexer::ReadString()
     std::size_t offset = offset_;
     if (length < offset + 2)
     {
-        throw error("expected string, found EOF instead");
+        throw lxml2::ParseException("expected string, found EOF instead", offset_);
     }
 
     char quote = input_[offset];
@@ -193,7 +186,7 @@ std::string SelectorLexer::ReadString()
         }
         else if (c == '\r' || c == '\n' || c == '\f')
         {
-            throw error("unexpected end of line in string");
+            throw lxml2::ParseException("unexpected end of line in string", offset);
         }
         else
         {
@@ -207,13 +200,13 @@ std::string SelectorLexer::ReadString()
                 }
                 offset++;
             }
-            _string += input_.substr(start, offset - start);
+            _string.append(input_.substr(start, offset - start));
         }
     }
 
     if (offset >= length)
     {
-        throw error("EOF in string");
+        throw lxml2::ParseException("EOF in string", offset_);
     }
 
     offset++;
@@ -238,7 +231,7 @@ std::string SelectorLexer::ReadName()
             {
                 offset++;
             }
-            name += input_.substr(start, offset - start);
+            name.append(input_.substr(start, offset - start));
             continue;
         }
 
@@ -253,9 +246,9 @@ std::string SelectorLexer::ReadName()
         break;
     }
 
-    if (name == "")
+    if (name.empty())
     {
-        throw error("expected name, found EOF instead");
+        throw lxml2::ParseException("expected name, found EOF instead", offset_);
     }
 
     offset_ = offset;
@@ -271,7 +264,7 @@ std::string SelectorLexer::ReadRegex()
         if (input_[offset_] == '\\')
         {
             offset_++;
-            if (input_[offset_] == '/')
+            if (offset_ < input_.size() && input_[offset_] == '/')
             {
                 rgex += input_[offset_];
                 offset_++;
@@ -288,14 +281,14 @@ std::string SelectorLexer::ReadRegex()
         offset_++;
     }
 
-    if (offset_ > input_.size())
+    if (offset_ >= input_.size())
     {
-        throw error("expected regex, found EOF instead");
+        throw lxml2::ParseException("expected regex, found EOF instead", offset_);
     }
 
     if (input_[offset_] != '/')
     {
-        throw error("expected regex end (/), found invalid char");
+        throw lxml2::ParseException("expected regex end (/), found invalid char", offset_);
     }
     offset_++;
     return rgex;
@@ -312,13 +305,13 @@ std::string SelectorLexer::ReadIdentifier()
 
     if (input_.size() <= offset_)
     {
-        throw error("expected identifier, found EOF instead");
+        throw lxml2::ParseException("expected identifier, found EOF instead", offset_);
     }
 
     char c = input_[offset_];
     if (!IsIdentifierStartChar(c) && c != '\\')
     {
-        throw error("expected identifier, found invalid char");
+        throw lxml2::ParseException("expected identifier, found invalid char", offset_);
     }
 
     std::string name = ReadName();
@@ -330,19 +323,21 @@ std::string SelectorLexer::ReadIdentifier()
     return name;
 }
 
-bool SelectorLexer::IsIdentifierChar(char c)
+bool SelectorLexer::IsIdentifierChar(char c) noexcept
 {
-    return std::isalnum(c) || (c == '_') || (c == '-') || ((unsigned)c > 0x7F);
+    auto uc = static_cast<unsigned char>(c);
+    return std::isalnum(uc) != 0 || (c == '_') || (c == '-') || (uc > 0x7F);
 }
 
-bool SelectorLexer::IsIdentifierStartChar(char c)
+bool SelectorLexer::IsIdentifierStartChar(char c) noexcept
 {
-    return std::isalpha(c) || (c == '_') || ((unsigned)c > 0x7F);
+    auto uc = static_cast<unsigned char>(c);
+    return std::isalpha(uc) != 0 || (c == '_') || (uc > 0x7F);
 }
 
-int SelectorLexer::HexDigitValue(char c)
+int SelectorLexer::HexDigitValue(char c) noexcept
 {
-    c = static_cast<char>(std::tolower(c));
+    c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
 
     if (c >= 'a' && c <= 'f')
     {
@@ -354,86 +349,12 @@ int SelectorLexer::HexDigitValue(char c)
     }
     return -1;
 }
-// #include <iostream>
-/*std::string SelectorLexer::ReadEscapeSequence()
-{
-    if (input_.size() < offset_ + 2 || input_[offset_] != '\\')
-    {
-        throw error("invalid escape sequence");
-    }
-
-    std::size_t start = offset_ + 1;
-    char c = input_[start];
-    if (c == '\r' || c == '\n' || c == '\f')
-    {
-        throw error("escaped line ending outside string");
-    }
-
-    int d = HexDigitValue(c);
-
-    if (d < 0)
-    {
-        offset_ += 2;
-        return std::string(input_).substr(start, 1);
-    }
-
-    std::size_t i = 0;
-    std::string sequence;
-    c = 0;
-
-    for (i = start; i < offset_ + 7 && i < input_.size() && (d >= 0); i++)
-    {
-        unsigned int d2(((unsigned int)d) & 0xf);
-
-        d = HexDigitValue(input_[i + 1]);
-
-        if ((i - start) % 2)
-        {
-            c += d2;
-            sequence.push_back(c);
-            c = 0;
-            continue;
-        }
-
-        c += (d2 << 4);
-    }
-
-    if (sequence.size() == 0 || c != 0)
-    {
-        throw error("invalid hex digit");
-    }
-
-    if (input_.size() > i)
-    {
-        switch (input_[i])
-        {
-        case '\r':
-            i++;
-            if (input_.size() > i && input_[i] == '\n')
-            {
-                i++;
-            }
-            break;
-        case ' ':
-        case '\t':
-        case '\n':
-        case '\f':
-            i++;
-            break;
-        }
-    }
-
-    offset_ = i;
-
-    std::cerr << "Escape sequence: " << sequence << std::endl;
-    return sequence;
-}*/
 
 std::string SelectorLexer::ReadEscapeSequence()
 {
     if (input_.size() < offset_ + 2 || input_[offset_] != '\\')
     {
-        throw error("invalid escape sequence");
+        throw lxml2::ParseException("invalid escape sequence", offset_);
     }
 
     offset_++;
@@ -441,7 +362,7 @@ std::string SelectorLexer::ReadEscapeSequence()
     char c = input_[offset_];
     if (c == '\r' || c == '\n' || c == '\f')
     {
-        throw error("escaped line ending outside string");
+        throw lxml2::ParseException("escaped line ending outside string", offset_);
     }
 
     int d = HexDigitValue(c);
@@ -470,7 +391,7 @@ std::string SelectorLexer::ReadEscapeSequence()
 
     if (hexDigits == 0)
     {
-        throw error("invalid hex escape sequence");
+        throw lxml2::ParseException("invalid hex escape sequence", offset_);
     }
 
     if (offset_ < input_.size())
@@ -510,15 +431,13 @@ std::string SelectorLexer::ReadEscapeSequence()
     }
     else
     {
-        throw error("invalid Unicode code point");
+        throw lxml2::ParseException("invalid Unicode code point", offset_);
     }
 
     return sequence;
 }
 
-size_t SelectorLexer::GetOffset() const
+size_t SelectorLexer::GetOffset() const noexcept
 {
     return offset_;
 }
-
-#undef error

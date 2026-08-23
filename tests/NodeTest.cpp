@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 #include "TestsUtils.hpp"
+#include "Node.h"
+#include "QueryResult.h"
 
 namespace lxml2query
 {
@@ -89,8 +91,6 @@ namespace lxml2query
         xmlNodePtr node = createNode("<div>Test <p>Nested</p> text</div>");
         Node div(node);
 
-        //std::cerr << div.TagName().value() << std::endl;
-
         auto ownText = div.OwnText();
         ASSERT_TRUE(ownText.has_value());
         EXPECT_EQ(ownText.value(), "Test  text");
@@ -137,6 +137,57 @@ namespace lxml2query
         EXPECT_EQ(siblings.at(0).value()(), node->children->next);
         EXPECT_EQ(siblings.at(1).value()(), node->children->next->next);
         
+        freeNode(node);
+    }
+
+    TEST(NodeTest, PrevSiblings)
+    {
+        xmlNodePtr node = createNode("<div><p>Test1</p><div>Test2</div><span>Test3</span></div>");
+        Node span(node->children->next->next);
+        QueryResult prev = span.PrevSiblings();
+
+        EXPECT_EQ(prev.size(), 2);
+        freeNode(node);
+    }
+
+    TEST(NodeTest, HasClassAndClasses)
+    {
+        xmlNodePtr node = createNode("<div class='  alpha \t beta \n gamma  '>Content</div>");
+        Node div(node);
+        EXPECT_TRUE(div.HasClass("alpha"));
+        EXPECT_TRUE(div.HasClass("beta"));
+        EXPECT_TRUE(div.HasClass("gamma"));
+        EXPECT_FALSE(div.HasClass("delta"));
+
+        auto classes = div.Classes();
+        ASSERT_EQ(classes.size(), 3);
+        EXPECT_EQ(classes[0], "alpha");
+        EXPECT_EQ(classes[1], "beta");
+        EXPECT_EQ(classes[2], "gamma");
+        freeNode(node);
+    }
+
+    TEST(NodeTest, Closest)
+    {
+        xmlNodePtr node = createNode("<div id='grandparent' class='container'><section id='parent'><p id='child'><span id='target'>Inner</span></p></section></div>");
+        xmlNodePtr targetNode = node->children->children->children; // <span>
+        Node span(targetNode);
+
+        auto closestSpan = span.Closest("span");
+        ASSERT_TRUE(closestSpan.has_value());
+        EXPECT_EQ(closestSpan->Attribute("id").value_or(""), "target");
+
+        auto closestSection = span.Closest("section");
+        ASSERT_TRUE(closestSection.has_value());
+        EXPECT_EQ(closestSection->Attribute("id").value_or(""), "parent");
+
+        auto closestContainer = span.Closest(".container");
+        ASSERT_TRUE(closestContainer.has_value());
+        EXPECT_EQ(closestContainer->Attribute("id").value_or(""), "grandparent");
+
+        auto closestNonExistent = span.Closest("article");
+        EXPECT_FALSE(closestNonExistent.has_value());
+
         freeNode(node);
     }
 

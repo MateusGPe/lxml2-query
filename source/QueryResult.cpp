@@ -10,9 +10,6 @@ QueryResult::QueryResult(xmlNodePtr apNode)
 	}
 }
 
-QueryResult::iterator QueryResult::begin() { return QueryResult::iterator(nodes_.begin()); }
-QueryResult::iterator QueryResult::end() { return QueryResult::iterator(nodes_.end()); }
-
 std::optional<Node> QueryResult::operator[](std::size_t index) const
 {
 	if (index >= nodes_.size())
@@ -33,10 +30,16 @@ QueryResult QueryResult::Find(std::string_view selector) const
 QueryResult QueryResult::Find(const SelectorPtr &selector) const
 {
 	NodeSet ret;
-	for (xmlNodePtr pNode : nodes_)
+	if (selector)
 	{
-		NodeSet matched = selector->MatchAll(pNode);
-		ret.merge(matched);
+		for (xmlNodePtr pNode : nodes_)
+		{
+			if (pNode != nullptr)
+			{
+				NodeSet matched = selector->MatchAll(pNode);
+				ret.merge(matched);
+			}
+		}
 	}
 	return QueryResult(ret);
 }
@@ -48,6 +51,10 @@ QueryResult QueryResult::Find(xmlNodePtr node, std::string_view selector)
 
 QueryResult QueryResult::Find(xmlNodePtr node, const SelectorPtr &selector)
 {
+	if (node == nullptr || !selector)
+	{
+		return QueryResult();
+	}
 	return QueryResult(selector->MatchAll(node));
 }
 
@@ -56,7 +63,7 @@ std::optional<Node> QueryResult::at(std::size_t i) const
 	return (*this)[i];
 }
 
-std::size_t QueryResult::size() const
+std::size_t QueryResult::size() const noexcept
 {
 	return nodes_.size();
 }

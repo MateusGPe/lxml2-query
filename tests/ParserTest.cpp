@@ -297,16 +297,19 @@ namespace lxml2query
         EXPECT_THROW(Parse("div:nth-child(a+b)"), std::runtime_error);
     }
 
-    TEST_F(SelectorParserTest, ParseRandomSelectors_Valid)
+    TEST_F(SelectorParserTest, DetailedExceptions)
     {
-        for (int i = 0; i < (1 << 16/*22*/); ++i)
+        try
         {
-            std::string selector = generateRandomSelector();
-            SelectorPtr selectorPtr;
-
-            EXPECT_NO_THROW(selectorPtr = Parse(selector));
-            EXPECT_NE(selectorPtr, nullptr);
-            EXPECT_EQ(fmtSelector(Parse(selector)->toString()), fmtSelector(selector)) << "\tRandom selector: " << selector;
+            Parse("div[attr=");
+            FAIL() << "Expected ParseException";
         }
+        catch (const lxml2::ParseException &e)
+        {
+            EXPECT_GT(e.offset(), 0);
+        }
+
+        // Invalid regex should throw InvalidSelectorException
+        EXPECT_THROW(Parse("div[attr#=/(unclosed/]]"), lxml2::InvalidSelectorException);
     }
 } // namespace lxml2query

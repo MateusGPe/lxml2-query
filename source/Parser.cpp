@@ -1,13 +1,13 @@
 #include "Parser.h"
+#include "Exceptions.h"
 
 #include "AttributeSelector.h"
 #include "BinarySelector.h"
 #include "TagSelector.h"
 #include "TextSelector.h"
 #include "UnarySelector.h"
-
-#define error(message) \
-    std::runtime_error((std::string((message)) + std::string(" -  at: ") + std::to_string(lx_.GetOffset())))
+#include <unordered_map>
+#include <sstream>
 
 namespace
 {
@@ -129,34 +129,24 @@ SelectorPtr SelectorParser::ParseSelector()
         switch (combinator)
         {
         case ' ':
-        {
             selector = std::make_shared<BinarySelector>(BinarySelector::Operator::Descendant, prev_selector, rselector);
-        }
-        break;
+            break;
         case '>':
-        {
             selector = std::make_shared<BinarySelector>(BinarySelector::Operator::Child, prev_selector, rselector);
-        }
-        break;
+            break;
         case '+':
-        {
             selector = std::make_shared<BinarySelector>(prev_selector, rselector, true);
-        }
-        break;
+            break;
         case '~':
-        {
             selector = std::make_shared<BinarySelector>(prev_selector, rselector, false);
-        }
-        break;
+            break;
         default:
-        {
             success = false;
-        }
-        break;
+            break;
         }
         if (!success)
         {
-            throw error("impossible");
+            throw lxml2::ParseException("invalid combinator", lx_.GetOffset());
         }
     }
 }
@@ -166,7 +156,7 @@ SelectorPtr SelectorParser::ParseSimpleSelectorSequence()
     SelectorPtr selector = nullptr;
     if (lx_.EndOfFile())
     {
-        throw error("ParseSimpleSelectorSequence: expected selector, found EOF instead");
+        throw lxml2::ParseException("ParseSimpleSelectorSequence: expected selector, found EOF instead", lx_.GetOffset());
     }
 
     if (lx_.IsAnyOf('*'))
@@ -181,39 +171,28 @@ SelectorPtr SelectorParser::ParseSimpleSelectorSequence()
     while (lx_.HasRemaining())
     {
         SelectorPtr rselector = nullptr;
-
-        bool breakloop(false);
+        bool breakloop = false;
 
         switch (lx_.CurrentChar())
         {
         case '#':
-        {
             rselector = ParseIdSelector();
-        }
-        break;
+            break;
         case '.':
-        {
             rselector = ParseClassSelector();
-        }
-        break;
+            break;
         case '[':
-        {
             rselector = ParseAttributeSelector();
-        }
-        break;
+            break;
         case ':':
-        {
             rselector = ParsePseudoclassSelector();
-        }
-        break;
+            break;
         default:
-        {
             breakloop = true;
-        }
-        break;
+            break;
         }
 
-        if (breakloop == true)
+        if (breakloop)
         {
             break;
         }
@@ -225,8 +204,8 @@ SelectorPtr SelectorParser::ParseSimpleSelectorSequence()
 
 void SelectorParser::ParseNth(int &a, int &b)
 {
-    bool has_int(false);
-    int current(0);
+    bool has_int = false;
+    int current = 0;
 
     a = 0;
     b = 0;
@@ -236,12 +215,12 @@ void SelectorParser::ParseNth(int &a, int &b)
         lx_.SkipSpaceCmts();
         if (lx_.EndOfFile())
         {
-            throw error("unexpected EOF while attempting to parse expression of form an+b");
+            throw lxml2::ParseException("unexpected EOF while attempting to parse expression of form an+b", lx_.GetOffset());
         }
 
         char c = lx_.CurrentChar();
 
-        if (std::isdigit(c) || c == '+' || c == '-')
+        if (std::isdigit(static_cast<unsigned char>(c)) || c == '+' || c == '-')
         {
             has_int = true;
             if (current != 0)
@@ -270,7 +249,7 @@ void SelectorParser::ParseNth(int &a, int &b)
     }
     if (!has_int)
     {
-        throw error("expected integer, but didn't find it.");
+        throw lxml2::ParseException("expected integer, but didn't find it", lx_.GetOffset());
     }
     if (current != 0)
     {
@@ -282,27 +261,26 @@ SelectorPtr SelectorParser::ParsePseudoclassSelector()
 {
     if (!lx_.TryMatch(':'))
     {
-        throw error("expected pseudoclass selector (:pseudoclass), found invalid char");
+        throw lxml2::ParseException("expected pseudoclass selector (:pseudoclass), found invalid char", lx_.GetOffset());
     }
 
     std::string name = toLower(lx_.ReadIdentifier());
 
     auto it = selectorNames.find(name);
-
     if (it == selectorNames.end())
     {
-        throw error("unsupported pseudoclass: " + name);
+        throw lxml2::ParseException("unsupported pseudoclass: " + name, lx_.GetOffset());
     }
 
     SelectorType type = it->second;
 
-#define CONSUME_PARENS_AND_CHECK(T)                                               \
-    if (lx_.TryConsumeSpaced<true>('('))                                          \
-    {                                                                             \
-        if (!lx_.TryConsumeSpaced<false>(')'))                                    \
-        {                                                                         \
-            throw error("PseudoClass (" #T "): expected ')' but didn't find it"); \
-        }                                                                         \
+#define CONSUME_PARENS_AND_CHECK(T)                                                                      \
+    if (lx_.TryConsumeSpaced<true>('('))                                                                 \
+    {                                                                                                    \
+        if (!lx_.TryConsumeSpaced<false>(')'))                                                           \
+        {                                                                                                \
+            throw lxml2::ParseException("PseudoClass (" #T "): expected ')' but didn't find it", lx_.GetOffset()); \
+        }                                                                                                \
     }
 
     switch (type)
@@ -313,13 +291,13 @@ SelectorPtr SelectorParser::ParsePseudoclassSelector()
     {
         if (!lx_.TryConsumeSpaced<true>('('))
         {
-            throw error("PseudoClass (Not,Has,HasChild): expected '(' but didn't find it");
+            throw lxml2::ParseException("PseudoClass (Not,Has,HasChild): expected '(' but didn't find it", lx_.GetOffset());
         }
 
         SelectorPtr sel = ParseSelectorGroup();
         if (!lx_.TryConsumeSpaced<false>(')'))
         {
-            throw error("PseudoClass (Not,Has,HasChild): expected ')' but didn't find it");
+            throw lxml2::ParseException("PseudoClass (Not,Has,HasChild): expected ')' but didn't find it", lx_.GetOffset());
         }
 
         UnarySelector::Operator _operator;
@@ -335,18 +313,17 @@ SelectorPtr SelectorParser::ParsePseudoclassSelector()
             _operator = UnarySelector::Operator::HasChild;
             break;
         default:
-            throw error("Internal error, _operator:" + name);
-            break;
+            throw lxml2::ParseException("Internal error, _operator:" + name, lx_.GetOffset());
         }
 
-        return SelectorPtr(std::make_shared<UnarySelector>(_operator, sel));
+        return std::make_shared<UnarySelector>(_operator, sel);
     }
     case SelectorType::Contains:
     case SelectorType::ContainsOwn:
     {
         if (!lx_.TryConsumeSpaced<true>('('))
         {
-            throw error("PseudoClass (Contains,ContainsOwn): expected '(' but didn't find it");
+            throw lxml2::ParseException("PseudoClass (Contains,ContainsOwn): expected '(' but didn't find it", lx_.GetOffset());
         }
 
         std::string value;
@@ -364,18 +341,12 @@ SelectorPtr SelectorParser::ParsePseudoclassSelector()
 
         if (!lx_.TryConsumeSpaced<false>(')'))
         {
-            throw error("PseudoClass (Contains,ContainsOwn): expected ')' but didn't find it");
+            throw lxml2::ParseException("PseudoClass (Contains,ContainsOwn): expected ')' but didn't find it", lx_.GetOffset());
         }
 
-        TextSelector::Operator _operator;
-        if (type == SelectorType::Contains)
-        {
-            _operator = TextSelector::Operator::Contains;
-        }
-        else
-        {
-            _operator = TextSelector::Operator::OwnContains;
-        }
+        TextSelector::Operator _operator = (type == SelectorType::Contains)
+            ? TextSelector::Operator::Contains
+            : TextSelector::Operator::OwnContains;
         return std::make_shared<TextSelector>(_operator, value);
     }
     case SelectorType::Matches:
@@ -383,7 +354,7 @@ SelectorPtr SelectorParser::ParsePseudoclassSelector()
     {
         if (!lx_.TryConsumeSpaced<true>('('))
         {
-            throw error("PseudoClass (Matches,MatchesOwn): expected '(' but didn't find it");
+            throw lxml2::ParseException("PseudoClass (Matches,MatchesOwn): expected '(' but didn't find it", lx_.GetOffset());
         }
 
         lx_.SkipSpaceCmts();
@@ -392,19 +363,12 @@ SelectorPtr SelectorParser::ParsePseudoclassSelector()
 
         if (!lx_.TryConsumeSpaced<false>(')'))
         {
-            throw error("PseudoClass (Matches,MatchesOwn): expected ')' but didn't find it");
+            throw lxml2::ParseException("PseudoClass (Matches,MatchesOwn): expected ')' but didn't find it", lx_.GetOffset());
         }
 
-        TextSelector::Operator _operator;
-
-        if (type == SelectorType::Matches)
-        {
-            _operator = TextSelector::Operator::Matches;
-        }
-        else
-        {
-            _operator = TextSelector::Operator::MatchesOwn;
-        }
+        TextSelector::Operator _operator = (type == SelectorType::Matches)
+            ? TextSelector::Operator::Matches
+            : TextSelector::Operator::MatchesOwn;
         return std::make_shared<TextSelector>(_operator, value);
     }
     case SelectorType::NthChild:
@@ -414,10 +378,11 @@ SelectorPtr SelectorParser::ParsePseudoclassSelector()
     {
         if (!lx_.TryConsumeSpaced<true>('('))
         {
-            throw error("PseudoClass (Nth's): expected '(' but didn't find it");
+            throw lxml2::ParseException("PseudoClass (Nth's): expected '(' but didn't find it", lx_.GetOffset());
         }
 
-        int a, b;
+        int a = 0;
+        int b = 0;
 
         if (lx_.PeekSubstring(3) == "odd")
         {
@@ -438,11 +403,11 @@ SelectorPtr SelectorParser::ParsePseudoclassSelector()
 
         if (!lx_.TryConsumeSpaced<false>(')'))
         {
-            throw error("PseudoClass (Nth's): expected ')' but didn't find it");
+            throw lxml2::ParseException("PseudoClass (Nth's): expected ')' but didn't find it", lx_.GetOffset());
         }
 
-        bool Last(type == SelectorType::NthLastChild || type == SelectorType::NthLastOfType),
-            OfType(type == SelectorType::NthOfType || type == SelectorType::NthLastOfType);
+        bool Last = (type == SelectorType::NthLastChild || type == SelectorType::NthLastOfType);
+        bool OfType = (type == SelectorType::NthOfType || type == SelectorType::NthLastOfType);
 
         return std::make_shared<TagSelector>(a, b, Last, OfType);
     }
@@ -487,7 +452,7 @@ SelectorPtr SelectorParser::ParsePseudoclassSelector()
         std::string lang;
         if (!lx_.TryConsumeSpaced<true>('('))
         {
-            throw error("PseudoClass (Lang): expected '(' but didn't find it");
+            throw lxml2::ParseException("PseudoClass (Lang): expected '(' but didn't find it", lx_.GetOffset());
         }
         if (lx_.IsAnyOf('\'', '"'))
         {
@@ -499,16 +464,16 @@ SelectorPtr SelectorParser::ParsePseudoclassSelector()
         }
         if (lang.empty())
         {
-            throw error("PseudoClass (Lang): expected language but didn't find it");
+            throw lxml2::ParseException("PseudoClass (Lang): expected language but didn't find it", lx_.GetOffset());
         }
         if (!lx_.TryConsumeSpaced<false>(')'))
         {
-            throw error("PseudoClass (Lang): expected ')' but didn't find it");
+            throw lxml2::ParseException("PseudoClass (Lang): expected ')' but didn't find it", lx_.GetOffset());
         }
         return std::make_shared<TagSelector>(TagSelector::Operator::Lang, lang);
     }
     default:
-        throw error("Internal error, _operator:" + name);
+        throw lxml2::ParseException("Internal error, _operator:" + name, lx_.GetOffset());
     }
 #undef CONSUME_PARENS_AND_CHECK
 }
@@ -517,18 +482,16 @@ SelectorPtr SelectorParser::ParseAttributeSelector()
 {
     if (!lx_.TryMatch('['))
     {
-        throw error("expected attribute selector ([attribute]), found invalid char");
+        throw lxml2::ParseException("expected attribute selector ([attribute]), found invalid char", lx_.GetOffset());
     }
 
     lx_.SkipSpaceCmts();
-
     std::string key = lx_.ReadIdentifier();
-
     lx_.SkipSpaceCmts();
 
     if (lx_.EndOfFile())
     {
-        throw error("unexpected EOF in attribute selector");
+        throw lxml2::ParseException("unexpected EOF in attribute selector", lx_.GetOffset());
     }
 
     if (lx_.CurrentChar() == ']')
@@ -538,12 +501,11 @@ SelectorPtr SelectorParser::ParseAttributeSelector()
     }
 
     std::string _operator(lx_.PeekSubstring(2));
-
     lx_.Advance(2);
 
     if (_operator.empty())
     {
-        throw error("unexpected EOF in attribute selector");
+        throw lxml2::ParseException("unexpected EOF in attribute selector", lx_.GetOffset());
     }
 
     if (_operator[0] == '=')
@@ -555,18 +517,15 @@ SelectorPtr SelectorParser::ParseAttributeSelector()
     {
         std::stringstream ss;
         lx_.Advance(-3);
-
-        ss << "expected equality operator, found invalid char '" << lx_.PeekSubstring(10) << " - " << uint16_t(_operator[0]) << "' key: '" << key << "' ";
-
-        throw error(ss.str());
-        // throw error("expected equality operator, found invalid char");
+        ss << "expected equality operator, found invalid char '" << lx_.PeekSubstring(10) << "' key: '" << key << "' ";
+        throw lxml2::ParseException(ss.str(), lx_.GetOffset());
     }
 
     lx_.SkipSpaceCmts();
 
     if (lx_.EndOfFile())
     {
-        throw error("unexpected EOF in attribute selector");
+        throw lxml2::ParseException("unexpected EOF in attribute selector", lx_.GetOffset());
     }
 
     std::string value;
@@ -574,7 +533,7 @@ SelectorPtr SelectorParser::ParseAttributeSelector()
     {
         if (lx_.CurrentChar() != '/')
         {
-            throw error("expected regex, found invalid char");
+            throw lxml2::ParseException("expected regex, found invalid char", lx_.GetOffset());
         }
         lx_.ConsumeChar();
         value = lx_.ReadRegex();
@@ -599,7 +558,7 @@ SelectorPtr SelectorParser::ParseAttributeSelector()
 
     if (lx_.EndOfFile() || lx_.CurrentChar() != ']')
     {
-        throw error("expected attribute selector ([attribute]), found invalid char");
+        throw lxml2::ParseException("expected attribute selector ([attribute]), found invalid char", lx_.GetOffset());
     }
 
     lx_.ConsumeChar();
@@ -620,7 +579,7 @@ SelectorPtr SelectorParser::ParseAttributeSelector()
         OPERATOR_CASE('*', SubString)
         OPERATOR_CASE('#', Regex)
     default:
-        throw error("unsupported _operator:" + _operator);
+        throw lxml2::ParseException("unsupported _operator:" + _operator, lx_.GetOffset());
     }
 #undef OPERATOR_CASE
     return std::make_shared<AttributeSelector>(attr_op, key, value, icase);
@@ -630,7 +589,7 @@ SelectorPtr SelectorParser::ParseClassSelector()
 {
     if (!lx_.TryMatch('.'))
     {
-        throw error("expected class selector (.class), found invalid char");
+        throw lxml2::ParseException("expected class selector (.class), found invalid char", lx_.GetOffset());
     }
     return std::make_shared<AttributeSelector>(AttributeSelector::Operator::Includes, "class", lx_.ReadIdentifier(), false);
 }
@@ -639,7 +598,7 @@ SelectorPtr SelectorParser::ParseIdSelector()
 {
     if (!lx_.TryMatch('#'))
     {
-        throw error("expected id selector (#id), found invalid char");
+        throw lxml2::ParseException("expected id selector (#id), found invalid char", lx_.GetOffset());
     }
     return std::make_shared<AttributeSelector>(AttributeSelector::Operator::Equals, "id", lx_.ReadName(), false);
 }
@@ -648,4 +607,3 @@ SelectorPtr SelectorParser::ParseTypeSelector()
 {
     return std::make_shared<TagSelector>(lx_.ReadIdentifier());
 }
-#undef error

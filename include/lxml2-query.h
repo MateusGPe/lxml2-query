@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Platform.h"
+#include "Exceptions.h"
 #include "AttributeSelector.h"
 #include "BinarySelector.h"
 #include "Document.h"
@@ -11,7 +13,3 @@
 #include "TagSelector.h"
 #include "TextSelector.h"
 #include "UnarySelector.h"
-
-
-
-//xmlCleanupParser();

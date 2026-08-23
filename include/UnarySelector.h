@@ -2,7 +2,7 @@
 
 #include "Selector.h"
 
-class UnarySelector : public Selector
+class LXQ_API UnarySelector : public Selector
 {
 public:
     enum class Operator

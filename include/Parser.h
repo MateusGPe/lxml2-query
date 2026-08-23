@@ -1,37 +1,34 @@
 #pragma once
 
 #include <string>
-//#include <stdexcept>
-//#include <array>
-//#include <iostream>
-//#include <libxml/tree.h>
-//#include <libxml/HTMLparser.h>
+#include <string_view>
+#include "Platform.h"
 #include "Selector.h"
 #include "Lexer.h"
+#include "Exceptions.h"
 
-class SelectorParser
+class LXQ_API SelectorParser
 {
 private:
-	SelectorParser(std::string_view input) : lx_(input) {}
+	explicit SelectorParser(std::string_view input) noexcept : lx_(input) {}
 
 public:
 	virtual ~SelectorParser() = default;
 
-public:
-	static SelectorPtr Create(std::string_view);
+	[[nodiscard]] static SelectorPtr Create(std::string_view);
 
 protected:
-	SelectorPtr ParseSelectorGroup();
-	SelectorPtr ParseSelector();
-	SelectorPtr ParseSimpleSelectorSequence();
+	[[nodiscard]] SelectorPtr ParseSelectorGroup();
+	[[nodiscard]] SelectorPtr ParseSelector();
+	[[nodiscard]] SelectorPtr ParseSimpleSelectorSequence();
 
 	void ParseNth(int &a, int &b);
 
-	SelectorPtr ParsePseudoclassSelector();
-	SelectorPtr ParseAttributeSelector();
-	SelectorPtr ParseClassSelector();
-	SelectorPtr ParseIdSelector();
-	SelectorPtr ParseTypeSelector();
+	[[nodiscard]] SelectorPtr ParsePseudoclassSelector();
+	[[nodiscard]] SelectorPtr ParseAttributeSelector();
+	[[nodiscard]] SelectorPtr ParseClassSelector();
+	[[nodiscard]] SelectorPtr ParseIdSelector();
+	[[nodiscard]] SelectorPtr ParseTypeSelector();
 
 protected:
 	SelectorLexer lx_;

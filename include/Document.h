@@ -2,32 +2,61 @@
 
 #include <libxml/tree.h>
 #include <libxml/HTMLparser.h>
+#include <libxml/parser.h>
 
 #include <string>
+#include <string_view>
+#include <memory>
 
+#include "Platform.h"
 #include "QueryResult.h"
+#include "Exceptions.h"
 
-class Document
+class LXQ_API Document
 {
 public:
-	Document() : htmldoc_(nullptr, xmlFreeDoc), root_(nullptr)
+	Document() noexcept : htmldoc_(nullptr, xmlFreeDoc), root_(nullptr)
 	{
 		LIBXML_TEST_VERSION
 	}
 
-	bool parse(const std::string &input);
-	bool parseMemory(const std::string &input);
+	Document(const Document &) = delete;
+	Document &operator=(const Document &) = delete;
+
+	Document(Document &&other) noexcept
+		: htmldoc_(std::move(other.htmldoc_)), root_(other.root_)
+	{
+		other.root_ = nullptr;
+	}
+
+	Document &operator=(Document &&other) noexcept
+	{
+		if (this != &other)
+		{
+			htmldoc_ = std::move(other.htmldoc_);
+			root_ = other.root_;
+			other.root_ = nullptr;
+		}
+		return *this;
+	}
 
 	~Document() = default;
 
-	QueryResult Find(std::string_view) const;
-	QueryResult Find(const SelectorPtr &) const;
+	bool parse(std::string_view input);
+	bool parseMemory(std::string_view input);
 
-	xmlNodePtr getRoot() { return root_; }
+	bool parseXml(std::string_view input);
+	bool parseXmlMemory(std::string_view input);
 
-	bool isValid() const { return htmldoc_ && root_ != nullptr; }
+	[[nodiscard]] QueryResult Find(std::string_view) const;
+	[[nodiscard]] QueryResult Find(const SelectorPtr &) const;
+
+	[[nodiscard]] xmlNodePtr getRoot() const noexcept { return root_; }
+	[[nodiscard]] xmlDocPtr getDoc() const noexcept { return htmldoc_.get(); }
+
+	[[nodiscard]] bool isValid() const noexcept { return htmldoc_ && root_ != nullptr; }
 
 protected:
 	std::unique_ptr<xmlDoc, decltype(&xmlFreeDoc)> htmldoc_;
-	xmlNodePtr root_;
+	xmlNodePtr root_{nullptr};
 };

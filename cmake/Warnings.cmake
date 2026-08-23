@@ -94,11 +94,7 @@ function(target_set_warnings)
       # bounds-checked functions require to set __STDC_WANT_LIB_EXT1__ which we
       # usually don't need/want
       list(APPEND WarningDefinitions -D_CRT_SECURE_NO_WARNINGS)
-      # disable C4514 C4710 C4711... Those are useless to add most of the time
-      # list(APPEND WarningFlags "/wd4514" "/wd4710" "/wd4711") list(APPEND
-      # WarningFlags "/wd4365") #signed/unsigned mismatch list(APPEND
-      # WarningFlags "/wd4668") # is not defined as a preprocessor macro,
-      # replacing with '0' for
+      list(APPEND WarningFlags "/wd4251" "/wd4275")
     elseif(WGCC OR WCLANG)
       list(APPEND WarningFlags -Wno-switch-enum)
       if(WCLANG)

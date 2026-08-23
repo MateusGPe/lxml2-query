@@ -1,74 +1,74 @@
 #pragma once
 
+#include "Platform.h"
 #include <string>
+#include <string_view>
 #include <functional>
 #include <locale>
 #include <optional>
+#include <algorithm>
+#include <cctype>
+#include <utility>
 
-#include <string.h>
+#include <cstring>
 #include <libxml/tree.h>
 #include <libxml/HTMLparser.h>
-#include <sstream>
 
-static inline std::string toLower(std::string_view s)
+[[nodiscard]] static inline std::string toLower(std::string_view s)
 {
     std::string result(s);
     std::transform(result.begin(), result.end(), result.begin(), [](char c) -> char
-                   { return static_cast<char>(std::tolower(c)); });
+                   { return static_cast<char>(std::tolower(static_cast<unsigned char>(c))); });
     return result;
 }
 
-static inline std::string toUpper(std::string_view s)
+[[nodiscard]] static inline std::string toUpper(std::string_view s)
 {
     std::string result(s);
     std::transform(result.begin(), result.end(), result.begin(), [](char c) -> char
-                   { return static_cast<char>(std::toupper(c)); });
+                   { return static_cast<char>(std::toupper(static_cast<unsigned char>(c))); });
     return result;
 }
 
-static inline std::string normalizeHtmlText(std::string_view text)
+[[nodiscard]] static inline std::string normalizeHtmlText(std::string_view text)
 {
-    std::string normalized;
-    bool inWhitespace = false;
-
-    auto end = text.end();
-
-    std::size_t lastNonSpace = text.find_last_not_of(" \t\n\r\f\v");
-
-    if (lastNonSpace != std::string::npos)
-    {
-        end = text.begin() + lastNonSpace + 1;
-    }
-    else
+    if (text.empty())
     {
         return "";
     }
 
+    std::size_t lastNonSpace = text.find_last_not_of(" \t\n\r\f\v");
+    if (lastNonSpace == std::string_view::npos)
+    {
+        return "";
+    }
+
+    auto end = text.begin() + lastNonSpace + 1;
     auto it = text.begin();
 
-    while (it != end && std::isspace(*it))
+    while (it != end && std::isspace(static_cast<unsigned char>(*it)))
     {
         ++it;
     }
 
     auto size = end - it;
-
     if (size < 1)
     {
         return "";
     }
 
-    normalized.reserve(static_cast<size_t>(size));
+    std::string normalized;
+    normalized.reserve(static_cast<std::size_t>(size));
+    bool inWhitespace = false;
 
     for (; it != end; ++it)
     {
-        char c(*it);
-
-        if (std::isspace(c))
+        char c = *it;
+        if (std::isspace(static_cast<unsigned char>(c)))
         {
             if (!inWhitespace)
             {
-                normalized += ' '; // Add a single space
+                normalized += ' ';
                 inWhitespace = true;
             }
         }
@@ -81,54 +81,8 @@ static inline std::string normalizeHtmlText(std::string_view text)
 
     return normalized;
 }
-/*
-static inline xmlChar *trim_case(xmlChar *s, bool modCase, bool toUpper)
-{
-    std::size_t pos = 0, offset = 0;
 
-    std::function<int(int)> fn = [](int c)
-    { return c; };
-
-    if (modCase)
-    {
-        fn = toUpper ? (int (*)(int))std::toupper : (int (*)(int))std::tolower;
-    }
-
-    while (std::isspace(s[pos]))
-    {
-        pos++;
-    }
-
-    while (s[pos] != '\0')
-    {
-        if (std::isspace(s[pos]))
-        {
-            s[offset] = ' ';
-            offset++;
-
-            while (std::isspace(s[pos]))
-            {
-                pos++;
-            }
-            continue;
-        }
-        s[offset] = fn(s[pos]);
-        offset++;
-        pos++;
-    }
-    if (offset > 0)
-    {
-        if (s[offset - 1] == ' ')
-        {
-            offset--;
-        }
-    }
-    s[offset] = '\0';
-    return s;
-}
-*/
-
-static inline bool NodeIsEmpty(xmlNodePtr node)
+[[nodiscard]] static inline bool NodeIsEmpty(xmlNodePtr node)
 {
     if (node == nullptr)
     {
@@ -148,14 +102,19 @@ static inline bool NodeIsEmpty(xmlNodePtr node)
     return true;
 }
 
-static inline std::string getLowerElementName(xmlNodePtr node)
+[[nodiscard]] static inline std::string getLowerElementName(xmlNodePtr node)
 {
+    if (node == nullptr || node->name == nullptr)
+    {
+        return "";
+    }
     std::string nodeName(reinterpret_cast<const char *>(node->name));
-    std::transform(nodeName.begin(), nodeName.end(), nodeName.begin(), ::tolower);
+    std::transform(nodeName.begin(), nodeName.end(), nodeName.begin(), [](char c) -> char
+                   { return static_cast<char>(std::tolower(static_cast<unsigned char>(c))); });
     return nodeName;
 }
 
-static inline bool IsEqualElement(xmlNodePtr node1, xmlNodePtr node2)
+[[nodiscard]] static inline bool IsEqualElement(xmlNodePtr node1, xmlNodePtr node2)
 {
     if (!node1 || !node2)
     {
@@ -168,22 +127,18 @@ static inline bool IsEqualElement(xmlNodePtr node1, xmlNodePtr node2)
     return getLowerElementName(node1) == getLowerElementName(node2);
 }
 
-static inline bool IsEqualElement(xmlNodePtr node1, std::string_view name)
+[[nodiscard]] static inline bool IsEqualElement(xmlNodePtr node1, std::string_view name)
 {
-    if (!node1)
-    {
-        return false;
-    }
-    if (node1->name == nullptr)
+    if (!node1 || node1->name == nullptr)
     {
         return false;
     }
     return toLower(normalizeHtmlText(reinterpret_cast<const char *>(node1->name))) == name;
 }
 
-static inline bool NodeIsOnlyChild(xmlNodePtr node, bool ofType)
+[[nodiscard]] static inline bool NodeIsOnlyChild(xmlNodePtr node, bool ofType)
 {
-    if (node->type != XML_ELEMENT_NODE)
+    if (node == nullptr || node->type != XML_ELEMENT_NODE)
     {
         return false;
     }
@@ -212,18 +167,17 @@ static inline bool NodeIsOnlyChild(xmlNodePtr node, bool ofType)
         }
     }
 
-    return true; // count == 1;
+    return true;
 }
 
-static inline std::pair<int, int> NodeSiblingsCount(xmlNodePtr node, bool ofType, bool last)
+[[nodiscard]] static inline std::pair<int, int> NodeSiblingsCount(xmlNodePtr node, bool ofType, bool last)
 {
-    if (node->type != XML_ELEMENT_NODE)
+    if (node == nullptr || node->type != XML_ELEMENT_NODE)
     {
         return std::make_pair(0, 0);
     }
 
     xmlNodePtr parent = node->parent;
-
     if (parent == nullptr)
     {
         return std::make_pair(0, 0);
@@ -238,12 +192,9 @@ static inline std::pair<int, int> NodeSiblingsCount(xmlNodePtr node, bool ofType
         {
             continue;
         }
-        if (ofType)
+        if (ofType && !IsEqualElement(node, child))
         {
-            if (!IsEqualElement(node, child))
-            {
-                continue;
-            }
+            continue;
         }
 
         count++;
@@ -260,40 +211,45 @@ static inline std::pair<int, int> NodeSiblingsCount(xmlNodePtr node, bool ofType
     return std::make_pair(count, npos);
 }
 
-static inline std::string GetPropNodeValue(xmlDocPtr doc, xmlNodePtr node)
+[[nodiscard]] static inline std::string GetPropNodeValue(xmlDocPtr doc, xmlNodePtr node)
 {
     std::string value;
+    if (node == nullptr)
+    {
+        return value;
+    }
 
     xmlChar *txt = xmlNodeListGetString(doc, node, 1);
     if (txt != nullptr)
     {
-        value.assign((char *)txt);
+        value.assign(reinterpret_cast<const char *>(txt));
         xmlFree(txt);
     }
     return value;
 }
-static inline std::optional<std::string> GetAttributeValue(xmlNodePtr node, std::string_view key)
+
+[[nodiscard]] static inline std::optional<std::string> GetAttributeValue(xmlNodePtr node, std::string_view key)
 {
     if (node == nullptr)
     {
         return std::nullopt;
     }
 
-    xmlChar *txt = xmlGetProp(node, reinterpret_cast<const xmlChar *>(key.data()));
+    std::string key_str(key);
+    xmlChar *txt = xmlGetProp(node, reinterpret_cast<const xmlChar *>(key_str.c_str()));
     if (txt != nullptr)
     {
-        std::string value;
-        value.assign((char *)txt);
+        std::string value(reinterpret_cast<const char *>(txt));
         xmlFree(txt);
         return value;
     }
     return std::nullopt;
 }
 
-static inline std::string NodeText(xmlNodePtr node)
+[[nodiscard]] static inline std::string NodeText(xmlNodePtr node)
 {
     std::string text;
-    if (node->type != XML_ELEMENT_NODE)
+    if (node == nullptr || node->type != XML_ELEMENT_NODE)
     {
         return text;
     }
@@ -301,16 +257,20 @@ static inline std::string NodeText(xmlNodePtr node)
 
     if (content != nullptr)
     {
-        text.assign((char *)content);
+        text.assign(reinterpret_cast<const char *>(content));
         xmlFree(content);
     }
 
     return text;
 }
 
-static inline std::string NodeOwnText(xmlNodePtr node)
+[[nodiscard]] static inline std::string NodeOwnText(xmlNodePtr node)
 {
     std::string text;
+    if (node == nullptr)
+    {
+        return text;
+    }
 
     for (xmlNodePtr child = node->children; child != nullptr; child = child->next)
     {
@@ -319,7 +279,7 @@ static inline std::string NodeOwnText(xmlNodePtr node)
             xmlChar *content = xmlNodeGetContent(child);
             if (content != nullptr)
             {
-                text += (const char *)content;
+                text.append(reinterpret_cast<const char *>(content));
                 xmlFree(content);
             }
         }
@@ -328,97 +288,21 @@ static inline std::string NodeOwnText(xmlNodePtr node)
     return text;
 }
 
-/*template <typename Stream>
-static inline void stream_node(Stream &stream, xmlNode *a_node, const char c_indent = ' ', std::size_t n_indent = 1)
-{
-    if (a_node != nullptr)
-    {
-        xmlNode *stop = a_node->parent;
-        xmlNode *cur_node = a_node;
-        std::string indent("");
-        int skip = 0;
-
-        for (;;)
-        {
-            if (!skip)
-            {
-                if (cur_node->type == XML_ELEMENT_NODE)
-                {
-                    stream << indent << "<" << cur_node->name << "";
-                    xmlAttr *attr = cur_node->properties;
-
-                    while (attr && attr->name && attr->children)
-                    {
-                        std::string value(trim(GetPropNodeValue(cur_node->doc, attr->children)));
-                        stream << " " << trim((char *)attr->name) << "=\"" << value << "\"";
-                        attr = attr->next;
-                    }
-                    stream << ">" << std::endl;
-                }
-                else if (cur_node->type == XML_TEXT_NODE)
-                {
-                    xmlChar *content = xmlNodeGetContent(cur_node);
-
-                    if (content != nullptr)
-                    {
-                        std::string txt((char *)trim(content));
-
-                        if (!txt.empty())
-                        {
-                            stream << indent << txt << std::endl;
-                        }
-                        xmlFree(content);
-                    }
-                }
-
-                if (cur_node->children)
-                {
-                    indent.append(n_indent, c_indent);
-                    cur_node = cur_node->children;
-                    continue;
-                }
-            }
-            if (cur_node->next)
-            {
-                cur_node = cur_node->next;
-                skip = 0;
-            }
-            else
-            {
-                if (!indent.empty())
-                {
-                    indent.erase(indent.length() - n_indent, n_indent);
-                }
-
-                cur_node = cur_node->parent;
-                if (cur_node == stop)
-                    break;
-
-                if (cur_node->type == XML_ELEMENT_NODE)
-                {
-                    stream << indent << "</" << cur_node->name << ">" << std::endl;
-                }
-                skip = 1;
-            }
-        }
-    }
-}*/
-
-static inline bool Includes(std::string_view text, std::string_view value)
+[[nodiscard]] static inline bool Includes(std::string_view text, std::string_view value)
 {
     std::size_t start = 0;
     std::size_t end = 0;
 
     while (end < text.length())
     {
-        while (start < text.length() && std::isspace(text[start]))
+        while (start < text.length() && std::isspace(static_cast<unsigned char>(text[start])))
         {
             start++;
         }
 
         end = start;
 
-        while (end < text.length() && !std::isspace(text[end]))
+        while (end < text.length() && !std::isspace(static_cast<unsigned char>(text[end])))
         {
             end++;
         }

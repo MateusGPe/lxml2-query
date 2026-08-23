@@ -1,33 +1,38 @@
 #pragma once
 
+#include "Platform.h"
 #include <string>
 #include <string_view>
+#include <cstddef>
+#include <cctype>
+#include "Exceptions.h"
 
-class SelectorLexer
+class LXQ_API SelectorLexer
 {
 public:
     SelectorLexer() = delete;
-    SelectorLexer(std::string_view input) : input_(input), length_(input.length()), offset_(0) {}
+    explicit SelectorLexer(std::string_view input) noexcept
+        : input_(input), length_(input.length()), offset_(0) {}
 
-    char CurrentChar() const;
-    bool HasRemaining() const;
-    bool EndOfFile() const;
-    std::string_view PeekSubstring(size_t size);
-    void Advance(int i);
-    size_t GetOffset() const;
-    char ConsumeChar();
-    char PeekChar() const;
+    [[nodiscard]] char CurrentChar() const noexcept;
+    [[nodiscard]] bool HasRemaining() const noexcept;
+    [[nodiscard]] bool EndOfFile() const noexcept;
+    [[nodiscard]] std::string_view PeekSubstring(size_t size) noexcept;
+    void Advance(int i) noexcept;
+    [[nodiscard]] size_t GetOffset() const noexcept;
+    char ConsumeChar() noexcept;
+    [[nodiscard]] char PeekChar() const noexcept;
 
     template <typename... Args>
-    bool TryMatch(Args... args);
+    bool TryMatch(Args... args) noexcept;
 
     template <typename T, typename... Args>
-    bool IsAnyOf(T value, Args... args) const;
+    [[nodiscard]] bool IsAnyOf(T value, Args... args) const noexcept;
 
     template <typename T, typename... Args>
-    bool IsNotAnyOf(T value, Args... args) const;
+    [[nodiscard]] bool IsNotAnyOf(T value, Args... args) const noexcept;
 
-    bool SkipSpaceCmts();
+    bool SkipSpaceCmts() noexcept;
     int ReadInteger();
     std::string ReadString();
     std::string ReadName();
@@ -35,11 +40,11 @@ public:
     std::string ReadIdentifier();
 
     template <bool skip_after>
-    bool TryConsumeSpaced(const char c);
+    bool TryConsumeSpaced(const char c) noexcept;
 
-    bool IsIdentifierChar(char c);
-    bool IsIdentifierStartChar(char c);
-    int HexDigitValue(char c);
+    [[nodiscard]] static bool IsIdentifierChar(char c) noexcept;
+    [[nodiscard]] static bool IsIdentifierStartChar(char c) noexcept;
+    [[nodiscard]] static int HexDigitValue(char c) noexcept;
     std::string ReadEscapeSequence();
 
 protected:
@@ -49,9 +54,9 @@ protected:
 };
 
 template <typename... Args>
-inline bool SelectorLexer::TryMatch(Args... args)
+inline bool SelectorLexer::TryMatch(Args... args) noexcept
 {
-    if (IsAnyOf(args...))
+    if (offset_ < length_ && IsAnyOf(args...))
     {
         offset_++;
         return true;
@@ -60,8 +65,12 @@ inline bool SelectorLexer::TryMatch(Args... args)
 }
 
 template <typename T, typename... Args>
-inline bool SelectorLexer::IsAnyOf(T value, Args... args) const
+inline bool SelectorLexer::IsAnyOf(T value, Args... args) const noexcept
 {
+    if (offset_ >= length_)
+    {
+        return false;
+    }
     if constexpr (sizeof...(args) > 0)
     {
         return value == input_[offset_] || IsAnyOf(args...);
@@ -70,8 +79,12 @@ inline bool SelectorLexer::IsAnyOf(T value, Args... args) const
 }
 
 template <typename T, typename... Args>
-inline bool SelectorLexer::IsNotAnyOf(T value, Args... args) const
+inline bool SelectorLexer::IsNotAnyOf(T value, Args... args) const noexcept
 {
+    if (offset_ >= length_)
+    {
+        return false;
+    }
     if constexpr (sizeof...(args) > 0)
     {
         return value != input_[offset_] && IsNotAnyOf(args...);
@@ -80,7 +93,7 @@ inline bool SelectorLexer::IsNotAnyOf(T value, Args... args) const
 }
 
 template <bool skip_after>
-inline bool SelectorLexer::TryConsumeSpaced(const char c)
+inline bool SelectorLexer::TryConsumeSpaced(const char c) noexcept
 {
     size_t offset = offset_;
     SkipSpaceCmts();

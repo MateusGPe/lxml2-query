@@ -53,18 +53,52 @@ target_compile_features(${PROJECT_NAME} PUBLIC cxx_std_17)
 
 target_compile_options(
   ${PROJECT_NAME}
-  PRIVATE $<$<CONFIG:Debug>:-O0;-g;-Wall;-Wextra>
-          $<$<CONFIG:Release>:-O3;-DNDEBUG>
-          $<$<CONFIG:RelWithDebInfo>:-O2;-g;-DNDEBUG;-Wall;-Wextra>
-          $<$<CONFIG:MinSizeRel>:-Os;-DNDEBUG;-Wall;-Wextra>)
+  PRIVATE $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:
+            $<$<CONFIG:Debug>:-O0;-g;-Wall;-Wextra>
+            $<$<CONFIG:Release>:-O3;-DNDEBUG>
+            $<$<CONFIG:RelWithDebInfo>:-O2;-g;-DNDEBUG;-Wall;-Wextra>
+            $<$<CONFIG:MinSizeRel>:-Os;-DNDEBUG;-Wall;-Wextra>>
+          $<$<CXX_COMPILER_ID:MSVC>:
+            /permissive-
+            /utf-8
+            /Zc:__cplusplus
+            /EHsc>)
+
+if(NOT BUILD_SHARED_LIBS)
+  target_compile_definitions(${PROJECT_NAME} PUBLIC LXQ_STATIC_DEFINE)
+endif()
+
+target_set_warnings(${PROJECT_NAME} ENABLE ALL DISABLE Annoying)
+
+option(LXML2_QUERY_SANITIZE "Enable Address and Undefined Behavior Sanitizers" OFF)
+if(LXML2_QUERY_SANITIZE)
+  if(MSVC)
+    target_compile_options(${PROJECT_NAME} PUBLIC /fsanitize=address)
+  else()
+    target_compile_options(${PROJECT_NAME} PUBLIC -fsanitize=address,undefined -fno-omit-frame-pointer)
+    target_link_options(${PROJECT_NAME} PUBLIC -fsanitize=address,undefined)
+  endif()
+endif()
+
+option(LXML2_QUERY_CLANG_TIDY "Enable Clang-Tidy static analysis" OFF)
+if(LXML2_QUERY_CLANG_TIDY)
+  find_program(CLANG_TIDY_EXE NAMES clang-tidy)
+  if(CLANG_TIDY_EXE)
+    set_target_properties(${PROJECT_NAME} PROPERTIES CXX_CLANG_TIDY "${CLANG_TIDY_EXE}")
+  else()
+    message(WARNING "clang-tidy requested but executable not found.")
+  endif()
+endif()
 
 target_include_directories(${PROJECT_NAME}
                            PUBLIC $<BUILD_INTERFACE:${PROJECT_INCLUDE_DIR}>)
 
 set(LXQ_PUBLIC_HEADERS
+    "${PROJECT_INCLUDE_DIR}/Platform.h"
     "${PROJECT_INCLUDE_DIR}/AttributeSelector.h"
     "${PROJECT_INCLUDE_DIR}/BinarySelector.h"
     "${PROJECT_INCLUDE_DIR}/Document.h"
+    "${PROJECT_INCLUDE_DIR}/Exceptions.h"
     "${PROJECT_INCLUDE_DIR}/Helpers.h"
     "${PROJECT_INCLUDE_DIR}/Lexer.h"
     "${PROJECT_INCLUDE_DIR}/lxml2-query.h"
@@ -134,7 +168,8 @@ if(${PROJECT_NAME}_INSTALL)
 endif()
 
 option(LXML2_QUERY_TESTS "Enable tests" OFF)
+option(LXML2_QUERY_FUZZING "Build fuzzing target" OFF)
 
-if(LXML2_QUERY_TESTS)
+if(LXML2_QUERY_TESTS OR LXML2_QUERY_FUZZING)
   add_subdirectory(tests)
 endif()
