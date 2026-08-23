@@ -134,8 +134,9 @@ namespace lxml2query
         QueryResult siblings = p.Siblings();
 
         EXPECT_EQ(siblings.size(), 2);
-        EXPECT_EQ(siblings.at(0).value()(), node->children->next);
-        EXPECT_EQ(siblings.at(1).value()(), node->children->next->next);
+        auto nodes = siblings();
+        EXPECT_TRUE(nodes.find(node->children->next) != nodes.end());
+        EXPECT_TRUE(nodes.find(node->children->next->next) != nodes.end());
         
         freeNode(node);
     }
@@ -197,8 +198,9 @@ namespace lxml2query
         Node body(node->children);
         QueryResult found = body.Find(".test");
         EXPECT_EQ(found.size(), 2);
-        EXPECT_EQ(found.at(0).value()(), node->children->children);
-        EXPECT_EQ(found.at(1).value()(), node->children->children->next);
+        auto nodes = found();
+        EXPECT_TRUE(nodes.find(node->children->children) != nodes.end());
+        EXPECT_TRUE(nodes.find(node->children->children->next) != nodes.end());
         freeNode(node);
     }
 
