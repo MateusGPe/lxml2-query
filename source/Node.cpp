@@ -350,14 +350,14 @@ std::vector<std::string> Node::Classes() const
 
 	while (end < text.length())
 	{
-		while (start < text.length() && std::isspace(static_cast<unsigned char>(text[start])))
+		while (start < text.length() && isAsciiSpace(text[start]))
 		{
 			start++;
 		}
 
 		end = start;
 
-		while (end < text.length() && !std::isspace(static_cast<unsigned char>(text[end])))
+		while (end < text.length() && !isAsciiSpace(text[end]))
 		{
 			end++;
 		}

@@ -14,11 +14,45 @@
 #include <libxml/tree.h>
 #include <libxml/HTMLparser.h>
 
+[[nodiscard]] constexpr char asciiToLower(char c) noexcept
+{
+    auto uc = static_cast<unsigned char>(c);
+    return (uc >= 'A' && uc <= 'Z') ? static_cast<char>(uc + ('a' - 'A')) : c;
+}
+
+[[nodiscard]] constexpr char asciiToUpper(char c) noexcept
+{
+    auto uc = static_cast<unsigned char>(c);
+    return (uc >= 'a' && uc <= 'z') ? static_cast<char>(uc - ('a' - 'A')) : c;
+}
+
+[[nodiscard]] constexpr bool isAsciiSpace(char c) noexcept
+{
+    return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == '\v';
+}
+
+[[nodiscard]] constexpr bool isAsciiAlpha(char c) noexcept
+{
+    auto uc = static_cast<unsigned char>(c);
+    return (uc >= 'a' && uc <= 'z') || (uc >= 'A' && uc <= 'Z');
+}
+
+[[nodiscard]] constexpr bool isAsciiDigit(char c) noexcept
+{
+    auto uc = static_cast<unsigned char>(c);
+    return uc >= '0' && uc <= '9';
+}
+
+[[nodiscard]] constexpr bool isAsciiAlnum(char c) noexcept
+{
+    return isAsciiAlpha(c) || isAsciiDigit(c);
+}
+
 [[nodiscard]] static inline std::string toLower(std::string_view s)
 {
     std::string result(s);
     std::transform(result.begin(), result.end(), result.begin(), [](char c) -> char
-                   { return static_cast<char>(std::tolower(static_cast<unsigned char>(c))); });
+                   { return asciiToLower(c); });
     return result;
 }
 
@@ -26,7 +60,7 @@
 {
     std::string result(s);
     std::transform(result.begin(), result.end(), result.begin(), [](char c) -> char
-                   { return static_cast<char>(std::toupper(static_cast<unsigned char>(c))); });
+                   { return asciiToUpper(c); });
     return result;
 }
 
@@ -46,7 +80,7 @@
     auto end = text.begin() + lastNonSpace + 1;
     auto it = text.begin();
 
-    while (it != end && std::isspace(static_cast<unsigned char>(*it)))
+    while (it != end && isAsciiSpace(*it))
     {
         ++it;
     }
@@ -64,7 +98,7 @@
     for (; it != end; ++it)
     {
         char c = *it;
-        if (std::isspace(static_cast<unsigned char>(c)))
+        if (isAsciiSpace(c))
         {
             if (!inWhitespace)
             {
@@ -110,7 +144,7 @@
     }
     std::string nodeName(reinterpret_cast<const char *>(node->name));
     std::transform(nodeName.begin(), nodeName.end(), nodeName.begin(), [](char c) -> char
-                   { return static_cast<char>(std::tolower(static_cast<unsigned char>(c))); });
+                   { return asciiToLower(c); });
     return nodeName;
 }
 
@@ -295,14 +329,14 @@
 
     while (end < text.length())
     {
-        while (start < text.length() && std::isspace(static_cast<unsigned char>(text[start])))
+        while (start < text.length() && isAsciiSpace(text[start]))
         {
             start++;
         }
 
         end = start;
 
-        while (end < text.length() && !std::isspace(static_cast<unsigned char>(text[end])))
+        while (end < text.length() && !isAsciiSpace(text[end]))
         {
             end++;
         }

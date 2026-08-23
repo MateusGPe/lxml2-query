@@ -122,12 +122,30 @@ namespace lxml2query
         EXPECT_EQ(toLower(""), "");
     }
 
+    TEST(HtmlUtilsTest, toLower_Utf8Safety)
+    {
+        // Pure ASCII case folding preserves UTF-8 multi-byte code points
+        EXPECT_EQ(toLower("AÇÃO"), "aÇÃo");
+        EXPECT_EQ(toLower("DIV#CABEÇALHO"), "div#cabeÇalho");
+        EXPECT_EQ(toLower("TEST-日本語-TEST"), "test-日本語-test");
+        EXPECT_EQ(toLower("BUTTON.ÁREA"), "button.Área");
+        EXPECT_EQ(toLower("EMOJI-🚀-ROCKET"), "emoji-🚀-rocket");
+    }
+
     TEST(HtmlUtilsTest, toUpper_BasicTest)
     {
         EXPECT_EQ(toUpper("test"), "TEST");
         EXPECT_EQ(toUpper("Test"), "TEST");
         EXPECT_EQ(toUpper("TEST"), "TEST");
         EXPECT_EQ(toUpper(""), "");
+    }
+
+    TEST(HtmlUtilsTest, toUpper_Utf8Safety)
+    {
+        EXPECT_EQ(toUpper("ação"), "AçãO");
+        EXPECT_EQ(toUpper("div#cabeçalho"), "DIV#CABEçALHO");
+        EXPECT_EQ(toUpper("test-日本語-test"), "TEST-日本語-TEST");
+        EXPECT_EQ(toUpper("button.área"), "BUTTON.áREA");
     }
 
     TEST(HtmlUtilsTest, NodeText_BasicTest)
@@ -160,5 +178,20 @@ namespace lxml2query
         EXPECT_FALSE(Includes("", "test"));
         EXPECT_FALSE(Includes("test", ""));
         EXPECT_TRUE(Includes("one two three", "two"));
+    }
+
+    TEST(HtmlUtilsTest, Includes_Utf8)
+    {
+        EXPECT_TRUE(Includes("cabeçalho área-destaque botão_primário", "área-destaque"));
+        EXPECT_TRUE(Includes("cabeçalho área-destaque botão_primário", "botão_primário"));
+        EXPECT_FALSE(Includes("cabeçalho área-destaque botão_primário", "área"));
+        EXPECT_TRUE(Includes("日本語 テスト 検索", "テスト"));
+    }
+
+    TEST(HtmlUtilsTest, normalizeHtmlText_Utf8)
+    {
+        EXPECT_EQ(normalizeHtmlText("  Olá   Mundo  "), "Olá Mundo");
+        EXPECT_EQ(normalizeHtmlText("\t\n  日本語  \t  テスト  \n"), "日本語 テスト");
+        EXPECT_EQ(normalizeHtmlText("  🚀  Antigravity  🌟  "), "🚀 Antigravity 🌟");
     }
 }

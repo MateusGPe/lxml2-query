@@ -109,4 +109,84 @@ namespace lxml2query
 		EXPECT_EQ(res.size(), 1);
 		EXPECT_EQ(res.at(0)->Text(), "World");
 	}
+
+	TEST(DocumentTest, Utf8_Queries_Html)
+	{
+		const std::string html = R"(
+			<div id="cabeçalho" class="seção destaque-área" data-status="concluído" title="uma ação">
+				<h1>Olá Mundo</h1>
+				<p class="conteúdo" data-info="informação">Texto com acentuação e português.</p>
+				<span id="日本語" class="テスト" title="テストタイトル">日本語のテキスト</span>
+			</div>
+		)";
+
+		Document doc;
+		ASSERT_TRUE(doc.parseMemory(html));
+		ASSERT_TRUE(doc.isValid());
+
+		// Query by UTF-8 ID
+		auto res1 = doc.Find("#cabeçalho");
+		EXPECT_EQ(res1.size(), 1);
+		EXPECT_EQ(res1.at(0)->Attribute("data-status"), "concluído");
+
+		// Query by UTF-8 Class
+		auto res2 = doc.Find(".destaque-área");
+		EXPECT_EQ(res2.size(), 1);
+		EXPECT_EQ(res2.at(0)->Attribute("id"), "cabeçalho");
+
+		// Query by UTF-8 Attribute Value
+		auto res3 = doc.Find("[data-status='concluído']");
+		EXPECT_EQ(res3.size(), 1);
+
+		// Query by UTF-8 Attribute substring
+		auto res4 = doc.Find("[title*='ação']");
+		EXPECT_EQ(res4.size(), 1);
+
+		// Query Japanese UTF-8 ID & Class
+		auto res5 = doc.Find("#日本語.テスト");
+		EXPECT_EQ(res5.size(), 1);
+		EXPECT_EQ(res5.at(0)->Text(), "日本語のテキスト");
+
+		// Query with Unicode Escape Sequences in CSS selector
+		auto res6 = doc.Find("#cabe\\0000e7alho"); // \0000e7 is 'ç' (6-digit hex)
+		EXPECT_EQ(res6.size(), 1);
+		EXPECT_EQ(res6.at(0)->Attribute("id"), "cabeçalho");
+
+		auto res6b = doc.Find("#cabe\\e7 alho"); // \e7 followed by space delimiter is 'ç'
+		EXPECT_EQ(res6b.size(), 1);
+		EXPECT_EQ(res6b.at(0)->Attribute("id"), "cabeçalho");
+
+		// Query with :contains
+		auto res7 = doc.Find("h1:contains('olá mundo')");
+		EXPECT_EQ(res7.size(), 1);
+		EXPECT_EQ(res7.at(0)->Text(), "Olá Mundo");
+	}
+
+	TEST(DocumentTest, Utf8_Queries_Xml)
+	{
+		const std::string xml = R"(<?xml version="1.0" encoding="UTF-8"?>
+			<loja>
+				<produto id="prod-1" categoria="eletrônicos">
+					<nome>Televisão</nome>
+					<preço moeda="BRL">2500.00</preço>
+				</produto>
+				<produto id="prod-2" categoria="móveis">
+					<nome>Sofá Retrátil</nome>
+					<preço moeda="BRL">1800.00</preço>
+				</produto>
+			</loja>
+		)";
+
+		Document doc;
+		ASSERT_TRUE(doc.parseXmlMemory(xml));
+		ASSERT_TRUE(doc.isValid());
+
+		auto res1 = doc.Find("produto[categoria='eletrônicos'] nome");
+		EXPECT_EQ(res1.size(), 1);
+		EXPECT_EQ(res1.at(0)->Text(), "Televisão");
+
+		auto res2 = doc.Find("produto[categoria='móveis'] nome");
+		EXPECT_EQ(res2.size(), 1);
+		EXPECT_EQ(res2.at(0)->Text(), "Sofá Retrátil");
+	}
 } // namespace lxml2query

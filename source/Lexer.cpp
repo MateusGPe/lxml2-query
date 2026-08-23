@@ -1,7 +1,7 @@
 #include "Lexer.h"
+#include "Helpers.h"
 #include "Exceptions.h"
 #include <charconv>
-#include <cctype>
 
 char SelectorLexer::CurrentChar() const noexcept
 {
@@ -79,7 +79,7 @@ bool SelectorLexer::SkipSpaceCmts() noexcept
     while (offset_ < length_)
     {
         char ch_ = input_[offset_];
-        if (std::isspace(static_cast<unsigned char>(ch_)))
+        if (isAsciiSpace(ch_))
         {
             offset_++;
         }
@@ -326,18 +326,18 @@ std::string SelectorLexer::ReadIdentifier()
 bool SelectorLexer::IsIdentifierChar(char c) noexcept
 {
     auto uc = static_cast<unsigned char>(c);
-    return std::isalnum(uc) != 0 || (c == '_') || (c == '-') || (uc > 0x7F);
+    return isAsciiAlnum(c) || (c == '_') || (c == '-') || (uc > 0x7F);
 }
 
 bool SelectorLexer::IsIdentifierStartChar(char c) noexcept
 {
     auto uc = static_cast<unsigned char>(c);
-    return std::isalpha(uc) != 0 || (c == '_') || (uc > 0x7F);
+    return isAsciiAlpha(c) || (c == '_') || (uc > 0x7F);
 }
 
 int SelectorLexer::HexDigitValue(char c) noexcept
 {
-    c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    c = asciiToLower(c);
 
     if (c >= 'a' && c <= 'f')
     {
@@ -376,10 +376,10 @@ std::string SelectorLexer::ReadEscapeSequence()
     std::string sequence;
     unsigned int codePoint = 0;
     std::size_t hexDigits = 0;
-
-    for (std::size_t i = offset_; i < offset_ + 6 && i < input_.size(); i++)
+    const std::size_t maxOffset = std::min(offset_ + 6, input_.size());
+    while (offset_ < maxOffset)
     {
-        int hexValue = HexDigitValue(input_[i]);
+        int hexValue = HexDigitValue(input_[offset_]);
         if (hexValue < 0)
         {
             break;

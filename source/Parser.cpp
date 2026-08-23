@@ -1,4 +1,5 @@
 #include "Parser.h"
+#include "Helpers.h"
 #include "Exceptions.h"
 
 #include "AttributeSelector.h"
@@ -220,7 +221,7 @@ void SelectorParser::ParseNth(int &a, int &b)
 
         char c = lx_.CurrentChar();
 
-        if (std::isdigit(static_cast<unsigned char>(c)) || c == '+' || c == '-')
+        if (isAsciiDigit(c) || c == '+' || c == '-')
         {
             has_int = true;
             if (current != 0)
