@@ -409,4 +409,26 @@ namespace lxml2query
 
         freeNode(node);
     }
+
+    TEST(BinarySelectorTest, Child_RootElementParentIsNotElement)
+    {
+        // When node is root element, node->parent is the document node (type != XML_ELEMENT_NODE).
+        // Child combinator should safely return false without calling matches on document node.
+        xmlNodePtr root = createNode("<html><body>text</body></html>");
+        auto lselector = std::make_shared<MockName>("doc");
+        auto rselector = std::make_shared<MockName>("html");
+        BinarySelector selector(BinarySelector::Operator::Child, lselector, rselector);
+
+        EXPECT_FALSE(selector.matches(root));
+        freeNode(root);
+    }
+
+    TEST(BinarySelectorTest, NullSelectorSafety)
+    {
+        xmlNodePtr node = createNode("<test/>");
+        BinarySelector selector(BinarySelector::Operator::Child, nullptr, nullptr);
+        EXPECT_FALSE(selector.matches(node));
+        EXPECT_FALSE(selector.matches(nullptr));
+        freeNode(node);
+    }
 }

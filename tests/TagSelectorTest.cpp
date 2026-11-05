@@ -20,7 +20,6 @@ namespace lxml2query
             {
                 xmlFreeDoc(doc_);
             }
-            xmlCleanupParser();
         }
 
         xmlDocPtr doc_ = nullptr;
@@ -146,5 +145,35 @@ namespace lxml2query
 
         ASSERT_NE(p1, nullptr);
         ASSERT_FALSE(selector.matches(p1));
+    }
+
+    TEST_F(TagSelectorTest, NthChild_ArithmeticBoundaries)
+    {
+        // Safe handling of negative 'a', large 'b', and zero 'a'
+        TagSelector selNegA(-1, 3, false, false); // :nth-child(-n+3)
+        xmlNodePtr p1 = GetElementById(root_, "p1");
+        ASSERT_NE(p1, nullptr);
+        // p1 is 1st child of div1: diff = 1 - 3 = -2; -2 % -1 == 0 && -2 / -1 == 2 >= 0 -> true
+        EXPECT_TRUE(selNegA.matches(p1));
+
+        // Extreme bounds should not cause SIGFPE / integer overflow
+        TagSelector selExtreme(-1, std::numeric_limits<int>::max(), false, false);
+        EXPECT_NO_THROW((void)selExtreme.matches(p1));
+
+        TagSelector selZeroA(0, 1, false, false);
+        EXPECT_TRUE(selZeroA.matches(p1));
+    }
+
+    TEST_F(TagSelectorTest, LinkAndRoot_NullSafety)
+    {
+        TagSelector linkSel(TagSelector::Operator::Link);
+        EXPECT_FALSE(linkSel.matches(nullptr));
+
+        // Create standalone node without doc
+        xmlNodePtr standalone = xmlNewNode(nullptr, BAD_CAST "div");
+        TagSelector rootSel(TagSelector::Operator::Root);
+        EXPECT_FALSE(rootSel.matches(standalone));
+        EXPECT_FALSE(rootSel.matches(nullptr));
+        xmlFreeNode(standalone);
     }
 } // namespace lxml2query

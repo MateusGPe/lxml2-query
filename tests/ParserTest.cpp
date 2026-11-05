@@ -185,6 +185,42 @@ namespace lxml2query
 
         ASSERT_NE(selector7, nullptr);
         EXPECT_EQ(selector7->toString(), ":first-child()");
+
+        auto selector8 = Parse(":nth-child(0n)");
+        ASSERT_NE(selector8, nullptr);
+        EXPECT_EQ(selector8->toString(), ":nth-child(0n)");
+
+        auto selector9 = Parse(":nth-child(0n+5)");
+        ASSERT_NE(selector9, nullptr);
+        EXPECT_EQ(selector9->toString(), ":nth-child(0n+5)");
+
+        auto selector10 = Parse(":nth-child(0n-3)");
+        ASSERT_NE(selector10, nullptr);
+        EXPECT_EQ(selector10->toString(), ":nth-child(0n-3)");
+
+        auto selector11 = Parse(":nth-child(n)");
+        ASSERT_NE(selector11, nullptr);
+        EXPECT_EQ(selector11->toString(), ":nth-child(1n)");
+
+        auto selector12 = Parse(":nth-child(-n)");
+        ASSERT_NE(selector12, nullptr);
+        EXPECT_EQ(selector12->toString(), ":nth-child(-1n)");
+
+        auto selector13 = Parse(":nth-child(+n)");
+        ASSERT_NE(selector13, nullptr);
+        EXPECT_EQ(selector13->toString(), ":nth-child(1n)");
+
+        auto selector14 = Parse(":nth-child(-n+3)");
+        ASSERT_NE(selector14, nullptr);
+        EXPECT_EQ(selector14->toString(), ":nth-child(-1n+3)");
+
+        auto selector15 = Parse(":nth-child(2n + 1)");
+        ASSERT_NE(selector15, nullptr);
+        EXPECT_EQ(selector15->toString(), ":nth-child(odd)");
+
+        auto selector16 = Parse(":nth-child(2n - 1)");
+        ASSERT_NE(selector16, nullptr);
+        EXPECT_EQ(selector16->toString(), ":nth-child(2n-1)");
     }
 
     TEST_F(SelectorParserTest, ParsePseudoclass_DifferentForms_Valid)
@@ -295,6 +331,8 @@ namespace lxml2query
         EXPECT_THROW(Parse("div:nth-child(an+b)"), std::runtime_error);
         EXPECT_THROW(Parse("div:nth-child(an-b)"), std::runtime_error);
         EXPECT_THROW(Parse("div:nth-child(a+b)"), std::runtime_error);
+        EXPECT_THROW(Parse("div:nth-child(2n 3)"), std::runtime_error);
+        EXPECT_THROW(Parse("div:nth-child(2n+3n)"), std::runtime_error);
     }
 
     TEST_F(SelectorParserTest, DetailedExceptions)
@@ -311,5 +349,45 @@ namespace lxml2query
 
         // Invalid regex should throw InvalidSelectorException
         EXPECT_THROW(Parse("div[attr#=/(unclosed/]]"), lxml2::InvalidSelectorException);
+    }
+
+    TEST_F(SelectorParserTest, RecursionDepthLimit)
+    {
+        // Construct deeply nested :not(:not(...)) selector exceeding 64 levels
+        std::string nested;
+        for (int i = 0; i < 70; ++i)
+        {
+            nested += ":not(";
+        }
+        nested += "div";
+        for (int i = 0; i < 70; ++i)
+        {
+            nested += ")";
+        }
+
+        EXPECT_THROW(Parse(nested), lxml2::ParseException);
+    }
+
+    TEST_F(SelectorParserTest, SelectorLengthLimit)
+    {
+        // Construct selector exceeding MAX_SELECTOR_LENGTH (2048)
+        std::string longSelector = "div";
+        while (longSelector.length() <= 2048)
+        {
+            longSelector += " > span.class-name";
+        }
+
+        EXPECT_THROW(Parse(longSelector), lxml2::ParseException);
+    }
+
+    TEST_F(SelectorParserTest, RegexLengthLimit)
+    {
+        // Construct regex pattern exceeding MAX_REGEX_LENGTH (512)
+        std::string longRegex(600, 'a');
+        std::string selector = "div[attr#=/" + longRegex + "/]";
+        EXPECT_THROW(Parse(selector), lxml2::ParseException);
+
+        std::string matchesSelector = "div:matches(\"" + longRegex + "\")";
+        EXPECT_THROW(Parse(matchesSelector), lxml2::ParseException);
     }
 } // namespace lxml2query

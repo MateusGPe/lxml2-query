@@ -24,24 +24,62 @@ Selector::NodeSet Selector::MatchAll(xmlNodePtr node) const
 	matchAllInto(node, result);
 	return result;
 }
-/*
-void Selector::matchAllInto(xmlNodePtr node, NodeSet &nodes) const
+
+Selector::NodeList Selector::MatchAllOrdered(xmlNodePtr node) const
 {
-	if (matches(node))
+	NodeList result;
+	if (node == nullptr)
 	{
-		nodes.insert(node);
+		return result;
 	}
 
-	if (node->type != XML_ELEMENT_NODE)
+	std::unordered_set<xmlNodePtr> seen;
+	matchAllInto(node, result, seen);
+	return result;
+}
+
+void Selector::matchAllInto(xmlNodePtr node, NodeList &nodes, std::unordered_set<xmlNodePtr> &seen) const
+{
+	if (node == nullptr)
 	{
 		return;
 	}
 
-	for (xmlNodePtr child = node->children; child != nullptr; child = child->next)
+	std::vector<xmlNodePtr> stack;
+	stack.reserve(256);
+	stack.push_back(node);
+
+	while (!stack.empty())
 	{
-		matchAllInto(child, nodes);
+		xmlNodePtr current = stack.back();
+		stack.pop_back();
+
+		if (matches(current))
+		{
+			if (seen.insert(current).second)
+			{
+				nodes.push_back(current);
+			}
+		}
+
+		if (current->type == XML_ELEMENT_NODE)
+		{
+			std::vector<xmlNodePtr> children;
+			for (xmlNodePtr child = current->children; child != nullptr; child = child->next)
+			{
+				if (child->type == XML_ELEMENT_NODE)
+				{
+					children.push_back(child);
+				}
+			}
+			for (auto it = children.rbegin(); it != children.rend(); ++it)
+			{
+				stack.push_back(*it);
+			}
+		}
 	}
-}*/
+}
+
 void Selector::matchAllInto(xmlNodePtr node, NodeSet &nodes) const
 {
 	if (node == nullptr)

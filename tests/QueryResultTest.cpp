@@ -179,4 +179,28 @@ namespace lxml2query
         //ASSERT_EQ(vec[0], div1);
         //ASSERT_EQ(vec[1], div2);
     }
+
+    TEST_F(QueryResultTest, DocumentOrder_Preserved)
+    {
+        QueryResult found = QueryResult::Find(root_, "div, p, span");
+        // Document: <html><body><div id='div1'><p class='p1'>Text1</p><p class='p2'>Text2</p></div><div id='div2'><span class='s1'>Text3</span></div></body></html>
+        // Expected pre-order: div1, p1, p2, div2, s1
+        std::vector<std::string> ids;
+        for (std::size_t i = 0; i < found.size(); ++i)
+        {
+            auto node = found[i];
+            ASSERT_TRUE(node.has_value());
+            if (auto id = node->Attribute("id"))
+            {
+                ids.push_back(*id);
+            }
+            else if (auto cls = node->Attribute("class"))
+            {
+                ids.push_back(*cls);
+            }
+        }
+
+        std::vector<std::string> expected = {"div1", "p1", "p2", "div2", "s1"};
+        ASSERT_EQ(ids, expected);
+    }
 }

@@ -360,6 +360,10 @@ std::string SelectorLexer::ReadEscapeSequence()
     offset_++;
 
     char c = input_[offset_];
+    if (c == '\0')
+    {
+        throw lxml2::ParseException("invalid escape sequence", offset_);
+    }
     if (c == '\r' || c == '\n' || c == '\f')
     {
         throw lxml2::ParseException("escaped line ending outside string", offset_);
@@ -407,6 +411,11 @@ std::string SelectorLexer::ReadEscapeSequence()
         }
     }
 
+    if (codePoint == 0 || (codePoint >= 0xD800 && codePoint <= 0xDFFF) || codePoint > 0x10FFFF)
+    {
+        throw lxml2::ParseException("invalid Unicode code point", offset_);
+    }
+
     if (codePoint <= 0x7F)
     {
         sequence.push_back(static_cast<char>(codePoint));
@@ -422,16 +431,12 @@ std::string SelectorLexer::ReadEscapeSequence()
         sequence.push_back(static_cast<char>(0x80 | ((codePoint >> 6) & 0x3F)));
         sequence.push_back(static_cast<char>(0x80 | (codePoint & 0x3F)));
     }
-    else if (codePoint <= 0x10FFFF)
+    else
     {
         sequence.push_back(static_cast<char>(0xF0 | ((codePoint >> 18) & 0x07)));
         sequence.push_back(static_cast<char>(0x80 | ((codePoint >> 12) & 0x3F)));
         sequence.push_back(static_cast<char>(0x80 | ((codePoint >> 6) & 0x3F)));
         sequence.push_back(static_cast<char>(0x80 | (codePoint & 0x3F)));
-    }
-    else
-    {
-        throw lxml2::ParseException("invalid Unicode code point", offset_);
     }
 
     return sequence;

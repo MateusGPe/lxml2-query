@@ -7,6 +7,10 @@ TextSelector::TextSelector(Operator _operator, std::string_view value)
 {
 	if (operator_ == Operator::Matches || operator_ == Operator::MatchesOwn)
 	{
+		if (value.length() > 512)
+		{
+			throw lxml2::InvalidSelectorException("Regex pattern exceeds maximum allowed length of 512 characters");
+		}
 		try
 		{
 			regex_ = std::regex(std::string(value), std::regex::ECMAScript);
@@ -20,7 +24,7 @@ TextSelector::TextSelector(Operator _operator, std::string_view value)
 
 bool TextSelector::matches(xmlNodePtr node) const
 {
-	if (!node)
+	if (!node || node->type != XML_ELEMENT_NODE)
 	{
 		return false;
 	}

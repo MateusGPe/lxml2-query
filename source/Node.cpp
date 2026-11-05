@@ -167,7 +167,7 @@ Node::AttributeList Node::Attributes() const
 
 QueryResult Node::NextSiblings() const
 {
-	QueryResult::NodeSet nodes;
+	QueryResult::NodeList nodes;
 
 	if (node_ == nullptr)
 	{
@@ -180,7 +180,7 @@ QueryResult Node::NextSiblings() const
 	{
 		if (sibling->type == XML_ELEMENT_NODE)
 		{
-			nodes.emplace(sibling);
+			nodes.push_back(sibling);
 		}
 		sibling = sibling->next;
 	}
@@ -190,7 +190,7 @@ QueryResult Node::NextSiblings() const
 
 QueryResult Node::Siblings() const
 {
-	QueryResult::NodeSet nodes;
+	QueryResult::NodeList nodes;
 
 	if (node_ == nullptr || node_->parent == nullptr)
 	{
@@ -201,7 +201,7 @@ QueryResult Node::Siblings() const
 	{
 		if (siblings->type == XML_ELEMENT_NODE && siblings != node_)
 		{
-			nodes.emplace(siblings);
+			nodes.push_back(siblings);
 		}
 	}
 	return nodes;
@@ -219,7 +219,7 @@ QueryResult Node::Find(const SelectorPtr &selector) const
 
 QueryResult Node::PrevSiblings() const
 {
-	QueryResult::NodeSet nodes;
+	QueryResult::NodeList nodes;
 
 	if (node_ == nullptr)
 	{
@@ -231,7 +231,7 @@ QueryResult Node::PrevSiblings() const
 	{
 		if (sibling->type == XML_ELEMENT_NODE)
 		{
-			nodes.emplace(sibling);
+			nodes.push_back(sibling);
 		}
 		sibling = sibling->prev;
 	}
@@ -241,7 +241,7 @@ QueryResult Node::PrevSiblings() const
 
 QueryResult Node::Children() const
 {
-	QueryResult::NodeSet nodes;
+	QueryResult::NodeList nodes;
 
 	if (node_ == nullptr || node_->type != XML_ELEMENT_NODE)
 	{
@@ -252,7 +252,7 @@ QueryResult Node::Children() const
 	{
 		if (child->type == XML_ELEMENT_NODE)
 		{
-			nodes.emplace(child);
+			nodes.push_back(child);
 		}
 	}
 

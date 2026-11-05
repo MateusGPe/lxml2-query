@@ -19,15 +19,19 @@ class LXQ_API QueryResult
 {
 public:
 	using NodeSet = std::set<xmlNodePtr>;
+	using NodeList = std::vector<xmlNodePtr>;
 
 	class iterator
 	{
 	public:
-		using iterator_category = std::forward_iterator_tag;
+		using iterator_category = std::random_access_iterator_tag;
 		using value_type = Node;
 		using difference_type = std::ptrdiff_t;
+		using pointer = const Node *;
+		using reference = Node;
 
-		explicit iterator(NodeSet::const_iterator it) : iter_(it) {}
+		iterator() : iter_() {}
+		explicit iterator(NodeList::const_iterator it) : iter_(it) {}
 
 		iterator &operator++()
 		{
@@ -40,37 +44,61 @@ public:
 			++(*this);
 			return inter;
 		}
+		iterator &operator--()
+		{
+			--iter_;
+			return *this;
+		}
+		iterator operator--(int)
+		{
+			iterator inter = *this;
+			--(*this);
+			return inter;
+		}
 
 		[[nodiscard]] Node operator*() const { return Node(*iter_); }
 
 		[[nodiscard]] bool operator==(const iterator &other) const { return iter_ == other.iter_; }
 		[[nodiscard]] bool operator!=(const iterator &other) const { return iter_ != other.iter_; }
+		[[nodiscard]] bool operator<(const iterator &other) const { return iter_ < other.iter_; }
+		[[nodiscard]] bool operator>(const iterator &other) const { return iter_ > other.iter_; }
+		[[nodiscard]] bool operator<=(const iterator &other) const { return iter_ <= other.iter_; }
+		[[nodiscard]] bool operator>=(const iterator &other) const { return iter_ >= other.iter_; }
 
 		iterator &operator+=(difference_type n)
 		{
-			std::advance(iter_, n);
+			iter_ += n;
+			return *this;
+		}
+		iterator &operator-=(difference_type n)
+		{
+			iter_ -= n;
 			return *this;
 		}
 
 		[[nodiscard]] iterator operator+(difference_type n) const
 		{
-			iterator inter = *this;
-			std::advance(inter.iter_, n);
-			return inter;
+			return iterator(iter_ + n);
+		}
+		[[nodiscard]] iterator operator-(difference_type n) const
+		{
+			return iterator(iter_ - n);
 		}
 
-		[[nodiscard]] difference_type operator-(const iterator &other) const { return std::distance(iter_, other.iter_); }
+		[[nodiscard]] difference_type operator-(const iterator &other) const { return iter_ - other.iter_; }
 
-		[[nodiscard]] Node operator[](difference_type n) const { return *(*this + n); }
+		[[nodiscard]] Node operator[](difference_type n) const { return Node(*(iter_ + n)); }
 
 	private:
-		NodeSet::const_iterator iter_;
+		NodeList::const_iterator iter_;
 	};
 
 	QueryResult() = default;
 	QueryResult(xmlNodePtr node);
-	QueryResult(const NodeSet &nodes) : nodes_(nodes) {}
-	QueryResult(NodeSet &&nodes) noexcept : nodes_(std::move(nodes)) {}
+	QueryResult(const NodeSet &nodes);
+	QueryResult(NodeSet &&nodes) noexcept;
+	QueryResult(const NodeList &nodes) : nodes_(nodes) {}
+	QueryResult(NodeList &&nodes) noexcept : nodes_(std::move(nodes)) {}
 	~QueryResult() = default;
 
 	[[nodiscard]] iterator begin() const { return iterator(nodes_.cbegin()); }
@@ -80,20 +108,17 @@ public:
 
 	[[nodiscard]] std::optional<Node> front() const
 	{
-		return nodes_.empty() ? std::nullopt : std::optional<Node>(*nodes_.cbegin());
+		return nodes_.empty() ? std::nullopt : std::optional<Node>(nodes_.front());
 	}
 
 	[[nodiscard]] std::optional<Node> back() const
 	{
-		return nodes_.empty() ? std::nullopt : std::optional<Node>(*std::prev(nodes_.cend()));
+		return nodes_.empty() ? std::nullopt : std::optional<Node>(nodes_.back());
 	}
 
 	[[nodiscard]] bool empty() const noexcept { return nodes_.empty(); }
 
-	[[nodiscard]] const NodeSet &operator()() const noexcept
-	{
-		return nodes_;
-	}
+	[[nodiscard]] const NodeSet &operator()() const;
 
 	[[nodiscard]] std::optional<Node> operator[](std::size_t index) const;
 	[[nodiscard]] QueryResult Find(std::string_view selector) const;
@@ -106,5 +131,6 @@ public:
 	[[nodiscard]] std::vector<Node> toVector() const;
 
 protected:
-	NodeSet nodes_;
+	NodeList nodes_;
+	mutable std::optional<NodeSet> nodeSetCache_;
 };

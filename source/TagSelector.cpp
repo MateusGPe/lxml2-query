@@ -72,7 +72,7 @@ static inline bool inDisabledFieldset(xmlNodePtr node)
 		}
 		if ((IsEqualElement(cur->parent, "fieldset")) && (xmlHasProp(cur->parent, (const xmlChar *)"disabled") != nullptr))
 		{
-			if (IsEqualElement(cur, "legend") || hasLegendInPreviousSiblings(cur))
+			if (!IsEqualElement(cur, "legend") || hasLegendInPreviousSiblings(cur))
 			{
 				return true;
 			}
@@ -103,7 +103,23 @@ static inline bool disabledMatch(xmlNodePtr node)
 		return false;
 	}
 
-	return it->second && inDisabledFieldset(node);
+	return inDisabledFieldset(node);
+}
+
+static inline bool enabledMatch(xmlNodePtr node)
+{
+	if (node->type != XML_ELEMENT_NODE)
+	{
+		return false;
+	}
+
+	auto it = togglabe.find(getLowerElementName(node));
+	if (it == togglabe.end())
+	{
+		return false;
+	}
+
+	return !disabledMatch(node);
 }
 
 static inline bool checkedMatch(xmlNodePtr node)
@@ -158,32 +174,36 @@ bool TagSelector::matches(xmlNodePtr node) const
 			node_pos = node_count - node_pos + 1;
 		}
 
-		node_pos -= b_;
+		int64_t diff = static_cast<int64_t>(node_pos) - static_cast<int64_t>(b_);
 		if (a_ == 0)
 		{
-			return node_pos == 0;
+			return diff == 0;
 		}
 
-		if (a_ == node_pos)
+		if (static_cast<int64_t>(a_) == diff)
 		{
 			return true;
 		}
 
-		return ((node_pos % a_) == 0) && ((node_pos / a_) >= 0);
+		return ((diff % a_) == 0) && ((diff / a_) >= 0);
 	}
 	case Operator::Tag:
 		return node->type == XML_ELEMENT_NODE && IsEqualElement(node, refvalue_);
 	case Operator::Root:
-		return xmlDocGetRootElement(node->doc) == node;
+		return node->doc != nullptr && xmlDocGetRootElement(node->doc) == node;
 	case Operator::Link:
 	{
-		const std::string tname(reinterpret_cast<const char *>(node->name));
+		if (node->type != XML_ELEMENT_NODE || node->name == nullptr)
+		{
+			return false;
+		}
+		const std::string tname = getLowerElementName(node);
 		return (xmlHasProp(node, (const xmlChar *)"href") != nullptr) && (tname == "a" || tname == "area" || tname == "link");
 	}
 	case Operator::Lang:
 		return langMatches(node, refvalue_);
 	case Operator::Enabled:
-		return !disabledMatch(node);
+		return enabledMatch(node);
 	case Operator::Disabled:
 		return disabledMatch(node);
 	case Operator::Checked:

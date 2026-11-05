@@ -12,6 +12,10 @@ AttributeSelector::AttributeSelector(Operator _operator, std::string_view key, s
 {
     if (operator_ == Operator::Regex)
     {
+        if (value.length() > 512)
+        {
+            throw lxml2::InvalidSelectorException("Regex pattern exceeds maximum allowed length of 512 characters");
+        }
         try
         {
             auto flags = std::regex::ECMAScript;

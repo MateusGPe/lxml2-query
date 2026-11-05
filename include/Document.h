@@ -7,16 +7,26 @@
 #include <string>
 #include <string_view>
 #include <memory>
+#include <mutex>
 
 #include "Platform.h"
 #include "QueryResult.h"
 #include "Exceptions.h"
+
+inline void EnsureLibXmlInit() noexcept
+{
+	static std::once_flag init_flag;
+	std::call_once(init_flag, []() {
+		xmlInitParser();
+	});
+}
 
 class LXQ_API Document
 {
 public:
 	Document() noexcept : htmldoc_(nullptr, xmlFreeDoc), root_(nullptr)
 	{
+		EnsureLibXmlInit();
 		LIBXML_TEST_VERSION
 	}
 

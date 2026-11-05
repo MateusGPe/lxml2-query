@@ -30,7 +30,7 @@ namespace lxml2query
         }
         ss << std::endl;
 
-        EXPECT_NO_THROW(doc_.Find(testCase.selector)) << ss.str();
+        EXPECT_NO_THROW((void)doc_.Find(testCase.selector)) << ss.str();
 
         SelectorPtr selector = SelectorParser::Create(testCase.selector);
         auto res = doc_.Find(selector);

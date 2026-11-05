@@ -1,13 +1,33 @@
 #include "QueryResult.h"
 #include "Parser.h"
 #include "Node.h"
+#include <unordered_set>
 
 QueryResult::QueryResult(xmlNodePtr apNode)
 {
 	if (apNode != nullptr)
 	{
-		nodes_.insert(apNode);
+		nodes_.push_back(apNode);
 	}
+}
+
+QueryResult::QueryResult(const NodeSet &nodes)
+	: nodes_(nodes.begin(), nodes.end()), nodeSetCache_(nodes)
+{
+}
+
+QueryResult::QueryResult(NodeSet &&nodes) noexcept
+	: nodes_(nodes.begin(), nodes.end()), nodeSetCache_(std::move(nodes))
+{
+}
+
+const QueryResult::NodeSet &QueryResult::operator()() const
+{
+	if (!nodeSetCache_)
+	{
+		nodeSetCache_ = NodeSet(nodes_.begin(), nodes_.end());
+	}
+	return *nodeSetCache_;
 }
 
 std::optional<Node> QueryResult::operator[](std::size_t index) const
@@ -16,10 +36,7 @@ std::optional<Node> QueryResult::operator[](std::size_t index) const
 	{
 		return std::nullopt;
 	}
-
-	auto it = nodes_.cbegin();
-	std::advance(it, index);
-	return Node(*it);
+	return Node(nodes_[index]);
 }
 
 QueryResult QueryResult::Find(std::string_view selector) const
@@ -29,19 +46,26 @@ QueryResult QueryResult::Find(std::string_view selector) const
 
 QueryResult QueryResult::Find(const SelectorPtr &selector) const
 {
-	NodeSet ret;
+	std::vector<xmlNodePtr> ret;
 	if (selector)
 	{
+		std::unordered_set<xmlNodePtr> seen;
 		for (xmlNodePtr pNode : nodes_)
 		{
 			if (pNode != nullptr)
 			{
-				NodeSet matched = selector->MatchAll(pNode);
-				ret.merge(matched);
+				auto matched = selector->MatchAllOrdered(pNode);
+				for (xmlNodePtr m : matched)
+				{
+					if (seen.insert(m).second)
+					{
+						ret.push_back(m);
+					}
+				}
 			}
 		}
 	}
-	return QueryResult(ret);
+	return QueryResult(std::move(ret));
 }
 
 QueryResult QueryResult::Find(xmlNodePtr node, std::string_view selector)
@@ -55,7 +79,7 @@ QueryResult QueryResult::Find(xmlNodePtr node, const SelectorPtr &selector)
 	{
 		return QueryResult();
 	}
-	return QueryResult(selector->MatchAll(node));
+	return QueryResult(selector->MatchAllOrdered(node));
 }
 
 std::optional<Node> QueryResult::at(std::size_t i) const
@@ -72,7 +96,9 @@ std::vector<Node> QueryResult::toVector() const
 {
 	std::vector<Node> nodes;
 	nodes.reserve(nodes_.size());
-	std::transform(nodes_.cbegin(), nodes_.cend(), std::back_inserter(nodes), [](xmlNodePtr node)
-				   { return Node(node); });
+	for (xmlNodePtr node : nodes_)
+	{
+		nodes.emplace_back(node);
+	}
 	return nodes;
 }

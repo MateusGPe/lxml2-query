@@ -92,7 +92,7 @@ namespace lxml2query
 	TEST(DocumentTest, UninitializedThrowsDocumentException)
 	{
 		Document doc;
-		EXPECT_THROW(doc.Find("div"), lxml2::DocumentException);
+		EXPECT_THROW((void)doc.Find("div"), lxml2::DocumentException);
 	}
 
 	TEST(DocumentTest, MoveSemantics)

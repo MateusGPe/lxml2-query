@@ -70,17 +70,34 @@ namespace
 
 SelectorPtr SelectorParser::Create(std::string_view selectorString)
 {
-    return SelectorParser(selectorString).ParseSelectorGroup();
+    if (selectorString.length() > MAX_SELECTOR_LENGTH)
+    {
+        throw lxml2::ParseException("Selector string exceeds maximum allowed length", 0);
+    }
+    SelectorParser parser(selectorString);
+    SelectorPtr selector = parser.ParseSelectorGroup();
+    parser.lx_.SkipSpaceCmts();
+    if (parser.lx_.HasRemaining())
+    {
+        throw lxml2::ParseException("Unexpected trailing tokens in selector", parser.lx_.GetOffset());
+    }
+    return selector;
 }
 
 SelectorPtr SelectorParser::ParseSelectorGroup()
 {
+    DepthGuard guard(depth_, lx_.GetOffset());
     SelectorPtr selector = ParseSelector();
+    std::size_t chainDepth = 0;
     while (lx_.HasRemaining())
     {
         if (!lx_.TryMatch(','))
         {
             return selector;
+        }
+        if (depth_ + (++chainDepth) > MAX_RECURSION_DEPTH)
+        {
+            throw lxml2::ParseException("Maximum selector nesting depth exceeded", lx_.GetOffset());
         }
         SelectorPtr rselector = ParseSelector();
         selector =
@@ -94,6 +111,7 @@ SelectorPtr SelectorParser::ParseSelector()
 {
     lx_.SkipSpaceCmts();
     SelectorPtr selector = ParseSimpleSelectorSequence();
+    std::size_t chainDepth = 0;
     while (true)
     {
         char combinator = 0;
@@ -121,6 +139,11 @@ SelectorPtr SelectorParser::ParseSelector()
         if (combinator == 0)
         {
             return selector;
+        }
+
+        if (depth_ + (++chainDepth) > MAX_RECURSION_DEPTH)
+        {
+            throw lxml2::ParseException("Maximum selector nesting depth exceeded", lx_.GetOffset());
         }
 
         SelectorPtr prev_selector = selector;
@@ -169,6 +192,7 @@ SelectorPtr SelectorParser::ParseSimpleSelectorSequence()
         selector = ParseTypeSelector();
     }
 
+    std::size_t chainDepth = 0;
     while (lx_.HasRemaining())
     {
         SelectorPtr rselector = nullptr;
@@ -198,6 +222,11 @@ SelectorPtr SelectorParser::ParseSimpleSelectorSequence()
             break;
         }
 
+        if (selector != nullptr && depth_ + (++chainDepth) > MAX_RECURSION_DEPTH)
+        {
+            throw lxml2::ParseException("Maximum selector nesting depth exceeded", lx_.GetOffset());
+        }
+
         selector = (selector == nullptr) ? rselector : std::make_shared<BinarySelector>(BinarySelector::Operator::Intersection, selector, rselector);
     }
     return (selector == nullptr) ? std::make_shared<Selector>() : selector;
@@ -205,56 +234,84 @@ SelectorPtr SelectorParser::ParseSimpleSelectorSequence()
 
 void SelectorParser::ParseNth(int &a, int &b)
 {
-    bool has_int = false;
-    int current = 0;
-
     a = 0;
     b = 0;
 
-    while (true)
+    lx_.SkipSpaceCmts();
+    if (lx_.EndOfFile())
     {
+        throw lxml2::ParseException("unexpected EOF while attempting to parse expression of form an+b", lx_.GetOffset());
+    }
+
+    char c = lx_.CurrentChar();
+    bool has_n = false;
+
+    if (c == '+' || c == '-')
+    {
+        auto peek = lx_.PeekSubstring(2);
+        if (peek.size() >= 2 && (peek[1] == 'n' || peek[1] == 'N'))
+        {
+            has_n = true;
+            a = (c == '-') ? -1 : 1;
+            lx_.Advance(2);
+        }
+    }
+
+    if (!has_n)
+    {
+        if (c == 'n' || c == 'N')
+        {
+            has_n = true;
+            a = 1;
+            lx_.ConsumeChar();
+        }
+        else if (isAsciiDigit(c) || c == '+' || c == '-')
+        {
+            int num = lx_.ReadInteger();
+            if (!lx_.EndOfFile() && (lx_.CurrentChar() == 'n' || lx_.CurrentChar() == 'N'))
+            {
+                has_n = true;
+                a = num;
+                lx_.ConsumeChar();
+            }
+            else
+            {
+                b = num;
+                return;
+            }
+        }
+        else
+        {
+            throw lxml2::ParseException("expected integer, but didn't find it", lx_.GetOffset());
+        }
+    }
+
+    lx_.SkipSpaceCmts();
+    if (lx_.EndOfFile() || lx_.CurrentChar() == ')')
+    {
+        b = 0;
+        return;
+    }
+
+    char signChar = lx_.CurrentChar();
+    if (signChar == '+' || signChar == '-')
+    {
+        int sign = (signChar == '-') ? -1 : 1;
+        lx_.ConsumeChar();
         lx_.SkipSpaceCmts();
         if (lx_.EndOfFile())
         {
             throw lxml2::ParseException("unexpected EOF while attempting to parse expression of form an+b", lx_.GetOffset());
         }
-
-        char c = lx_.CurrentChar();
-
-        if (isAsciiDigit(c) || c == '+' || c == '-')
+        if (!isAsciiDigit(lx_.CurrentChar()))
         {
-            has_int = true;
-            if (current != 0)
-            {
-                b += current;
-            }
-            current = lx_.ReadInteger();
+            throw lxml2::ParseException("expected integer, but didn't find it", lx_.GetOffset());
         }
-        else if (c == 'n' || c == 'N')
-        {
-            lx_.ConsumeChar();
-            if (current == 0)
-            {
-                a = 1;
-            }
-            else
-            {
-                a += current;
-                current = 0;
-            }
-        }
-        else
-        {
-            break;
-        }
+        b = sign * lx_.ReadInteger();
     }
-    if (!has_int)
+    else
     {
-        throw lxml2::ParseException("expected integer, but didn't find it", lx_.GetOffset());
-    }
-    if (current != 0)
-    {
-        b += current;
+        throw lxml2::ParseException("expected '+' or '-' after 'n'", lx_.GetOffset());
     }
 }
 
@@ -364,6 +421,11 @@ SelectorPtr SelectorParser::ParsePseudoclassSelector()
         std::string value(lx_.ReadString());
         lx_.SkipSpaceCmts();
 
+        if (value.length() > MAX_REGEX_LENGTH)
+        {
+            throw lxml2::ParseException("Regex pattern exceeds maximum allowed length", lx_.GetOffset());
+        }
+
         if (!lx_.TryConsumeSpaced<false>(')'))
         {
             throw lxml2::ParseException("PseudoClass (Matches,MatchesOwn): expected ')' but didn't find it", lx_.GetOffset());
@@ -387,13 +449,13 @@ SelectorPtr SelectorParser::ParsePseudoclassSelector()
         int a = 0;
         int b = 0;
 
-        if (lx_.PeekSubstring(3) == "odd")
+        if (toLower(lx_.PeekSubstring(3)) == "odd")
         {
             lx_.Advance(3);
             a = 2;
             b = 1;
         }
-        else if (lx_.PeekSubstring(4) == "even")
+        else if (toLower(lx_.PeekSubstring(4)) == "even")
         {
             lx_.Advance(4);
             a = 2;
@@ -516,10 +578,10 @@ SelectorPtr SelectorParser::ParseAttributeSelector()
         _operator = "=";
         lx_.Advance(-1);
     }
-    else if (_operator[1] != '=')
+    else if (_operator.size() < 2 || _operator[1] != '=')
     {
         std::stringstream ss;
-        lx_.Advance(-3);
+        lx_.Advance(-static_cast<int>(_operator.size()) - 1);
         ss << "expected equality operator, found invalid char '" << lx_.PeekSubstring(10) << "' key: '" << key << "' ";
         throw lxml2::ParseException(ss.str(), lx_.GetOffset());
     }
@@ -540,6 +602,10 @@ SelectorPtr SelectorParser::ParseAttributeSelector()
         }
         lx_.ConsumeChar();
         value = lx_.ReadRegex();
+        if (value.length() > MAX_REGEX_LENGTH)
+        {
+            throw lxml2::ParseException("Regex pattern exceeds maximum allowed length", lx_.GetOffset());
+        }
     }
     else
     {
@@ -554,9 +620,15 @@ SelectorPtr SelectorParser::ParseAttributeSelector()
         }
     }
 
-    bool icase = !lx_.TryConsumeSpaced<false>('s');
-
-    lx_.TryConsumeSpaced<false>('i');
+    bool icase = true;
+    if (lx_.TryConsumeSpaced<false>('s') || lx_.TryConsumeSpaced<false>('S'))
+    {
+        icase = false;
+    }
+    else
+    {
+        (void)(lx_.TryConsumeSpaced<false>('i') || lx_.TryConsumeSpaced<false>('I'));
+    }
     lx_.SkipSpaceCmts();
 
     if (lx_.EndOfFile() || lx_.CurrentChar() != ']')
