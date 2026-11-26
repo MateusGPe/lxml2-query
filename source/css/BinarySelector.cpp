@@ -1,4 +1,4 @@
-#include "BinarySelector.h"
+#include "css/BinarySelector.h"
 
 static inline bool descendant(SelectorPtr lselector_, SelectorPtr rselector_, xmlNodePtr node, xmlNodePtr scope)
 {

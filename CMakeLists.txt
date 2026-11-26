@@ -39,27 +39,36 @@ option(LXML2_QUERY_XPATH3 "Build XPath 3.1 module" ON)
 option(LXML2_QUERY_PUBLIC_XPATH_DEPS "Link XPath third-party dependencies publicly" OFF)
 
 set(LXQ_SOURCES
-  ${PROJECT_SOURCE_DIR}/AttributeSelector.cpp
-  ${PROJECT_SOURCE_DIR}/BinarySelector.cpp
   ${PROJECT_SOURCE_DIR}/Document.cpp
-  ${PROJECT_SOURCE_DIR}/Lexer.cpp
   ${PROJECT_SOURCE_DIR}/Node.cpp
-  ${PROJECT_SOURCE_DIR}/Parser.cpp
   ${PROJECT_SOURCE_DIR}/QueryResult.cpp
-  ${PROJECT_SOURCE_DIR}/Selector.cpp
-  ${PROJECT_SOURCE_DIR}/TagSelector.cpp
-  ${PROJECT_SOURCE_DIR}/TextSelector.cpp
-  ${PROJECT_SOURCE_DIR}/UnarySelector.cpp)
+  ${PROJECT_SOURCE_DIR}/css/AttributeSelector.cpp
+  ${PROJECT_SOURCE_DIR}/css/BinarySelector.cpp
+  ${PROJECT_SOURCE_DIR}/css/Lexer.cpp
+  ${PROJECT_SOURCE_DIR}/css/Parser.cpp
+  ${PROJECT_SOURCE_DIR}/css/Selector.cpp
+  ${PROJECT_SOURCE_DIR}/css/TagSelector.cpp
+  ${PROJECT_SOURCE_DIR}/css/TextSelector.cpp
+  ${PROJECT_SOURCE_DIR}/css/UnarySelector.cpp)
 
 if(LXML2_QUERY_XPATH3)
   list(APPEND LXQ_SOURCES
-    ${PROJECT_SOURCE_DIR}/xpath/XPathTypes.cpp
+    ${PROJECT_SOURCE_DIR}/xpath/XPathNumeric.cpp
+    ${PROJECT_SOURCE_DIR}/xpath/XPathTemporal.cpp
+    ${PROJECT_SOURCE_DIR}/xpath/XPathAtomicValue.cpp
+    ${PROJECT_SOURCE_DIR}/xpath/XPathSequenceType.cpp
+    ${PROJECT_SOURCE_DIR}/xpath/XPathNodeHandle.cpp
+    ${PROJECT_SOURCE_DIR}/xpath/XPathXdm.cpp
     ${PROJECT_SOURCE_DIR}/xpath/XPathNodeAdapter.cpp
     ${PROJECT_SOURCE_DIR}/xpath/XPathLexer.cpp
     ${PROJECT_SOURCE_DIR}/xpath/XPathParser.cpp
     ${PROJECT_SOURCE_DIR}/xpath/XPathCollation.cpp
     ${PROJECT_SOURCE_DIR}/xpath/XPathContext.cpp
-    ${PROJECT_SOURCE_DIR}/xpath/XPathFunctions.cpp)
+    ${PROJECT_SOURCE_DIR}/xpath/XPathEval.cpp
+    ${PROJECT_SOURCE_DIR}/xpath/XPathFunctions.cpp
+    ${PROJECT_SOURCE_DIR}/xpath/XPathFunctionsString.cpp
+    ${PROJECT_SOURCE_DIR}/xpath/XPathFunctionsJson.cpp
+    ${PROJECT_SOURCE_DIR}/xpath/XPathFunctionsCollections.cpp)
 endif()
 
 add_library(${PROJECT_NAME} ${LXQ_SOURCES})
@@ -114,20 +123,20 @@ target_include_directories(${PROJECT_NAME}
 
 set(LXQ_PUBLIC_HEADERS
     "${PROJECT_INCLUDE_DIR}/Platform.h"
-    "${PROJECT_INCLUDE_DIR}/AttributeSelector.h"
-    "${PROJECT_INCLUDE_DIR}/BinarySelector.h"
     "${PROJECT_INCLUDE_DIR}/Document.h"
     "${PROJECT_INCLUDE_DIR}/Exceptions.h"
     "${PROJECT_INCLUDE_DIR}/Helpers.h"
-    "${PROJECT_INCLUDE_DIR}/Lexer.h"
     "${PROJECT_INCLUDE_DIR}/lxml2-query.h"
     "${PROJECT_INCLUDE_DIR}/Node.h"
-    "${PROJECT_INCLUDE_DIR}/Parser.h"
     "${PROJECT_INCLUDE_DIR}/QueryResult.h"
-    "${PROJECT_INCLUDE_DIR}/Selector.h"
-    "${PROJECT_INCLUDE_DIR}/TagSelector.h"
-    "${PROJECT_INCLUDE_DIR}/TextSelector.h"
-    "${PROJECT_INCLUDE_DIR}/UnarySelector.h")
+    "${PROJECT_INCLUDE_DIR}/css/AttributeSelector.h"
+    "${PROJECT_INCLUDE_DIR}/css/BinarySelector.h"
+    "${PROJECT_INCLUDE_DIR}/css/Lexer.h"
+    "${PROJECT_INCLUDE_DIR}/css/Parser.h"
+    "${PROJECT_INCLUDE_DIR}/css/Selector.h"
+    "${PROJECT_INCLUDE_DIR}/css/TagSelector.h"
+    "${PROJECT_INCLUDE_DIR}/css/TextSelector.h"
+    "${PROJECT_INCLUDE_DIR}/css/UnarySelector.h")
 
 if(LXML2_QUERY_XPATH3)
   list(APPEND LXQ_PUBLIC_HEADERS

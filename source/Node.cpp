@@ -1,6 +1,6 @@
 #include "Node.h"
 #include "QueryResult.h"
-#include "Parser.h"
+#include "css/Parser.h"
 #include "Exceptions.h"
 #ifdef LXQ_HAS_XPATH3
 #include "xpath/XPathParser.h"
@@ -313,13 +313,7 @@ std::optional<Node> Node::LastElementChild() const
 
 bool Node::HasAttribute(std::string_view key) const
 {
-	if (node_ == nullptr || node_->type != XML_ELEMENT_NODE)
-	{
-		return false;
-	}
-
-	std::string key_str(key);
-	return xmlHasProp(node_, reinterpret_cast<const xmlChar *>(key_str.c_str())) != nullptr;
+	return hasAttribute(node_, key);
 }
 
 bool Node::HasClass(std::string_view className) const
@@ -340,45 +334,18 @@ bool Node::HasClass(std::string_view className) const
 
 std::vector<std::string> Node::Classes() const
 {
-	std::vector<std::string> class_list;
-
 	if (node_ == nullptr || node_->type != XML_ELEMENT_NODE)
 	{
-		return class_list;
+		return {};
 	}
 
 	std::optional<std::string> class_attr = Attribute("class");
 	if (!class_attr)
 	{
-		return class_list;
+		return {};
 	}
 
-	std::string_view text(*class_attr);
-	std::size_t start = 0;
-	std::size_t end = 0;
-
-	while (end < text.length())
-	{
-		while (start < text.length() && isAsciiSpace(text[start]))
-		{
-			start++;
-		}
-
-		end = start;
-
-		while (end < text.length() && !isAsciiSpace(text[end]))
-		{
-			end++;
-		}
-
-		if (end > start)
-		{
-			class_list.emplace_back(text.substr(start, end - start));
-		}
-		start = end;
-	}
-
-	return class_list;
+	return splitAsciiWhitespace(*class_attr);
 }
 
 std::optional<Node> Node::Closest(std::string_view selector) const

@@ -1,4 +1,4 @@
-#include "TagSelector.h"
+#include "css/TagSelector.h"
 #include "Node.h"
 
 #include <cstdint>
@@ -255,12 +255,12 @@ static inline bool checkedMatch(xmlNodePtr node)
 		std::string type = GetAttributeValue(node, "type").value_or("");
 		if (type == "radio" || type == "checkbox")
 		{
-			return xmlHasProp(node, (const xmlChar *)"checked") != nullptr;
+			return hasAttribute(node, "checked");
 		}
 	}
 	else if (IsEqualElement(node, "option"))
 	{
-		return xmlHasProp(node, (const xmlChar *)"selected") != nullptr;
+		return hasAttribute(node, "selected");
 	}
 	return false;
 }
@@ -685,7 +685,7 @@ bool TagSelector::matches(xmlNodePtr node, xmlNodePtr scope) const
 			return false;
 		}
 		const std::string tname = getLowerElementName(node);
-		return (xmlHasProp(node, (const xmlChar *)"href") != nullptr) && (tname == "a" || tname == "area" || tname == "link");
+		return hasAttribute(node, "href") && (tname == "a" || tname == "area" || tname == "link");
 	}
 	case Operator::Lang:
 		return langMatches(node, refvalue_, langRanges_);
@@ -698,9 +698,9 @@ bool TagSelector::matches(xmlNodePtr node, xmlNodePtr scope) const
 	case Operator::Checked:
 		return checkedMatch(node);
 	case Operator::Required:
-		return isRequiredControl(node) && xmlHasProp(node, BAD_CAST "required") != nullptr;
+		return isRequiredControl(node) && hasAttribute(node, "required");
 	case Operator::Optional:
-		return isRequiredControl(node) && xmlHasProp(node, BAD_CAST "required") == nullptr;
+		return isRequiredControl(node) && !hasAttribute(node, "required");
 	case Operator::ReadWrite:
 		return isReadWrite(node);
 	case Operator::ReadOnly:
@@ -720,7 +720,7 @@ bool TagSelector::matches(xmlNodePtr node, xmlNodePtr scope) const
 			return false;
 		}
 		std::string tag = getLowerElementName(node);
-		return (tag == "details" || tag == "dialog") && xmlHasProp(node, BAD_CAST "open") != nullptr;
+		return (tag == "details" || tag == "dialog") && hasAttribute(node, "open");
 	}
 	case Operator::Closed:
 	{
@@ -729,7 +729,7 @@ bool TagSelector::matches(xmlNodePtr node, xmlNodePtr scope) const
 			return false;
 		}
 		std::string tag = getLowerElementName(node);
-		return (tag == "details" || tag == "dialog") && xmlHasProp(node, BAD_CAST "open") == nullptr;
+		return (tag == "details" || tag == "dialog") && !hasAttribute(node, "open");
 	}
 	case Operator::Heading:
 	{

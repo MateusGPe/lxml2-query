@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Platform.h"
+#include "../Platform.h"
 #include <libxml/HTMLparser.h>
 #include <libxml/tree.h>
 #include <set>

@@ -102,18 +102,7 @@ bool namesEqual(std::string_view a, std::string_view b, bool isHtml)
     {
         return a == b;
     }
-    if (a.size() != b.size())
-    {
-        return false;
-    }
-    for (std::size_t i = 0; i < a.size(); ++i)
-    {
-        if (asciiToLower(a[i]) != asciiToLower(b[i]))
-        {
-            return false;
-        }
-    }
-    return true;
+    return asciiEqualCaseInsensitive(a, b);
 }
 
 bool matchesKindQName(

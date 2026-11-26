@@ -1,12 +1,12 @@
-#include "Parser.h"
+#include "css/Parser.h"
 #include "Helpers.h"
 #include "Exceptions.h"
 
-#include "AttributeSelector.h"
-#include "BinarySelector.h"
-#include "TagSelector.h"
-#include "TextSelector.h"
-#include "UnarySelector.h"
+#include "css/AttributeSelector.h"
+#include "css/BinarySelector.h"
+#include "css/TagSelector.h"
+#include "css/TextSelector.h"
+#include "css/UnarySelector.h"
 #include <unordered_map>
 #include <sstream>
 
@@ -154,19 +154,6 @@ namespace
         }
         parts.push_back(content.substr(start));
         return parts;
-    }
-
-    std::string_view trimAscii(std::string_view sv)
-    {
-        while (!sv.empty() && isAsciiSpace(sv.front()))
-        {
-            sv.remove_prefix(1);
-        }
-        while (!sv.empty() && isAsciiSpace(sv.back()))
-        {
-            sv.remove_suffix(1);
-        }
-        return sv;
     }
 
     SelectorPtr makeCombinatorSelector(char combinator, SelectorPtr lhs, SelectorPtr rhs, std::size_t offset)
