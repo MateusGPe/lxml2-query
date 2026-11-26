@@ -20,6 +20,7 @@ public:
     BinarySelector(SelectorPtr lselector, SelectorPtr rselector, bool adjacent) : lselector_(lselector), rselector_(rselector), operator_(Operator::Adjacent), adjacent_(adjacent) {}
     ~BinarySelector() override = default;
     bool matches(xmlNodePtr node) const override;
+    bool matches(xmlNodePtr node, xmlNodePtr scope) const override;
 
     std::string toString() const override;
 

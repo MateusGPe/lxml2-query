@@ -35,8 +35,9 @@ set(CMAKE_VISIBILITY_INLINES_HIDDEN 1)
 
 find_lto(CXX)
 
-add_library(
-  ${PROJECT_NAME}
+option(LXML2_QUERY_XPATH3 "Build XPath 3.1 module" ON)
+
+set(LXQ_SOURCES
   ${PROJECT_SOURCE_DIR}/AttributeSelector.cpp
   ${PROJECT_SOURCE_DIR}/BinarySelector.cpp
   ${PROJECT_SOURCE_DIR}/Document.cpp
@@ -48,6 +49,22 @@ add_library(
   ${PROJECT_SOURCE_DIR}/TagSelector.cpp
   ${PROJECT_SOURCE_DIR}/TextSelector.cpp
   ${PROJECT_SOURCE_DIR}/UnarySelector.cpp)
+
+if(LXML2_QUERY_XPATH3)
+  list(APPEND LXQ_SOURCES
+    ${PROJECT_SOURCE_DIR}/xpath/XPathTypes.cpp
+    ${PROJECT_SOURCE_DIR}/xpath/XPathNodeAdapter.cpp
+    ${PROJECT_SOURCE_DIR}/xpath/XPathLexer.cpp
+    ${PROJECT_SOURCE_DIR}/xpath/XPathParser.cpp
+    ${PROJECT_SOURCE_DIR}/xpath/XPathContext.cpp
+    ${PROJECT_SOURCE_DIR}/xpath/XPathFunctions.cpp)
+endif()
+
+add_library(${PROJECT_NAME} ${LXQ_SOURCES})
+
+if(LXML2_QUERY_XPATH3)
+  target_compile_definitions(${PROJECT_NAME} PUBLIC LXQ_HAS_XPATH3)
+endif()
 
 target_compile_features(${PROJECT_NAME} PUBLIC cxx_std_17)
 
@@ -109,6 +126,17 @@ set(LXQ_PUBLIC_HEADERS
     "${PROJECT_INCLUDE_DIR}/TagSelector.h"
     "${PROJECT_INCLUDE_DIR}/TextSelector.h"
     "${PROJECT_INCLUDE_DIR}/UnarySelector.h")
+
+if(LXML2_QUERY_XPATH3)
+  list(APPEND LXQ_PUBLIC_HEADERS
+    "${PROJECT_INCLUDE_DIR}/xpath/XPathTypes.h"
+    "${PROJECT_INCLUDE_DIR}/xpath/XPathNodeAdapter.h"
+    "${PROJECT_INCLUDE_DIR}/xpath/XPathLexer.h"
+    "${PROJECT_INCLUDE_DIR}/xpath/XPathAst.h"
+    "${PROJECT_INCLUDE_DIR}/xpath/XPathParser.h"
+    "${PROJECT_INCLUDE_DIR}/xpath/XPathContext.h"
+    "${PROJECT_INCLUDE_DIR}/xpath/XPathFunctions.h")
+endif()
 
 set_target_properties(
   ${PROJECT_NAME} PROPERTIES PUBLIC_HEADER "${LXQ_PUBLIC_HEADERS}" DEBUG_POSTFIX

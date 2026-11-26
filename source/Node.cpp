@@ -1,6 +1,10 @@
 #include "Node.h"
 #include "QueryResult.h"
 #include "Parser.h"
+#include "Exceptions.h"
+#ifdef LXQ_HAS_XPATH3
+#include "xpath/XPathParser.h"
+#endif
 #include <libxml/xmlsave.h>
 
 std::optional<Node> Node::Parent() const
@@ -34,6 +38,7 @@ std::optional<Node> Node::NextSibling() const
 	return std::nullopt;
 }
 
+
 std::optional<Node> Node::PrevSibling() const
 {
 	if (node_ == nullptr)
@@ -54,6 +59,7 @@ std::optional<Node> Node::PrevSibling() const
 
 	return std::nullopt;
 }
+
 
 std::optional<Node> Node::ChildAt(std::size_t i) const
 {
@@ -78,6 +84,7 @@ std::optional<Node> Node::ChildAt(std::size_t i) const
 
 	return std::nullopt;
 }
+
 
 unsigned long Node::ChildNum() const
 {
@@ -277,6 +284,7 @@ std::optional<Node> Node::FirstElementChild() const
 	return std::nullopt;
 }
 
+
 std::optional<Node> Node::LastElementChild() const
 {
 	if (node_ == nullptr || node_->type != XML_ELEMENT_NODE)
@@ -301,6 +309,7 @@ std::optional<Node> Node::LastElementChild() const
 
 	return std::nullopt;
 }
+
 
 bool Node::HasAttribute(std::string_view key) const
 {
@@ -402,3 +411,42 @@ std::optional<Node> Node::Closest(const SelectorPtr &selector) const
 
 	return std::nullopt;
 }
+
+#ifdef LXQ_HAS_XPATH3
+lxml2::xpath::XdmValue Node::EvaluateXPath(std::string_view expr) const
+{
+	return EvaluateXPath(lxml2::xpath::XPathParser::Create(expr));
+}
+
+lxml2::xpath::XdmValue Node::EvaluateXPath(const lxml2::xpath::XPathExprPtr &expr) const
+{
+	if (node_ == nullptr)
+	{
+		throw lxml2::DocumentException("Node is null");
+	}
+	lxml2::xpath::XPathContext ctx(lxml2::xpath::NodeHandle::fromNode(node_));
+	return expr->evaluate(ctx);
+}
+
+lxml2::xpath::XdmValue Node::EvaluateXPath(std::string_view expr, const lxml2::xpath::XPathContext &ctx) const
+{
+	if (node_ == nullptr)
+	{
+		throw lxml2::DocumentException("Node is null");
+	}
+	auto parsed = lxml2::xpath::XPathParser::Create(expr);
+	lxml2::xpath::XPathContext copy = ctx;
+	return parsed->evaluate(copy);
+}
+
+QueryResult Node::FindXPath(std::string_view expr) const
+{
+	return EvaluateXPath(expr).toQueryResult();
+}
+
+QueryResult Node::FindXPath(const lxml2::xpath::XPathExprPtr &expr) const
+{
+	return EvaluateXPath(expr).toQueryResult();
+}
+#endif
+

@@ -44,4 +44,24 @@ public:
         : Exception("Document error: " + message) {}
 };
 
+class LXQ_API XPathException : public Exception
+{
+public:
+    explicit XPathException(const std::string &message, std::string code = "")
+        : Exception(code.empty() ? message : ("[" + code + "] " + message)),
+          code_(std::move(code)) {}
+
+    [[nodiscard]] const std::string &code() const noexcept { return code_; }
+
+private:
+    std::string code_;
+};
+
+class LXQ_API XPathTypeException : public XPathException
+{
+public:
+    explicit XPathTypeException(const std::string &message, std::string code = "XPTY0004")
+        : XPathException(message, std::move(code)) {}
+};
+
 } // namespace lxml2

@@ -78,3 +78,6 @@ gmon.out
 missing.lst
 *.log
 
+# Reference porting scaffolding (deleted as each .cpp reaches 100% parity)
+*.ref
+

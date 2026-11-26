@@ -39,6 +39,9 @@ add_subdirectory(${CMAKE_CURRENT_BINARY_DIR}/googletest-src
 
 if(LXML2_QUERY_TESTS)
   file(GLOB TEST_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/*Test.cpp)
+  if(NOT LXML2_QUERY_XPATH3)
+    list(FILTER TEST_SOURCES EXCLUDE REGEX ".*/XPath.*Test\\.cpp$")
+  endif()
 
   add_executable(lxml2-query-test ${TEST_SOURCES})
   target_link_libraries(lxml2-query-test gtest_main lxml2-query)

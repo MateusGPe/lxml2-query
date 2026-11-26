@@ -9,7 +9,7 @@
 ## Key Features
 
 * **HTML & XML Parsing:** Full support for parsing and querying both HTML documents (`parse`, `parseMemory`) and XML documents (`parseXml`, `parseXmlMemory`) via libxml2.
-* **Extensive CSS Selector Coverage:** Implements CSS level 1–4 selectors including universal, type, class, ID, attribute matchers, combinators, and pseudo-classes.
+* **Extensive CSS Selector Coverage:** Implements CSS level 1–4 selectors (plus select CSS5 draft pseudo-classes) including namespaces, universal, type, class, ID, attribute matchers, combinators, and pseudo-classes.
 * **Full UTF-8 & Unicode Escape Support:** Native handling of non-ASCII identifiers, classes, IDs, attribute values (e.g. accented characters, CJK characters) and standard CSS Unicode escape sequences (e.g. `\0000e7` or `\e7 `).
 * **Rich DOM Navigation:** Methods on `Node` for parent, children, siblings, closest ancestor (`Closest`), class list, attributes, text extraction, and scoped sub-queries.
 * **Regex Matching:** Supports regex attribute matching via `[attr#=/regex/]` as well as text regex pseudo-classes `:matches('regex')` and `:matches-own('regex')`.
@@ -83,8 +83,8 @@ int main() {
 
 | Selector | Description | Example |
 | :--- | :--- | :--- |
-| `*` | Universal selector (matches any element) | `*` |
-| `element` | Type selector | `div`, `h1`, `p` |
+| `*` | Universal selector (matches any element) | `*`, `*|*`, `svg|*` |
+| `element` | Type selector (supports namespaces) | `div`, `svg|rect`, `|p` |
 | `.class` | Class selector (supports UTF-8 & escapes) | `.btn`, `.destaque-área` |
 | `#id` | ID selector (supports UTF-8 & escapes) | `#header`, `#cabeçalho` |
 
@@ -92,8 +92,8 @@ int main() {
 
 | Selector | Description | Example |
 | :--- | :--- | :--- |
-| `[attr]` | Attribute existence | `[disabled]`, `[required]` |
-| `[attr=value]` | Exact value match | `[type="text"]`, `[lang="en"]` |
+| `[attr]` | Attribute existence (supports `ns\|attr`, `*\|attr`, `\|attr`) | `[disabled]`, `[xml\|lang]` |
+| `[attr=value]` | Exact value match (case-sensitive by default) | `[type="text"]`, `[lang="en"]` |
 | `[attr~=value]` | Whitespace-separated list includes value | `[class~="active"]` |
 | `[attr\|=value]` | Prefix match (exact or followed by `-`) | `[lang\|="en"]` |
 | `[attr^=value]` | Attribute starts with value | `[href^="https://"]` |
@@ -101,7 +101,7 @@ int main() {
 | `[attr*=value]` | Substring contains value | `[title*="preview"]` |
 | `[attr#=/regex/]` | Regular expression match | `[data-id#=/^item-\d+$/]` |
 | `[attr=val i]` | Case-insensitive attribute match | `[title*="hello" i]` |
-| `[attr=val s]` | Case-sensitive attribute match | `[title*="Hello" s]` |
+| `[attr=val s]` | Case-sensitive attribute match (explicit) | `[title*="Hello" s]` |
 
 ### Combinators
 
@@ -120,15 +120,16 @@ int main() {
 * `:first-child` / `:last-child`: First / last child of its parent.
 * `:first-of-type` / `:last-of-type`: First / last sibling of its tag type.
 * `:only-child` / `:only-of-type`: Only child / only sibling of its tag type.
-* `:nth-child(An+B)` / `:nth-last-child(An+B)`: Matches elements based on index (supports formula like `2n+1`, `odd`, `even`).
+* `:nth-child(An+B [of S])` / `:nth-last-child(An+B [of S])`: Matches elements based on index (supports `2n+1`, `odd`, `even`, and CSS4 `of S` selector filtering).
 * `:nth-of-type(An+B)` / `:nth-last-of-type(An+B)`: Matches elements of same tag type based on index.
-* `:root`: Root element of the document.
-* `:empty`: Elements with no element or text children.
+* `:root` / `:scope`: Root element of the document / current query scope element (`Node::Find` or `Document::Find`).
+* `:empty` / `:blank`: Elements with no element or non-whitespace text children (`:blank` also matches empty `<input>`/`<textarea>`).
 
 #### Relational & Functional
 
-* `:not(selector)`: Negation pseudo-class.
-* `:has(selector)`: Matches element if any descendant matches `selector`.
+* `:is(selector-list)` / `:where(selector-list)`: Forgiving selector list matching.
+* `:not(selector-list)`: Negation pseudo-class (strict).
+* `:has(relative-selector-list)`: Matches element if any relative selector (`>`, `+`, `~`, or descendant) matches relative to it.
 * `:has-child(selector)`: Matches element if any direct child matches `selector`.
 
 #### Text Matching
@@ -138,12 +139,17 @@ int main() {
 * `:matches('regex')`: Regular expression match against element's entire text content.
 * `:matches-own('regex')`: Regular expression match against element's direct text content.
 
-#### Form & Link State
+#### Form, Linguistic & State
 
 * `:enabled` / `:disabled`: Enabled / disabled form elements.
-* `:checked`: Checked checkboxes or radio buttons.
+* `:checked` / `:indeterminate` / `:default`: Checked, indeterminate, or default form controls.
+* `:required` / `:optional`: Required or optional form controls.
+* `:read-only` / `:read-write`: Read-only or editable elements (including `contenteditable`).
+* `:placeholder-shown`: Inputs/textareas currently showing their placeholder.
 * `:link` / `:any-link`: Hyperlink elements (`<a>`, `<area>`, `<link>` with `href`).
-* `:lang(code)`: Matches elements based on `lang` attribute or document language.
+* `:lang(range, ...)` / `:dir(ltr | rtl)`: Language range matching (`lang` / `xml:lang`, including wildcards like `*-CH`) and text directionality.
+* `:open` / `:closed` *(CSS5 Draft)*: Open or closed `<details>` and `<dialog>` elements.
+* `:heading` / `:heading(level, ...)` *(CSS5 Draft)*: Heading elements (`h1`–`h6` or `role="heading"`).
 
 ---
 

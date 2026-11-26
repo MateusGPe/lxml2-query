@@ -12,6 +12,10 @@
 #include "Platform.h"
 #include "Selector.h"
 #include "Helpers.h"
+#ifdef LXQ_HAS_XPATH3
+#include "xpath/XPathAst.h"
+#include "xpath/XPathContext.h"
+#endif
 
 class QueryResult;
 
@@ -40,6 +44,14 @@ public:
 	[[nodiscard]] QueryResult Siblings() const;
 	[[nodiscard]] QueryResult Find(std::string_view selector) const;
 	[[nodiscard]] QueryResult Find(const SelectorPtr &selector) const;
+#ifdef LXQ_HAS_XPATH3
+	[[nodiscard]] lxml2::xpath::XdmValue EvaluateXPath(std::string_view expr) const;
+	[[nodiscard]] lxml2::xpath::XdmValue EvaluateXPath(const lxml2::xpath::XPathExprPtr &expr) const;
+	[[nodiscard]] lxml2::xpath::XdmValue EvaluateXPath(std::string_view expr, const lxml2::xpath::XPathContext &ctx) const;
+
+	[[nodiscard]] QueryResult FindXPath(std::string_view expr) const;
+	[[nodiscard]] QueryResult FindXPath(const lxml2::xpath::XPathExprPtr &expr) const;
+#endif
 	[[nodiscard]] QueryResult PrevSiblings() const;
 	[[nodiscard]] QueryResult Children() const;
 
