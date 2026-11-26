@@ -262,3 +262,61 @@ TEST(XPathEvaluateTest, M4CollationSupport)
     EXPECT_THROW((void)XPathCollation::fromUri("http://www.w3.org/2013/collation/UCA?lang=en"), lxml2::XPathException);
     EXPECT_THROW((void)XPathCollation::fromUri("http://example.com/unknown-collation"), lxml2::XPathException);
 }
+
+TEST(XPathEvaluateTest, IEEE754SpecialsAndTemporalEdgeCases)
+{
+    Document doc;
+    ASSERT_TRUE(doc.parseXmlMemory("<root/>"));
+
+    // IEEE-754 specials: NaN, +INF, -INF, -0.0
+    EXPECT_TRUE(std::isnan(doc.EvaluateXPath("xs:double('NaN') + 1")[0].asAtomic().asDouble()));
+    EXPECT_FALSE(doc.EvaluateXPath("xs:double('NaN') eq xs:double('NaN')").effectiveBooleanValue());
+    EXPECT_TRUE(doc.EvaluateXPath("xs:double('NaN') ne xs:double('NaN')").effectiveBooleanValue());
+    EXPECT_TRUE(std::isinf(doc.EvaluateXPath("xs:double('INF') + 1")[0].asAtomic().asDouble()));
+    EXPECT_TRUE(std::isnan(doc.EvaluateXPath("xs:double('INF') + xs:double('-INF')")[0].asAtomic().asDouble()));
+    EXPECT_EQ(doc.EvaluateXPath("string(xs:double('-0'))").stringValue(), "0");
+    EXPECT_DOUBLE_EQ(doc.EvaluateXPath("round(2.5)")[0].asAtomic().asDouble(), 3.0);
+    EXPECT_DOUBLE_EQ(doc.EvaluateXPath("round(-2.5)")[0].asAtomic().asDouble(), -2.0);
+
+    // Temporal types, leap years, timezones, and durations
+    EXPECT_TRUE(doc.EvaluateXPath("xs:date('2024-02-29') gt xs:date('2024-02-28')").effectiveBooleanValue());
+    EXPECT_THROW((void)doc.EvaluateXPath("xs:date('2023-02-29')"), lxml2::XPathException);
+    EXPECT_TRUE(doc.EvaluateXPath("xs:time('14:30:05Z') lt xs:time('15:00:00Z')").effectiveBooleanValue());
+    EXPECT_TRUE(doc.EvaluateXPath("xs:dateTime('2024-05-01T08:45:00+02:00') eq xs:dateTime('2024-05-01T06:45:00Z')").effectiveBooleanValue());
+    EXPECT_TRUE(doc.EvaluateXPath("xs:dayTimeDuration('P3DT4H') gt xs:dayTimeDuration('P3D')").effectiveBooleanValue());
+    EXPECT_TRUE(doc.EvaluateXPath("xs:date('2024-01-01') + xs:yearMonthDuration('P1M') eq xs:date('2024-02-01')").effectiveBooleanValue());
+    EXPECT_TRUE(doc.EvaluateXPath("xs:date('2024-03-01') - xs:date('2024-02-29') eq xs:dayTimeDuration('P1D')").effectiveBooleanValue());
+}
+
+TEST(XPathEvaluateTest, SequenceTypeKindTestsAndFunctionSubtypes)
+{
+    Document doc;
+    ASSERT_TRUE(doc.parseXmlMemory("<?pi val?><root attr='v'><!--c-->hello<el/></root>"));
+
+    EXPECT_TRUE(doc.EvaluateXPath("/ instance of document-node()").effectiveBooleanValue());
+    EXPECT_TRUE(doc.EvaluateXPath("/ instance of document-node(element(root))").effectiveBooleanValue());
+    EXPECT_FALSE(doc.EvaluateXPath("/ instance of document-node(element(other))").effectiveBooleanValue());
+    EXPECT_TRUE(doc.EvaluateXPath("/root instance of element(root)").effectiveBooleanValue());
+    EXPECT_TRUE(doc.EvaluateXPath("/root/@attr instance of attribute(attr)").effectiveBooleanValue());
+    EXPECT_TRUE(doc.EvaluateXPath("/root/text() instance of text()").effectiveBooleanValue());
+    EXPECT_TRUE(doc.EvaluateXPath("/root/comment() instance of comment()").effectiveBooleanValue());
+    EXPECT_TRUE(doc.EvaluateXPath("/processing-instruction(pi) instance of processing-instruction(pi)").effectiveBooleanValue());
+    EXPECT_FALSE(doc.EvaluateXPath("/processing-instruction(pi) instance of processing-instruction(other)").effectiveBooleanValue());
+    EXPECT_TRUE(doc.EvaluateXPath("map {'a': 1} instance of map(*)").effectiveBooleanValue());
+    EXPECT_TRUE(doc.EvaluateXPath("[1, 2] instance of array(*)").effectiveBooleanValue());
+    EXPECT_TRUE(doc.EvaluateXPath("fn:abs#1 instance of function(*)").effectiveBooleanValue());
+    EXPECT_TRUE(doc.EvaluateXPath("(1, 2) instance of xs:integer+").effectiveBooleanValue());
+    EXPECT_FALSE(doc.EvaluateXPath("(1, 2) instance of xs:integer?").effectiveBooleanValue());
+}
+
+TEST(XPathEvaluateTest, NestedEnvVariableShadowing)
+{
+    Document doc;
+    ASSERT_TRUE(doc.parseXmlMemory("<root/>"));
+
+    auto res = doc.EvaluateXPath(
+        "let $x := 10 "
+        "return (let $x := 20 return $x) + $x");
+    ASSERT_EQ(res.size(), 1u);
+    EXPECT_EQ(res[0].asAtomic().asInteger(), 30);
+}

@@ -158,3 +158,23 @@ TEST(XPathParserTest, M3TryCatchFlworLookupArrowAndPrecedence)
     // Integer literal overflow -> ParseException
     EXPECT_THROW((void)XPathParser::Create("99999999999999999999999999999"), lxml2::ParseException);
 }
+
+TEST(XPathParserTest, PrecedenceEmptyLiteralsAndNamedRefs)
+{
+    EXPECT_NO_THROW((void)XPathParser::Create("map {}"));
+    EXPECT_NO_THROW((void)XPathParser::Create("array {}"));
+    EXPECT_NO_THROW((void)XPathParser::Create("[]"));
+    EXPECT_NO_THROW((void)XPathParser::Create("fn:concat#3"));
+    EXPECT_NO_THROW((void)XPathParser::Create("1 instance of item()?"));
+    EXPECT_NO_THROW((void)XPathParser::Create("() instance of node()*"));
+    EXPECT_NO_THROW((void)XPathParser::Create("'a' castable as xs:string?"));
+
+    auto ast = XPathParser::Create("for $x in 1 to 3 return $x + 1");
+    ASSERT_NE(ast, nullptr);
+    EXPECT_FALSE(ast->toString().empty());
+
+    // Malformed constructs
+    EXPECT_THROW((void)XPathParser::Create("if (1) then 2"), lxml2::ParseException);
+    EXPECT_THROW((void)XPathParser::Create("for $x in 1 return"), lxml2::ParseException);
+    EXPECT_THROW((void)XPathParser::Create("map { 'a' 1 }"), lxml2::ParseException);
+}

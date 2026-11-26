@@ -203,4 +203,30 @@ namespace lxml2query
         std::vector<std::string> expected = {"div1", "p1", "p2", "div2", "s1"};
         ASSERT_EQ(ids, expected);
     }
+
+    TEST_F(QueryResultTest, EdgeCases_NullSelectorEmptyAndDeduplication)
+    {
+        QueryResult nullNodeRes(static_cast<xmlNodePtr>(nullptr));
+        EXPECT_EQ(nullNodeRes.size(), 0u);
+        EXPECT_TRUE(nullNodeRes.toVector().empty());
+
+        QueryResult nullStatic = QueryResult::Find(nullptr, "div");
+        EXPECT_EQ(nullStatic.size(), 0u);
+
+        QueryResult nullSel = QueryResult::Find(root_, SelectorPtr{});
+        EXPECT_EQ(nullSel.size(), 0u);
+
+        QueryResult res(root_);
+        EXPECT_EQ(res.Find(SelectorPtr{}).size(), 0u);
+
+        // Overlapping roots (div1 and its parent body) should deduplicate matched <p> nodes
+        xmlNodePtr div1 = GetElementById(root_, "div1");
+        ASSERT_NE(div1, nullptr);
+        QueryResult::NodeSet overlapping;
+        overlapping.insert(div1->parent);
+        overlapping.insert(div1);
+        QueryResult multiRoot(overlapping);
+        QueryResult deduped = multiRoot.Find("p");
+        EXPECT_EQ(deduped.size(), 2u);
+    }
 }

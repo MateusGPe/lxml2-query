@@ -183,6 +183,35 @@ bool compareAtomic(const XdmAtomicValue &a, const XdmAtomicValue &b, BinaryExpr:
         return (op == BinaryExpr::Op::GenEq || op == BinaryExpr::Op::ValEq) ? eq : !eq;
     }
 
+    auto toAtomicCmpOp = [op]() -> AtomicCmpOp {
+        switch (op)
+        {
+        case BinaryExpr::Op::GenEq:
+        case BinaryExpr::Op::ValEq: return AtomicCmpOp::Eq;
+        case BinaryExpr::Op::GenNe:
+        case BinaryExpr::Op::ValNe: return AtomicCmpOp::Ne;
+        case BinaryExpr::Op::GenLt:
+        case BinaryExpr::Op::ValLt: return AtomicCmpOp::Lt;
+        case BinaryExpr::Op::GenLe:
+        case BinaryExpr::Op::ValLe: return AtomicCmpOp::Le;
+        case BinaryExpr::Op::GenGt:
+        case BinaryExpr::Op::ValGt: return AtomicCmpOp::Gt;
+        case BinaryExpr::Op::GenGe:
+        case BinaryExpr::Op::ValGe: return AtomicCmpOp::Ge;
+        default: return AtomicCmpOp::Eq;
+        }
+    };
+
+    if (a.isTemporal() && b.isTemporal())
+    {
+        return compareTemporal(a, b, toAtomicCmpOp());
+    }
+
+    if (a.isDuration() && b.isDuration())
+    {
+        return compareDurations(a, b, toAtomicCmpOp());
+    }
+
     throw lxml2::XPathTypeException("Incompatible types in comparison", "XPTY0004");
 }
 
@@ -664,6 +693,38 @@ XdmValue BinaryExpr::evaluate(XPathContext &ctx) const
         }
         XdmAtomicValue la = extractSingleAtomic(lVal);
         XdmAtomicValue rb = extractSingleAtomic(rVal);
+        if (op_ == Op::Add)
+        {
+            if (la.isTemporal() && rb.isDuration())
+                return XdmValue(XdmItem(addDurationToDateTime(la, rb, false)));
+            if (la.isDuration() && rb.isTemporal())
+                return XdmValue(XdmItem(addDurationToDateTime(rb, la, false)));
+            if (la.isDuration() && rb.isDuration())
+                return XdmValue(XdmItem(addDurations(la, rb, false)));
+        }
+        else if (op_ == Op::Sub)
+        {
+            if (la.isTemporal() && rb.isDuration())
+                return XdmValue(XdmItem(addDurationToDateTime(la, rb, true)));
+            if (la.isTemporal() && rb.isTemporal())
+                return XdmValue(XdmItem(subtractDateTimes(la, rb)));
+            if (la.isDuration() && rb.isDuration())
+                return XdmValue(XdmItem(addDurations(la, rb, true)));
+        }
+        else if (op_ == Op::Mul)
+        {
+            if (la.isDuration() && rb.isNumeric())
+                return XdmValue(XdmItem(scaleDuration(la, rb, false)));
+            if (la.isNumeric() && rb.isDuration())
+                return XdmValue(XdmItem(scaleDuration(rb, la, false)));
+        }
+        else if (op_ == Op::Div)
+        {
+            if (la.isDuration() && rb.isNumeric())
+                return XdmValue(XdmItem(scaleDuration(la, rb, true)));
+            if (la.isDuration() && rb.isDuration())
+                return XdmValue(XdmItem(divideDurations(la, rb)));
+        }
         if ((!la.isNumeric() && !la.isUntyped()) || (!rb.isNumeric() && !rb.isUntyped()))
         {
             throw lxml2::XPathTypeException("Arithmetic operator requires numeric operands", "XPTY0004");

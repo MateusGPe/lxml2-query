@@ -393,4 +393,30 @@ namespace lxml2query
         EXPECT_EQ(children[1]->Attribute("id").value_or(""), "fs1");
         EXPECT_EQ(children[2]->Attribute("id").value_or(""), "in_enabled");
     }
+
+    TEST(SecurityAndStabilityTest, DeeplyNestedIsNotHasAndMalformedSelectors)
+    {
+        // Deeply nested :not(...) must hit DepthGuard and throw ParseException
+        std::string deepNot;
+        for (int i = 0; i < 100; ++i)
+            deepNot += ":not(";
+        deepNot += "div";
+        for (int i = 0; i < 100; ++i)
+            deepNot += ")";
+        EXPECT_THROW((void)SelectorParser::Create(deepNot), lxml2::ParseException);
+
+        // Deeply nested :is(...) is forgiving but must not overflow the stack
+        std::string deepIs;
+        for (int i = 0; i < 100; ++i)
+            deepIs += ":is(";
+        deepIs += "div";
+        for (int i = 0; i < 100; ++i)
+            deepIs += ")";
+        EXPECT_NO_THROW((void)SelectorParser::Create(deepIs));
+
+        // Malformed pseudo-classes and attribute selectors
+        EXPECT_THROW((void)SelectorParser::Create("div:unknown-pseudo"), lxml2::ParseException);
+        EXPECT_THROW((void)SelectorParser::Create("div[attr='unterminated]"), lxml2::ParseException);
+        EXPECT_THROW((void)SelectorParser::Create("div:nth-child(abc)"), lxml2::ParseException);
+    }
 } // namespace lxml2query

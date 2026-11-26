@@ -297,3 +297,43 @@ TEST(XPathNodeAdapterTest, CrossDocumentCompareDocumentOrderStrictWeakOrdering)
     sortAndDeduplicate(mixed);
     EXPECT_EQ(mixed.size(), nodes.size());
 }
+
+TEST(XPathNodeAdapterTest, All13AxesAndNameTestsXmlVsHtml)
+{
+    Document doc;
+    ASSERT_TRUE(doc.parseXmlMemory(
+        "<?pi v?><root xmlns:ns='urn:ns'><!--c--><ns:a id='1'><b/>txt<c/></ns:a><d/></root>"));
+
+    auto root = NodeHandle::fromDoc(doc.getDoc());
+    auto docChildren = traverseAxis(root, Axis::Child);
+    // PI + root element = 2
+    EXPECT_EQ(docChildren.size(), 2u);
+
+    auto bRes = doc.EvaluateXPath("//b");
+    ASSERT_EQ(bRes.size(), 1u);
+    NodeHandle b = bRes[0].asNode();
+
+    EXPECT_EQ(traverseAxis(b, Axis::Self).size(), 1u);
+    EXPECT_EQ(traverseAxis(b, Axis::Parent).size(), 1u);
+    EXPECT_EQ(traverseAxis(b, Axis::Ancestor).size(), 3u); // ns:a, root, doc
+    EXPECT_EQ(traverseAxis(b, Axis::AncestorOrSelf).size(), 4u);
+    EXPECT_EQ(traverseAxis(b, Axis::FollowingSibling).size(), 2u); // txt, c
+    EXPECT_EQ(traverseAxis(b, Axis::PrecedingSibling).size(), 0u);
+    EXPECT_EQ(traverseAxis(b, Axis::Following).size(), 3u); // txt, c, d
+    EXPECT_EQ(traverseAxis(b, Axis::Preceding).size(), 2u); // <!--c-->, <?pi v?>
+
+    // Namespace & Attribute axes on ns:a
+    auto aNode = doc.EvaluateXPath("//ns:a")[0].asNode();
+    EXPECT_EQ(traverseAxis(aNode, Axis::Attribute).size(), 1u);
+    EXPECT_GE(traverseAxis(aNode, Axis::Namespace).size(), 2u); // ns + xml
+
+    // NameTests: *, ns:*, *:a, Q{urn:ns}a
+    EXPECT_EQ(doc.EvaluateXPath("count(//ns:*)")[0].asAtomic().asInteger(), 1);
+    EXPECT_EQ(doc.EvaluateXPath("count(//*:a)")[0].asAtomic().asInteger(), 1);
+    EXPECT_EQ(doc.EvaluateXPath("count(//Q{urn:ns}a)")[0].asAtomic().asInteger(), 1);
+
+    // HTML5 case-insensitive element NameTest
+    Document htmlDoc;
+    ASSERT_TRUE(htmlDoc.parseMemory("<DIV><SPAN>ok</SPAN></DIV>"));
+    EXPECT_EQ(htmlDoc.EvaluateXPath("count(//span)")[0].asAtomic().asInteger(), 1);
+}

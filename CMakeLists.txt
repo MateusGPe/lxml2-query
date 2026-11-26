@@ -108,6 +108,12 @@ if(LXML2_QUERY_SANITIZE)
   endif()
 endif()
 
+option(LXML2_QUERY_COVERAGE "Enable gcov code coverage instrumentation" OFF)
+if(LXML2_QUERY_COVERAGE AND NOT MSVC)
+  target_compile_options(${PROJECT_NAME} PRIVATE --coverage -O0 -g)
+  target_link_options(${PROJECT_NAME} PUBLIC --coverage)
+endif()
+
 option(LXML2_QUERY_CLANG_TIDY "Enable Clang-Tidy static analysis" OFF)
 if(LXML2_QUERY_CLANG_TIDY)
   find_program(CLANG_TIDY_EXE NAMES clang-tidy)

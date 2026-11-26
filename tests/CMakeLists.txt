@@ -55,6 +55,11 @@ if(LXML2_QUERY_TESTS)
     endif()
   endif()
 
+  if(LXML2_QUERY_COVERAGE AND NOT MSVC)
+    target_compile_options(lxml2-query-test PRIVATE --coverage -O0 -g)
+    target_link_options(lxml2-query-test PRIVATE --coverage)
+  endif()
+
   gtest_discover_tests(lxml2-query-test)
 
   if(LXML2_QUERY_XPATH3)
