@@ -1,24 +1,28 @@
-# lxml2-query: Robust CSS Selector Engine for libxml2
+# lxml2-query: CSS Selector & XPath 3.1 Query Engine for libxml2
 
 [![CMake Multi-Platform CI](https://github.com/MateusGPe/lxml2-query/actions/workflows/cmake-single-platform.yml/badge.svg)](https://github.com/MateusGPe/lxml2-query/actions/workflows/cmake-single-platform.yml)
 
-**lxml2-query** is a high-performance, modern C++17 library that brings comprehensive CSS selector querying to HTML and XML documents parsed by [libxml2](https://gitlab.gnome.org/GNOME/libxml2). Built upon the foundation of [Cascadia](https://github.com/andybalholm/cascadia) and inspired by [gumbo-query](https://github.com/lazytiger/gumbo-query/), lxml2-query provides a reliable, actively maintained solution with extensive selector coverage, UTF-8 support, and intuitive DOM navigation.
+**lxml2-query** is a modern C++17 library that brings both **CSS Selectors** and **XPath 3.1 (HTML5 Profile)** querying to HTML and XML documents parsed by [libxml2](https://gitlab.gnome.org/GNOME/libxml2). Built upon the foundation of [Cascadia](https://github.com/andybalholm/cascadia) and inspired by [gumbo-query](https://github.com/lazytiger/gumbo-query/) for CSS selectors, and modeled after [goxpath](https://github.com/speedata/goxpath) and [helium](https://github.com/lestrrat-go/helium) for XPath 3.1, lxml2-query provides a single cohesive DOM surface (`Document`, `Node`, `QueryResult`) with UTF-8 support, intuitive DOM navigation, and strong safety bounds.
 
 ---
 
 ## Key Features
 
-* **HTML & XML Parsing:** Full support for parsing and querying both HTML documents (`parse`, `parseMemory`) and XML documents (`parseXml`, `parseXmlMemory`) via libxml2.
-* **Extensive CSS Selector Coverage:** Implements CSS level 1–4 selectors (plus select CSS5 draft pseudo-classes) including namespaces, universal, type, class, ID, attribute matchers, combinators, and pseudo-classes.
-* **Full UTF-8 & Unicode Escape Support:** Native handling of non-ASCII identifiers, classes, IDs, attribute values (e.g. accented characters, CJK characters) and standard CSS Unicode escape sequences (e.g. `\0000e7` or `\e7 `).
-* **Rich DOM Navigation:** Methods on `Node` for parent, children, siblings, closest ancestor (`Closest`), class list, attributes, text extraction, and scoped sub-queries.
-* **Regex Matching:** Supports regex attribute matching via `[attr#=/regex/]` as well as text regex pseudo-classes `:matches('regex')` and `:matches-own('regex')`.
-* **Enhanced Error Handling:** Clear, structured exception hierarchy (`lxml2::ParseException`, `lxml2::DocumentException`) with parse offset locations for invalid selectors.
-* **Modern C++17 & CMake:** Clean build configuration supporting Linux, macOS, and Windows (MSVC), with sanitizers (`-fsanitize=address,undefined`), clang-tidy integration, and CMake package exports (`find_package`).
+* **Dual Query Engines on One DOM:** Query `Document` and `Node` using CSS selectors (`Find`) or XPath 3.1 (`EvaluateXPath`, `FindXPath`), with clean compile-time separation (`LXML2_QUERY_XPATH3=ON/OFF`).
+* **HTML & XML Parsing:** Parse and query HTML documents (`parse`, `parseMemory`) and XML documents (`parseXml`, `parseXmlMemory`) via `libxml2`, respecting HTML ASCII case-insensitivity vs. XML case-sensitivity.
+* **Extensive CSS Selector Coverage:** Implements CSS level 1–4 selectors (plus select CSS5 draft pseudo-classes) including namespaces, universal, type, class, ID, attribute matchers, combinators, `:has()`, `:is()`, `:where()`, `:not()`, `:nth-child(... of S)`, and text regex pseudo-classes.
+* **HTML5-Profile XPath 3.1 Engine:** Supports all 13 XPath axes, `NameTest` (wildcards, prefixes, `Q{uri}local` EQNames), `KindTest`, FLWOR (`for`/`let`/`where`), `if`/`then`/`else`, `some`/`every`, `try`/`catch`, `map{}` & `array{}`/`[]`, inline functions & higher-order functions, arrow (`=>`), simple map (`!`), lookup (`?`), partial application, and `instance of`/`treat as`/`cast as`/`castable as`.
+* **Built-in XPath 3.1 Functions:** Includes `fn:*` (UTF-8 string functions, `re2`-backed `matches`/`replace`/`tokenize`, `jsoncons`-backed `parse-json`/`xml-to-json`, `utf8proc`-backed `normalize-unicode` & collations, `sort`, `fold-left`/`fold-right`, `for-each-pair`, `apply`, `deep-equal`), `math:*`, `map:*`, `array:*`, and `xs:*` constructors.
+* **Full UTF-8 & Unicode Support:** Native handling of non-ASCII identifiers, classes, IDs, attribute values, CSS Unicode escape sequences (e.g. `\0000e7` or `\e7 `), and locale-independent ASCII/UTF-8 helpers.
+* **Rich DOM Navigation:** Methods on `Node` for parent, children, siblings, closest ancestor (`Closest`), class list, attributes, normalized/raw text extraction, and scoped sub-queries.
+* **Structured Error Handling & DoS Bounds:** Clear exception hierarchy (`lxml2::ParseException` with byte `offset()`, `lxml2::DocumentException`, `lxml2::XPathException` with W3C error `code()`, `lxml2::XPathTypeException`) plus recursion depth guards (`DepthGuard`), operation limits (`OpLimit`), and linear-time regex matching (`re2`).
+* **Modern C++17 & CMake:** Clean out-of-source CMake build supporting Linux, macOS, and Windows (MSVC), with ASan/UBSan (`LXML2_QUERY_SANITIZE`), coverage (`LXML2_QUERY_COVERAGE`), clang-tidy, and `find_package` support.
 
 ---
 
-## Quick Start (C++ Example)
+## Quick Start (C++ Examples)
+
+### CSS Selectors
 
 ```cpp
 #include <iostream>
@@ -56,19 +60,71 @@ int main() {
             auto price = item.Find(".price").front();
 
             if (name && price) {
-                std::cout << "Product: " << name->Text().value_or("") 
+                std::cout << "Product: " << name->Text().value_or("")
                           << " | Price: " << price->Text().value_or("") << "\n";
             }
         }
 
         // Check attributes and navigate DOM
         if (auto mainDiv = doc.Find("#main").front()) {
-            std::cout << "Has class 'container': " 
+            std::cout << "Has class 'container': "
                       << std::boolalpha << mainDiv->HasClass("container") << "\n";
         }
     } catch (const lxml2::ParseException& ex) {
-        std::cerr << "Selector parse error: " << ex.what() 
+        std::cerr << "Selector parse error: " << ex.what()
                   << " at offset " << ex.offset() << "\n";
+    }
+
+    return 0;
+}
+```
+
+### XPath 3.1
+
+When built with `LXML2_QUERY_XPATH3=ON` (enabled by default, defining `LXQ_HAS_XPATH3`), `Document` and `Node` also expose `FindXPath` and `EvaluateXPath`:
+
+```cpp
+#include <iostream>
+#include <lxml2-query.h>
+
+int main() {
+    const std::string html = R"(
+        <ul class="items">
+            <li data-price="999">Laptop</li>
+            <li data-price="45">C++ Programming</li>
+            <li data-price="120">Keyboard</li>
+        </ul>
+    )";
+
+    Document doc;
+    if (!doc.parseMemory(html)) {
+        return 1;
+    }
+
+    try {
+        // 1. Element-only convenience query -> returns QueryResult
+        //    (throws lxml2::XPathTypeException if any result item is not an element node)
+        QueryResult expensive = doc.FindXPath("//li[xs:integer(@data-price) > 100]");
+        for (const auto& node : expensive) {
+            std::cout << "Match: " << node.Text().value_or("") << "\n";
+        }
+
+        // 2. General XPath 3.1 evaluation -> returns lxml2::xpath::XdmValue
+        auto total = doc.EvaluateXPath("sum(//li/@data-price ! xs:integer(.))");
+        std::cout << "Total price: " << total.stringValue() << "\n";
+
+        // 3. Using XPathContext with variables and pre-compiled expressions
+        lxml2::xpath::XPathContext ctx(lxml2::xpath::NodeHandle::fromNode(doc.getRoot()));
+        ctx.setVariable("minPrice", lxml2::xpath::XdmValue::fromInteger(50));
+
+        auto filtered = doc.EvaluateXPath(
+            "array { //li[xs:integer(@data-price) >= $minPrice]/string(.) }", ctx);
+        std::cout << "Array size: " << filtered[0].asArray()->size() << "\n";
+    } catch (const lxml2::ParseException& ex) {
+        std::cerr << "XPath parse error: " << ex.what()
+                  << " at offset " << ex.offset() << "\n";
+    } catch (const lxml2::XPathException& ex) {
+        std::cerr << "XPath error [" << ex.code() << "]: " << ex.what() << "\n";
     }
 
     return 0;
@@ -77,7 +133,7 @@ int main() {
 
 ---
 
-## Selector Reference
+## CSS Selector Reference
 
 ### Basic Selectors
 
@@ -153,15 +209,33 @@ int main() {
 
 ---
 
+## XPath 3.1 Overview (HTML5 Profile)
+
+The XPath 3.1 module (`namespace lxml2::xpath`, guarded by `LXQ_HAS_XPATH3`) implements an HTML5-focused XPath 3.1 engine over `libxml2`:
+
+* **Axes & Node Tests:** All 13 axes (`child`, `descendant`, `attribute`, `self`, `descendant-or-self`, `following-sibling`, `following`, `namespace`, `parent`, `ancestor`, `preceding-sibling`, `preceding`, `ancestor-or-self`), `NameTest` (`*`, `prefix:*`, `Q{uri}*`, `*:local`, `prefix:local`, `Q{uri}local`), and `KindTest` (`node()`, `text()`, `comment()`, `processing-instruction()`, `element()`, `attribute()`, `document-node()`, `namespace-node()`).
+* **Expressions & Operators:** Path expressions (`/` and `//`), predicates (`[...]`), arithmetic (`+`, `-`, `*`, `div`, `idiv`, `mod`), value & general comparisons (`eq`..`ge`, `=`..`>=`), node comparisons (`is`, `<<`, `>>`), set operations (`union`/`|`, `intersect`, `except`), range (`to`), string concatenation (`||`), arrow (`=>`), simple map (`!`), and lookup (`?`).
+* **Control Flow & Functional Programming:** `for`/`let`/`where` FLWOR expressions, `if`/`then`/`else`, `some`/`every`, `try`/`catch` (with `$err:*` bindings), inline `function(...) { ... }`, named function references (`name#arity`), partial function application (`?`), `map { ... }`, `array { ... }` / `[ ... ]`, and `instance of` / `treat as` / `cast as` / `castable as`.
+* **Built-in Function Namespaces:** `fn:*` (core, UTF-8 string, `re2` regex, `jsoncons` JSON, `utf8proc` Unicode normalization/collations, higher-order sequence functions), `math:*`, `map:*`, `array:*`, and `xs:*` type constructors.
+* **Custom Context:** `XPathContext` supports binding variables (`setVariable`), namespace prefixes (`setNamespace`), custom C++ callables (`registerFunction`), and collations (`setDefaultCollation`).
+
+---
+
 ## Requirements & Dependencies
 
 * **C++ Compiler:** C++17 compatible compiler (GCC 9+, Clang 10+, MSVC 2019+)
 * **Build System:** CMake 3.20+
-* **Libraries:**
+* **Required Library:**
   * [libxml2](https://gitlab.gnome.org/GNOME/libxml2)
-  * [GoogleTest](https://github.com/google/googletest) (automatically fetched by CMake when tests are enabled)
+* **XPath 3.1 Dependencies** *(only when `LXML2_QUERY_XPATH3=ON`; automatically fetched via `CPM.cmake` if not already installed on the system)*:
+  * [utf8proc](https://github.com/JuliaStrings/utf8proc) (v2.9.0)
+  * [fast_float](https://github.com/fastfloat/fast_float) (v6.1.6)
+  * [jsoncons](https://github.com/danielaparker/jsoncons) (v0.178.0)
+  * [re2](https://github.com/google/re2) (2023-03-01)
+* **Test Dependency** *(automatically fetched by CMake when `LXML2_QUERY_TESTS=ON`)*:
+  * [GoogleTest](https://github.com/google/googletest)
 
-### Installing Dependencies
+### Installing System Dependencies
 
 **Ubuntu / Debian:**
 ```bash
@@ -190,8 +264,11 @@ vcpkg install libxml2:x64-windows
 git clone https://github.com/MateusGPe/lxml2-query.git
 cd lxml2-query
 
-# Configure build
+# Configure build (CSS + XPath 3.1)
 cmake -B build -DCMAKE_BUILD_TYPE=Release
+
+# Or configure CSS-only build (zero extra dependencies beyond libxml2)
+# cmake -B build -DCMAKE_BUILD_TYPE=Release -DLXML2_QUERY_XPATH3=OFF
 
 # Build
 cmake --build build --config Release
@@ -208,10 +285,10 @@ cmake -B build -DCMAKE_BUILD_TYPE=Release -DLXML2_QUERY_TESTS=ON
 # Build
 cmake --build build --config Release
 
-# Run tests via CTest
+# Run all unit and E2E tests via CTest
 ctest --test-dir build --output-on-failure
 
-# Or execute the test runner binary directly
+# Or execute the unit test runner binary directly
 ./build/tests/lxml2-query-test
 ```
 
@@ -219,8 +296,11 @@ ctest --test-dir build --output-on-failure
 
 | Option | Default | Description |
 | :--- | :--- | :--- |
-| `LXML2_QUERY_TESTS` | `OFF` | Build GoogleTest test suite (`lxml2-query-test`) |
+| `LXML2_QUERY_XPATH3` | `ON` | Build the XPath 3.1 module (`LXQ_HAS_XPATH3`) |
+| `LXML2_QUERY_PUBLIC_XPATH_DEPS` | `OFF` | Link XPath third-party dependencies publicly instead of privately |
+| `LXML2_QUERY_TESTS` | `OFF` | Build GoogleTest unit & E2E test suites |
 | `LXML2_QUERY_SANITIZE` | `OFF` | Enable Address and Undefined Behavior Sanitizers |
+| `LXML2_QUERY_COVERAGE` | `OFF` | Enable `gcov` code coverage instrumentation (non-MSVC) |
 | `LXML2_QUERY_CLANG_TIDY` | `OFF` | Enable Clang-Tidy static analysis |
 | `LXML2_QUERY_INSTALL` | `OFF` | Generate installation targets and CMake package files |
 | `LXML2_QUERY_FUZZING` | `OFF` | Build parser fuzzing target (`fuzz-parser`) |
@@ -256,7 +336,8 @@ target_link_libraries(my_app PRIVATE lxml2-query::lxml2-query)
 
 ## License & Acknowledgments
 
-This project is licensed under the MIT License.
+This project is licensed under the MIT License. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for third-party attribution and license notices.
 
 * Built with [libxml2](https://gitlab.gnome.org/GNOME/libxml2).
-* Inspired by [gumbo-query](https://github.com/lazytiger/gumbo-query/) and [Cascadia](https://github.com/andybalholm/cascadia).
+* CSS selector engine inspired by [gumbo-query](https://github.com/lazytiger/gumbo-query/) and [Cascadia](https://github.com/andybalholm/cascadia).
+* XPath 3.1 engine modeled after [goxpath](https://github.com/speedata/goxpath) (BSD-3-Clause) and [helium](https://github.com/lestrrat-go/helium) (MIT).
