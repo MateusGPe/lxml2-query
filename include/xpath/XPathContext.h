@@ -2,6 +2,7 @@
 
 #include "Platform.h"
 #include "Exceptions.h"
+#include "xpath/XPathCollation.h"
 #include "xpath/XPathTypes.h"
 
 #include <cstddef>
@@ -75,8 +76,12 @@ public:
     [[nodiscard]] std::size_t size() const noexcept { return size_; }
 
     [[nodiscard]] XPathContext withFocus(XdmItem item, std::size_t pos, std::size_t sz) const;
+    [[nodiscard]] XPathContext withoutFocus() const;
     [[nodiscard]] XPathContext withEnv(std::shared_ptr<const XPathEnv> env) const;
     [[nodiscard]] std::shared_ptr<const XPathEnv> currentEnv() const noexcept { return env_; }
+
+    void setDefaultCollation(std::string uri);
+    [[nodiscard]] std::string_view defaultCollation() const noexcept { return defaultCollation_; }
 
     void chargeOp();
     [[nodiscard]] std::size_t &evalDepth() noexcept { return *evalDepth_; }
@@ -88,6 +93,7 @@ private:
     std::shared_ptr<const XPathEnv> env_;
     std::unordered_map<std::string, std::string> namespaces_;
     std::unordered_map<std::string, std::shared_ptr<const XdmFunction>> functions_;
+    std::string defaultCollation_{XPathCollation::CODEPOINT_URI};
     std::shared_ptr<std::size_t> opCount_;
     std::shared_ptr<std::size_t> evalDepth_;
 };

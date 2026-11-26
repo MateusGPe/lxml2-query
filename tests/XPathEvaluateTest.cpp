@@ -1,7 +1,9 @@
 #include <gtest/gtest.h>
+#include <cmath>
 #include "Document.h"
 #include "Node.h"
 #include "xpath/XPathParser.h"
+#include "xpath/XPathCollation.h"
 #include "xpath/XPathContext.h"
 
 using namespace lxml2::xpath;
@@ -126,4 +128,137 @@ TEST(XPathEvaluateTest, HtmlDocumentCaseInsensitivity)
     auto p = doc.FindXPath("//div[@class='box']/p");
     ASSERT_EQ(p.size(), 1u);
     EXPECT_EQ(p[0]->Text(), "Hi");
+}
+
+TEST(XPathEvaluateTest, M4TryCatchAndErrorBindings)
+{
+    Document doc;
+    ASSERT_TRUE(doc.parseXmlMemory(BOOKS_XML));
+
+    auto r1 = doc.EvaluateXPath("try { 1 idiv 0 } catch err:FOAR0001 { 'div-zero' }");
+    ASSERT_EQ(r1.size(), 1u);
+    EXPECT_EQ(r1.stringValue(), "div-zero");
+
+    auto r2 = doc.EvaluateXPath("try { 1 idiv 0 } catch * { string($err:code) }");
+    ASSERT_EQ(r2.size(), 1u);
+    EXPECT_EQ(r2.stringValue(), "err:FOAR0001");
+
+    // Multiple catch clauses & '|' error list
+    auto r3 = doc.EvaluateXPath("try { (1, 2) eq 2 } catch err:FOAR0001 { 'arith' } catch err:XPTY0004 | err:XPDY0002 { 'type-or-dyn' }");
+    ASSERT_EQ(r3.size(), 1u);
+    EXPECT_EQ(r3.stringValue(), "type-or-dyn");
+}
+
+TEST(XPathEvaluateTest, M4FlworWhereAtAndPlaceholders)
+{
+    Document doc;
+    ASSERT_TRUE(doc.parseXmlMemory(BOOKS_XML));
+
+    auto res = doc.EvaluateXPath(
+        "for $b at $i in //bk:book "
+        "let $p := xs:integer($b/@price) "
+        "where $p > 15 "
+        "return $i || ':' || $b/title");
+    ASSERT_EQ(res.size(), 1u);
+    EXPECT_EQ(res.stringValue(), "2:C++17");
+
+    // Partial function application (?)
+    auto pf1 = doc.EvaluateXPath("let $f := substring('abcdef', ?, 2) return $f(3)");
+    ASSERT_EQ(pf1.size(), 1u);
+    EXPECT_EQ(pf1.stringValue(), "cd");
+
+    auto pf2 = doc.EvaluateXPath("let $add := function($a, $b) { $a + $b }, $inc := $add(?, 1) return $inc(41)");
+    ASSERT_EQ(pf2.size(), 1u);
+    EXPECT_EQ(pf2[0].asAtomic().asInteger(), 42);
+
+    // Unary lookup (?)
+    auto ul = doc.EvaluateXPath("map { 'x': 99 } ! ?x");
+    ASSERT_EQ(ul.size(), 1u);
+    EXPECT_EQ(ul[0].asAtomic().asInteger(), 99);
+
+    // Dynamic arrow
+    auto da = doc.EvaluateXPath("let $dbl := function($x) { $x * 2 } return 21 => $dbl()");
+    ASSERT_EQ(da.size(), 1u);
+    EXPECT_EQ(da[0].asAtomic().asInteger(), 42);
+}
+
+TEST(XPathEvaluateTest, M4NumericPrecisionUntypedAndClosures)
+{
+    Document doc;
+    ASSERT_TRUE(doc.parseXmlMemory(BOOKS_XML));
+
+    // FOAR0001 for integer/decimal div 0, IEEE-754 for double div 0
+    EXPECT_THROW((void)doc.EvaluateXPath("1 div 0"), lxml2::XPathException);
+    EXPECT_THROW((void)doc.EvaluateXPath("1.5 div 0.0"), lxml2::XPathException);
+    EXPECT_TRUE(std::isinf(doc.EvaluateXPath("1e0 div 0e0")[0].asAtomic().asDouble()));
+
+    // Integer div returns decimal
+    auto divRes = doc.EvaluateXPath("5 div 2");
+    EXPECT_EQ(divRes[0].asAtomic().type(), AtomicType::Decimal);
+    EXPECT_DOUBLE_EQ(divRes[0].asAtomic().asDouble(), 2.5);
+
+    // Decimal arithmetic preserves Decimal
+    auto decRes = doc.EvaluateXPath("1.5 + 2.25");
+    EXPECT_EQ(decRes[0].asAtomic().type(), AtomicType::Decimal);
+    EXPECT_DOUBLE_EQ(decRes[0].asAtomic().asDouble(), 3.75);
+
+    // UntypedAtomic in general (=) vs value (eq) comparison
+    EXPECT_TRUE(doc.EvaluateXPath("//bk:book[1]/@id = 1").effectiveBooleanValue());
+    EXPECT_THROW((void)doc.EvaluateXPath("//bk:book[1]/@id eq 1"), lxml2::XPathTypeException);
+    EXPECT_THROW((void)doc.EvaluateXPath("'1' = 1"), lxml2::XPathTypeException);
+
+    // Closure clears defining focus (XPDY0002 if '.' used inside closure without focus)
+    EXPECT_THROW((void)doc.EvaluateXPath("let $f := function() { . } return $f()"), lxml2::XPathException);
+}
+
+TEST(XPathEvaluateTest, M4ReverseAxisPredicatesAndTypeOps)
+{
+    Document doc;
+    ASSERT_TRUE(doc.parseXmlMemory(BOOKS_XML));
+
+    // Reverse axis predicate: ancestor::*[1] is closest parent, (ancestor::*)[1] is document-first
+    auto closest = doc.FindXPath("//bk:book[1]/title/ancestor::*[1]");
+    ASSERT_EQ(closest.size(), 1u);
+    EXPECT_EQ(closest[0]->TagName(), "book");
+
+    auto docFirst = doc.FindXPath("(//bk:book[1]/title/ancestor::*)[1]");
+    ASSERT_EQ(docFirst.size(), 1u);
+    EXPECT_EQ(docFirst[0]->TagName(), "catalog");
+
+    // Node comparisons with empty sequence return ()
+    EXPECT_TRUE(doc.EvaluateXPath("() is //bk:book[1]").empty());
+    EXPECT_TRUE(doc.EvaluateXPath("//bk:book[1] << ()").empty());
+
+    // instance of / treat as / cast as / castable as
+    EXPECT_TRUE(doc.EvaluateXPath("map {'a': 1} instance of map(xs:string, xs:integer)").effectiveBooleanValue());
+    EXPECT_FALSE(doc.EvaluateXPath("map {'a': 'x'} instance of map(xs:string, xs:integer)").effectiveBooleanValue());
+    EXPECT_EQ(doc.EvaluateXPath("(42 treat as xs:integer) + 1")[0].asAtomic().asInteger(), 43);
+    EXPECT_THROW((void)doc.EvaluateXPath("'abc' treat as xs:integer"), lxml2::XPathTypeException);
+    EXPECT_TRUE(doc.EvaluateXPath("'123' castable as xs:integer").effectiveBooleanValue());
+    EXPECT_FALSE(doc.EvaluateXPath("'abc' castable as xs:integer").effectiveBooleanValue());
+    EXPECT_EQ(doc.EvaluateXPath("'123' cast as xs:integer")[0].asAtomic().asInteger(), 123);
+}
+
+TEST(XPathEvaluateTest, M4CollationSupport)
+{
+    auto cp = XPathCollation::fromUri(XPathCollation::CODEPOINT_URI);
+    EXPECT_LT(cp.compare("A", "a"), 0);
+    EXPECT_FALSE(cp.contains("Hello", "ELL"));
+
+    auto htmlCi = XPathCollation::fromUri(XPathCollation::HTML_ASCII_CI_URI);
+    EXPECT_EQ(htmlCi.compare("Hello", "hello"), 0);
+    EXPECT_TRUE(htmlCi.contains("Hello World", "WORLD"));
+    EXPECT_TRUE(htmlCi.startsWith("Hello", "hel"));
+    EXPECT_TRUE(htmlCi.endsWith("Hello", "LLO"));
+    EXPECT_EQ(htmlCi.substringBefore("foo-BAR-baz", "-bar-"), "foo");
+    EXPECT_EQ(htmlCi.substringAfter("foo-BAR-baz", "-bar-"), "baz");
+
+    auto uniCi = XPathCollation::fromUri(XPathCollation::UNICODE_CASEFOLD_URI);
+    EXPECT_EQ(uniCi.compare("STRASSE", "straße"), 0);
+    EXPECT_TRUE(uniCi.contains("Café", "CAFÉ"));
+
+    // UCA with fallback=yes falls back to codepoint; unknown / UCA without fallback throws FOCH0002
+    EXPECT_NO_THROW((void)XPathCollation::fromUri("http://www.w3.org/2013/collation/UCA?lang=en;fallback=yes"));
+    EXPECT_THROW((void)XPathCollation::fromUri("http://www.w3.org/2013/collation/UCA?lang=en"), lxml2::XPathException);
+    EXPECT_THROW((void)XPathCollation::fromUri("http://example.com/unknown-collation"), lxml2::XPathException);
 }

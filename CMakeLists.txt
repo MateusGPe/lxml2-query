@@ -36,6 +36,7 @@ set(CMAKE_VISIBILITY_INLINES_HIDDEN 1)
 find_lto(CXX)
 
 option(LXML2_QUERY_XPATH3 "Build XPath 3.1 module" ON)
+option(LXML2_QUERY_PUBLIC_XPATH_DEPS "Link XPath third-party dependencies publicly" OFF)
 
 set(LXQ_SOURCES
   ${PROJECT_SOURCE_DIR}/AttributeSelector.cpp
@@ -56,6 +57,7 @@ if(LXML2_QUERY_XPATH3)
     ${PROJECT_SOURCE_DIR}/xpath/XPathNodeAdapter.cpp
     ${PROJECT_SOURCE_DIR}/xpath/XPathLexer.cpp
     ${PROJECT_SOURCE_DIR}/xpath/XPathParser.cpp
+    ${PROJECT_SOURCE_DIR}/xpath/XPathCollation.cpp
     ${PROJECT_SOURCE_DIR}/xpath/XPathContext.cpp
     ${PROJECT_SOURCE_DIR}/xpath/XPathFunctions.cpp)
 endif()
@@ -134,6 +136,7 @@ if(LXML2_QUERY_XPATH3)
     "${PROJECT_INCLUDE_DIR}/xpath/XPathLexer.h"
     "${PROJECT_INCLUDE_DIR}/xpath/XPathAst.h"
     "${PROJECT_INCLUDE_DIR}/xpath/XPathParser.h"
+    "${PROJECT_INCLUDE_DIR}/xpath/XPathCollation.h"
     "${PROJECT_INCLUDE_DIR}/xpath/XPathContext.h"
     "${PROJECT_INCLUDE_DIR}/xpath/XPathFunctions.h")
 endif()
@@ -144,6 +147,75 @@ set_target_properties(
 
 find_package(LibXml2 REQUIRED)
 target_link_libraries(${PROJECT_NAME} PUBLIC LibXml2::LibXml2)
+
+if(LXML2_QUERY_XPATH3)
+  if(NOT DEFINED CMAKE_POLICY_VERSION_MINIMUM)
+    set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
+  endif()
+  include(CPM)
+
+  set(LXQ_XPATH_DEP_LINK PRIVATE)
+  if(LXML2_QUERY_PUBLIC_XPATH_DEPS)
+    set(LXQ_XPATH_DEP_LINK PUBLIC)
+  endif()
+
+  find_package(utf8proc QUIET)
+  if(NOT TARGET utf8proc)
+    CPMAddPackage(
+      NAME utf8proc
+      GITHUB_REPOSITORY JuliaStrings/utf8proc
+      GIT_TAG v2.9.0
+      OPTIONS "UTF8PROC_INSTALL OFF"
+    )
+  endif()
+  if(TARGET utf8proc)
+    target_link_libraries(${PROJECT_NAME} ${LXQ_XPATH_DEP_LINK} utf8proc)
+    target_compile_definitions(${PROJECT_NAME} PRIVATE UTF8PROC_STATIC)
+  endif()
+
+  find_package(FastFloat QUIET)
+  if(NOT TARGET FastFloat::fast_float AND NOT TARGET fast_float)
+    CPMAddPackage(
+      NAME fast_float
+      GITHUB_REPOSITORY fastfloat/fast_float
+      GIT_TAG v6.1.6
+      OPTIONS "FASTFLOAT_TEST OFF"
+    )
+  endif()
+  if(TARGET FastFloat::fast_float)
+    target_link_libraries(${PROJECT_NAME} ${LXQ_XPATH_DEP_LINK} FastFloat::fast_float)
+  elseif(TARGET fast_float)
+    target_link_libraries(${PROJECT_NAME} ${LXQ_XPATH_DEP_LINK} fast_float)
+  endif()
+
+  find_package(jsoncons QUIET)
+  if(NOT TARGET jsoncons)
+    CPMAddPackage(
+      NAME jsoncons
+      GITHUB_REPOSITORY danielaparker/jsoncons
+      GIT_TAG v0.178.0
+      OPTIONS "JSONCONS_BUILD_TESTS OFF"
+    )
+  endif()
+  if(TARGET jsoncons)
+    target_link_libraries(${PROJECT_NAME} ${LXQ_XPATH_DEP_LINK} jsoncons)
+  endif()
+
+  find_package(re2 QUIET)
+  if(NOT TARGET re2::re2 AND NOT TARGET re2)
+    CPMAddPackage(
+      NAME re2
+      GITHUB_REPOSITORY google/re2
+      GIT_TAG 2023-03-01
+      OPTIONS "RE2_BUILD_TESTING OFF"
+    )
+  endif()
+  if(TARGET re2::re2)
+    target_link_libraries(${PROJECT_NAME} ${LXQ_XPATH_DEP_LINK} re2::re2)
+  elseif(TARGET re2)
+    target_link_libraries(${PROJECT_NAME} ${LXQ_XPATH_DEP_LINK} re2)
+  endif()
+endif()
 
 add_library(mgp::${PROJECT_NAME} ALIAS ${PROJECT_NAME})
 

@@ -33,8 +33,8 @@ private:
 
     [[nodiscard]] XPathExprPtr parseExpr();
     [[nodiscard]] XPathExprPtr parseExprSingle();
-    [[nodiscard]] XPathExprPtr parseForExpr();
-    [[nodiscard]] XPathExprPtr parseLetExpr();
+    [[nodiscard]] XPathExprPtr parseFlworExpr();
+    [[nodiscard]] XPathExprPtr parseTryCatchExpr();
     [[nodiscard]] XPathExprPtr parseQuantifiedExpr(bool isEvery);
     [[nodiscard]] XPathExprPtr parseIfExpr();
     [[nodiscard]] XPathExprPtr parseOrExpr();
@@ -61,8 +61,10 @@ private:
     [[nodiscard]] XPathExprPtr parseMapConstructor();
     [[nodiscard]] XPathExprPtr parseArrayConstructor(bool isCurly);
     [[nodiscard]] XPathExprPtr parseInlineFunction();
+    [[nodiscard]] XPathExprPtr parseUnaryLookupExpr();
     [[nodiscard]] std::vector<XPathExprPtr> parseArgList();
-    [[nodiscard]] std::string parseSequenceType(bool &allowEmpty);
+    [[nodiscard]] SequenceType parseSequenceType();
+    [[nodiscard]] SequenceType parseItemType();
 
     std::vector<Token> tokens_;
     std::size_t pos_{0};

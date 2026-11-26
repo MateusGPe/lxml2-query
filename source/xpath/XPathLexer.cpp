@@ -1,20 +1,84 @@
 #include "xpath/XPathLexer.h"
 #include "Helpers.h"
 
+#include <utf8proc.h>
+
 namespace lxml2::xpath
 {
 
 namespace
 {
 
-bool isNCNameStart(unsigned char c) noexcept
+bool isNCNameStartCodepoint(utf8proc_int32_t cp) noexcept
 {
-    return isAsciiAlpha(static_cast<char>(c)) || c == '_' || c >= 0x80;
+    if (cp < 0x80)
+    {
+        return (cp >= 'A' && cp <= 'Z') || (cp >= 'a' && cp <= 'z') || cp == '_';
+    }
+    if ((cp >= 0xC0 && cp <= 0xD6) || (cp >= 0xD8 && cp <= 0xF6) || (cp >= 0xF8 && cp <= 0x2FF) ||
+        (cp >= 0x370 && cp <= 0x37D) || (cp >= 0x37F && cp <= 0x1FFF) ||
+        (cp >= 0x200C && cp <= 0x200D) || (cp >= 0x2070 && cp <= 0x218F) ||
+        (cp >= 0x2C00 && cp <= 0x2FEF) || (cp >= 0x3001 && cp <= 0xD7FF) ||
+        (cp >= 0xF900 && cp <= 0xFDCF) || (cp >= 0xFDF0 && cp <= 0xFFFD) ||
+        (cp >= 0x10000 && cp <= 0xEFFFF))
+    {
+        auto cat = utf8proc_category(cp);
+        return cat == UTF8PROC_CATEGORY_LU || cat == UTF8PROC_CATEGORY_LL ||
+               cat == UTF8PROC_CATEGORY_LT || cat == UTF8PROC_CATEGORY_LM ||
+               cat == UTF8PROC_CATEGORY_LO || cat == UTF8PROC_CATEGORY_NL ||
+               cat == UTF8PROC_CATEGORY_PC || cp == 0x200C || cp == 0x200D;
+    }
+    return false;
 }
 
-bool isNCNameChar(unsigned char c) noexcept
+bool isNCNameCharCodepoint(utf8proc_int32_t cp) noexcept
 {
-    return isNCNameStart(c) || isAsciiDigit(static_cast<char>(c)) || c == '-' || c == '.';
+    if (cp < 0x80)
+    {
+        return (cp >= 'A' && cp <= 'Z') || (cp >= 'a' && cp <= 'z') ||
+               (cp >= '0' && cp <= '9') || cp == '_' || cp == '-' || cp == '.';
+    }
+    if (isNCNameStartCodepoint(cp) || cp == 0x00B7)
+    {
+        return true;
+    }
+    auto cat = utf8proc_category(cp);
+    return cat == UTF8PROC_CATEGORY_MN || cat == UTF8PROC_CATEGORY_MC ||
+           cat == UTF8PROC_CATEGORY_ND || cat == UTF8PROC_CATEGORY_PC;
+}
+
+std::size_t peekNCNameStart(std::string_view input, std::size_t pos) noexcept
+{
+    if (pos >= input.size()) return 0;
+    auto b = static_cast<unsigned char>(input[pos]);
+    if (b < 0x80)
+    {
+        return isNCNameStartCodepoint(static_cast<utf8proc_int32_t>(b)) ? 1 : 0;
+    }
+    utf8proc_int32_t cp = -1;
+    utf8proc_ssize_t len = utf8proc_iterate(
+        reinterpret_cast<const utf8proc_uint8_t *>(input.data() + pos),
+        static_cast<utf8proc_ssize_t>(input.size() - pos),
+        &cp);
+    if (len <= 0 || cp < 0) return 0;
+    return isNCNameStartCodepoint(cp) ? static_cast<std::size_t>(len) : 0;
+}
+
+std::size_t peekNCNameChar(std::string_view input, std::size_t pos) noexcept
+{
+    if (pos >= input.size()) return 0;
+    auto b = static_cast<unsigned char>(input[pos]);
+    if (b < 0x80)
+    {
+        return isNCNameCharCodepoint(static_cast<utf8proc_int32_t>(b)) ? 1 : 0;
+    }
+    utf8proc_int32_t cp = -1;
+    utf8proc_ssize_t len = utf8proc_iterate(
+        reinterpret_cast<const utf8proc_uint8_t *>(input.data() + pos),
+        static_cast<utf8proc_ssize_t>(input.size() - pos),
+        &cp);
+    if (len <= 0 || cp < 0) return 0;
+    return isNCNameCharCodepoint(cp) ? static_cast<std::size_t>(len) : 0;
 }
 
 } // namespace
@@ -140,6 +204,11 @@ Token XPathLexer::readNumber()
         }
     }
 
+    if (pos_ < input_.size() && peekNCNameStart(input_, pos_) > 0)
+    {
+        throw lxml2::ParseException("Numeric literal cannot be immediately followed by NCName", pos_);
+    }
+
     TokenType tt = hasExp ? TokenType::Double : (hasDot ? TokenType::Decimal : TokenType::Integer);
     return Token{tt, std::string(input_.substr(startOffset, pos_ - startOffset)), startOffset};
 }
@@ -165,11 +234,12 @@ Token XPathLexer::readEQName(std::size_t startOffset)
     {
         ++pos_;
     }
-    else if (pos_ < input_.size() && isNCNameStart(static_cast<unsigned char>(input_[pos_])))
+    else if (std::size_t len = peekNCNameStart(input_, pos_); len > 0)
     {
-        while (pos_ < input_.size() && isNCNameChar(static_cast<unsigned char>(input_[pos_])))
+        pos_ += len;
+        while (std::size_t clen = peekNCNameChar(input_, pos_))
         {
-            ++pos_;
+            pos_ += clen;
         }
     }
     else
@@ -188,19 +258,25 @@ Token XPathLexer::readNameOrKeyword()
         return readEQName(startOffset);
     }
 
-    while (pos_ < input_.size() && isNCNameChar(static_cast<unsigned char>(input_[pos_])))
+    std::size_t startLen = peekNCNameStart(input_, pos_);
+    if (startLen == 0)
     {
-        ++pos_;
+        throw lxml2::ParseException("Invalid NCName start character", pos_);
+    }
+    pos_ += startLen;
+    while (std::size_t clen = peekNCNameChar(input_, pos_))
+    {
+        pos_ += clen;
     }
 
     // Check for prefix:local (only if ':' is followed by NCNameStart, not '::' or ':=')
     if (pos_ + 1 < input_.size() && input_[pos_] == ':' &&
-        isNCNameStart(static_cast<unsigned char>(input_[pos_ + 1])))
+        peekNCNameStart(input_, pos_ + 1) > 0)
     {
         ++pos_;
-        while (pos_ < input_.size() && isNCNameChar(static_cast<unsigned char>(input_[pos_])))
+        while (std::size_t clen = peekNCNameChar(input_, pos_))
         {
-            ++pos_;
+            pos_ += clen;
         }
     }
 
@@ -210,12 +286,28 @@ Token XPathLexer::readNameOrKeyword()
 std::vector<Token> XPathLexer::tokenize()
 {
     std::vector<Token> tokens;
+    auto pushToken = [&](Token tok, bool hadSpaceBefore) {
+        tok.spaceBefore = hadSpaceBefore;
+        if (!tokens.empty() && hadSpaceBefore)
+        {
+            tokens.back().spaceAfter = true;
+        }
+        tokens.push_back(std::move(tok));
+    };
+
     while (true)
     {
+        std::size_t beforeSkip = pos_;
         skipWhitespaceAndComments();
+        bool hadSpaceBefore = (pos_ > beforeSkip);
+
         if (pos_ >= input_.size())
         {
-            tokens.push_back(Token{TokenType::Eof, "", pos_});
+            if (!tokens.empty() && hadSpaceBefore)
+            {
+                tokens.back().spaceAfter = true;
+            }
+            tokens.push_back(Token{TokenType::Eof, "", pos_, hadSpaceBefore, false});
             break;
         }
 
@@ -224,13 +316,13 @@ std::vector<Token> XPathLexer::tokenize()
 
         if (c == '\'' || c == '"')
         {
-            tokens.push_back(readString(c));
+            pushToken(readString(c), hadSpaceBefore);
             continue;
         }
 
         if (isAsciiDigit(c) || (c == '.' && pos_ + 1 < input_.size() && isAsciiDigit(input_[pos_ + 1])))
         {
-            tokens.push_back(readNumber());
+            pushToken(readNumber(), hadSpaceBefore);
             continue;
         }
 
@@ -245,21 +337,21 @@ std::vector<Token> XPathLexer::tokenize()
             {
                 ++pos_;
                 Token eq = readEQName(start + 1);
-                tokens.push_back(Token{TokenType::VarName, std::move(eq.text), start});
+                pushToken(Token{TokenType::VarName, std::move(eq.text), start}, hadSpaceBefore);
                 continue;
             }
-            if (!isNCNameStart(static_cast<unsigned char>(input_[pos_])))
+            if (peekNCNameStart(input_, pos_) == 0)
             {
                 throw lxml2::ParseException("Invalid variable name after '$'", start);
             }
             Token q = readNameOrKeyword();
-            tokens.push_back(Token{TokenType::VarName, std::move(q.text), start});
+            pushToken(Token{TokenType::VarName, std::move(q.text), start}, hadSpaceBefore);
             continue;
         }
 
-        if (isNCNameStart(static_cast<unsigned char>(c)))
+        if (peekNCNameStart(input_, pos_) > 0)
         {
-            tokens.push_back(readNameOrKeyword());
+            pushToken(readNameOrKeyword(), hadSpaceBefore);
             continue;
         }
 
@@ -267,43 +359,43 @@ std::vector<Token> XPathLexer::tokenize()
         if (pos_ + 1 < input_.size())
         {
             char next = input_[pos_ + 1];
-            if (c == ':' && next == ':') { pos_ += 2; tokens.push_back({TokenType::AxisSep, "::", start}); continue; }
-            if (c == ':' && next == '=') { pos_ += 2; tokens.push_back({TokenType::Assign, ":=", start}); continue; }
-            if (c == '/' && next == '/') { pos_ += 2; tokens.push_back({TokenType::DoubleSlash, "//", start}); continue; }
-            if (c == '|' && next == '|') { pos_ += 2; tokens.push_back({TokenType::Concat, "||", start}); continue; }
-            if (c == '=' && next == '>') { pos_ += 2; tokens.push_back({TokenType::Arrow, "=>", start}); continue; }
-            if (c == '!' && next == '=') { pos_ += 2; tokens.push_back({TokenType::Ne, "!=", start}); continue; }
-            if (c == '<' && next == '=') { pos_ += 2; tokens.push_back({TokenType::Le, "<=", start}); continue; }
-            if (c == '<' && next == '<') { pos_ += 2; tokens.push_back({TokenType::NodeBefore, "<<", start}); continue; }
-            if (c == '>' && next == '=') { pos_ += 2; tokens.push_back({TokenType::Ge, ">=", start}); continue; }
-            if (c == '>' && next == '>') { pos_ += 2; tokens.push_back({TokenType::NodeAfter, ">>", start}); continue; }
-            if (c == '.' && next == '.') { pos_ += 2; tokens.push_back({TokenType::DotDot, "..", start}); continue; }
+            if (c == ':' && next == ':') { pos_ += 2; pushToken({TokenType::AxisSep, "::", start}, hadSpaceBefore); continue; }
+            if (c == ':' && next == '=') { pos_ += 2; pushToken({TokenType::Assign, ":=", start}, hadSpaceBefore); continue; }
+            if (c == '/' && next == '/') { pos_ += 2; pushToken({TokenType::DoubleSlash, "//", start}, hadSpaceBefore); continue; }
+            if (c == '|' && next == '|') { pos_ += 2; pushToken({TokenType::Concat, "||", start}, hadSpaceBefore); continue; }
+            if (c == '=' && next == '>') { pos_ += 2; pushToken({TokenType::Arrow, "=>", start}, hadSpaceBefore); continue; }
+            if (c == '!' && next == '=') { pos_ += 2; pushToken({TokenType::Ne, "!=", start}, hadSpaceBefore); continue; }
+            if (c == '<' && next == '=') { pos_ += 2; pushToken({TokenType::Le, "<=", start}, hadSpaceBefore); continue; }
+            if (c == '<' && next == '<') { pos_ += 2; pushToken({TokenType::NodeBefore, "<<", start}, hadSpaceBefore); continue; }
+            if (c == '>' && next == '=') { pos_ += 2; pushToken({TokenType::Ge, ">=", start}, hadSpaceBefore); continue; }
+            if (c == '>' && next == '>') { pos_ += 2; pushToken({TokenType::NodeAfter, ">>", start}, hadSpaceBefore); continue; }
+            if (c == '.' && next == '.') { pos_ += 2; pushToken({TokenType::DotDot, "..", start}, hadSpaceBefore); continue; }
         }
 
         ++pos_;
         switch (c)
         {
-        case '/': tokens.push_back({TokenType::Slash, "/", start}); break;
-        case '|': tokens.push_back({TokenType::Pipe, "|", start}); break;
-        case '!': tokens.push_back({TokenType::Bang, "!", start}); break;
-        case '.': tokens.push_back({TokenType::Dot, ".", start}); break;
-        case '@': tokens.push_back({TokenType::At, "@", start}); break;
-        case '*': tokens.push_back({TokenType::Star, "*", start}); break;
-        case '+': tokens.push_back({TokenType::Plus, "+", start}); break;
-        case '-': tokens.push_back({TokenType::Minus, "-", start}); break;
-        case '=': tokens.push_back({TokenType::Eq, "=", start}); break;
-        case '<': tokens.push_back({TokenType::Lt, "<", start}); break;
-        case '>': tokens.push_back({TokenType::Gt, ">", start}); break;
-        case ':': tokens.push_back({TokenType::Colon, ":", start}); break;
-        case '?': tokens.push_back({TokenType::Question, "?", start}); break;
-        case '#': tokens.push_back({TokenType::Hash, "#", start}); break;
-        case ',': tokens.push_back({TokenType::Comma, ",", start}); break;
-        case '(': tokens.push_back({TokenType::OpenParen, "(", start}); break;
-        case ')': tokens.push_back({TokenType::CloseParen, ")", start}); break;
-        case '[': tokens.push_back({TokenType::OpenBracket, "[", start}); break;
-        case ']': tokens.push_back({TokenType::CloseBracket, "]", start}); break;
-        case '{': tokens.push_back({TokenType::OpenBrace, "{", start}); break;
-        case '}': tokens.push_back({TokenType::CloseBrace, "}", start}); break;
+        case '/': pushToken({TokenType::Slash, "/", start}, hadSpaceBefore); break;
+        case '|': pushToken({TokenType::Pipe, "|", start}, hadSpaceBefore); break;
+        case '!': pushToken({TokenType::Bang, "!", start}, hadSpaceBefore); break;
+        case '.': pushToken({TokenType::Dot, ".", start}, hadSpaceBefore); break;
+        case '@': pushToken({TokenType::At, "@", start}, hadSpaceBefore); break;
+        case '*': pushToken({TokenType::Star, "*", start}, hadSpaceBefore); break;
+        case '+': pushToken({TokenType::Plus, "+", start}, hadSpaceBefore); break;
+        case '-': pushToken({TokenType::Minus, "-", start}, hadSpaceBefore); break;
+        case '=': pushToken({TokenType::Eq, "=", start}, hadSpaceBefore); break;
+        case '<': pushToken({TokenType::Lt, "<", start}, hadSpaceBefore); break;
+        case '>': pushToken({TokenType::Gt, ">", start}, hadSpaceBefore); break;
+        case ':': pushToken({TokenType::Colon, ":", start}, hadSpaceBefore); break;
+        case '?': pushToken({TokenType::Question, "?", start}, hadSpaceBefore); break;
+        case '#': pushToken({TokenType::Hash, "#", start}, hadSpaceBefore); break;
+        case ',': pushToken({TokenType::Comma, ",", start}, hadSpaceBefore); break;
+        case '(': pushToken({TokenType::OpenParen, "(", start}, hadSpaceBefore); break;
+        case ')': pushToken({TokenType::CloseParen, ")", start}, hadSpaceBefore); break;
+        case '[': pushToken({TokenType::OpenBracket, "[", start}, hadSpaceBefore); break;
+        case ']': pushToken({TokenType::CloseBracket, "]", start}, hadSpaceBefore); break;
+        case '{': pushToken({TokenType::OpenBrace, "{", start}, hadSpaceBefore); break;
+        case '}': pushToken({TokenType::CloseBrace, "}", start}, hadSpaceBefore); break;
         default:
             throw lxml2::ParseException(std::string("Unexpected character '") + c + "'", start);
         }

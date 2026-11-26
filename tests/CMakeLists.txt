@@ -56,6 +56,10 @@ if(LXML2_QUERY_TESTS)
   endif()
 
   gtest_discover_tests(lxml2-query-test)
+
+  if(LXML2_QUERY_XPATH3)
+    add_subdirectory(e2e)
+  endif()
 endif()
 
 if(LXML2_QUERY_FUZZING)

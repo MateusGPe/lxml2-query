@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <sstream>
 
 namespace lxml2::xpath
@@ -129,15 +130,54 @@ bool compareAtomic(const XdmAtomicValue &a, const XdmAtomicValue &b, BinaryExpr:
         return applyDouble(a.asDouble(), b.asDouble());
     }
 
-    if (a.isUntyped() && b.isNumeric())
+    if (general)
     {
-        return applyDouble(a.asDouble(), b.asDouble());
-    }
-    if (b.isUntyped() && a.isNumeric())
-    {
-        return applyDouble(a.asDouble(), b.asDouble());
+        if (a.isUntyped() && b.type() == AtomicType::QName)
+        {
+            throw lxml2::XPathTypeException("Cannot compare untypedAtomic with xs:QName", "XPTY0004");
+        }
+        if (b.isUntyped() && a.type() == AtomicType::QName)
+        {
+            throw lxml2::XPathTypeException("Cannot compare untypedAtomic with xs:QName", "XPTY0004");
+        }
+        auto castToNumericLike = [](const XdmAtomicValue &u, AtomicType target) -> XdmAtomicValue {
+            switch (target)
+            {
+            case AtomicType::Integer: return castAtomic(u, "xs:integer");
+            case AtomicType::Decimal: return castAtomic(u, "xs:decimal");
+            case AtomicType::Float: return castAtomic(u, "xs:float");
+            default: return castAtomic(u, "xs:double");
+            }
+        };
+        if (a.isUntyped() && b.isNumeric())
+        {
+            XdmAtomicValue ca = castToNumericLike(a, b.type());
+            if (b.type() == AtomicType::Integer)
+            {
+                return applyInt(ca.asInteger(), b.asInteger());
+            }
+            return applyDouble(ca.asDouble(), b.asDouble());
+        }
+        if (b.isUntyped() && a.isNumeric())
+        {
+            XdmAtomicValue cb = castToNumericLike(b, a.type());
+            if (a.type() == AtomicType::Integer)
+            {
+                return applyInt(a.asInteger(), cb.asInteger());
+            }
+            return applyDouble(a.asDouble(), cb.asDouble());
+        }
+        if (a.isUntyped() && b.type() == AtomicType::Boolean)
+        {
+            return applyInt(castAtomic(a, "xs:boolean").asBoolean() ? 1 : 0, b.asBoolean() ? 1 : 0);
+        }
+        if (b.isUntyped() && a.type() == AtomicType::Boolean)
+        {
+            return applyInt(a.asBoolean() ? 1 : 0, castAtomic(b, "xs:boolean").asBoolean() ? 1 : 0);
+        }
     }
 
+    // In value comparisons (eq/ne/lt/le/gt/ge), untypedAtomic is promoted to xs:string.
     if (a.isStringLike() && b.isStringLike())
     {
         return applyString(a.asString(), b.asString());
@@ -148,13 +188,12 @@ bool compareAtomic(const XdmAtomicValue &a, const XdmAtomicValue &b, BinaryExpr:
         return applyInt(a.asBoolean() ? 1 : 0, b.asBoolean() ? 1 : 0);
     }
 
-    if (general && a.isUntyped() && b.type() == AtomicType::Boolean)
+    if (a.type() == AtomicType::QName && b.type() == AtomicType::QName &&
+        (op == BinaryExpr::Op::GenEq || op == BinaryExpr::Op::ValEq ||
+         op == BinaryExpr::Op::GenNe || op == BinaryExpr::Op::ValNe))
     {
-        return applyInt(a.asBoolean() ? 1 : 0, b.asBoolean() ? 1 : 0);
-    }
-    if (general && b.isUntyped() && a.type() == AtomicType::Boolean)
-    {
-        return applyInt(a.asBoolean() ? 1 : 0, b.asBoolean() ? 1 : 0);
+        bool eq = (a.asQName() == b.asQName());
+        return (op == BinaryExpr::Op::GenEq || op == BinaryExpr::Op::ValEq) ? eq : !eq;
     }
 
     throw lxml2::XPathTypeException("Incompatible types in comparison", "XPTY0004");
@@ -287,11 +326,26 @@ XPathContext XPathContext::withFocus(XdmItem item, std::size_t pos, std::size_t 
     return copy;
 }
 
+XPathContext XPathContext::withoutFocus() const
+{
+    XPathContext copy = *this;
+    copy.contextItem_ = std::nullopt;
+    copy.position_ = 1;
+    copy.size_ = 1;
+    return copy;
+}
+
 XPathContext XPathContext::withEnv(std::shared_ptr<const XPathEnv> env) const
 {
     XPathContext copy = *this;
     copy.env_ = std::move(env);
     return copy;
+}
+
+void XPathContext::setDefaultCollation(std::string uri)
+{
+    (void)XPathCollation::fromUri(uri);
+    defaultCollation_ = std::move(uri);
 }
 
 void XPathContext::chargeOp()
@@ -413,6 +467,115 @@ XdmValue PathExpr::evaluate(XPathContext &ctx) const
     }
     else
     {
+        if (!steps_.empty() && !steps_[0].isAxis && !steps_[0].descendantOrSelfBefore)
+        {
+            XdmValue first = steps_[0].primary->evaluate(ctx);
+            first = applyPredicates(std::move(first), steps_[0].predicates, ctx);
+            bool allNodes = !first.empty();
+            for (const auto &it : first.items())
+            {
+                if (!it.isNode())
+                {
+                    allNodes = false;
+                    break;
+                }
+            }
+            if (allNodes)
+            {
+                std::vector<NodeHandle> nodes;
+                nodes.reserve(first.size());
+                for (const auto &it : first.items()) nodes.push_back(it.asNode());
+                current = nodesToValue(std::move(nodes));
+            }
+            else
+            {
+                current = std::move(first);
+            }
+            for (std::size_t si = 1; si < steps_.size(); ++si)
+            {
+                const auto &step = steps_[si];
+                if (step.descendantOrSelfBefore)
+                {
+                    std::vector<NodeHandle> expanded;
+                    for (const auto &item : current.items())
+                    {
+                        if (!item.isNode())
+                        {
+                            throw lxml2::XPathTypeException("Step requires node context item", "XPTY0019");
+                        }
+                        auto desc = traverseAxis(item.asNode(), Axis::DescendantOrSelf);
+                        expanded.insert(expanded.end(), desc.begin(), desc.end());
+                    }
+                    sortAndDeduplicate(expanded);
+                    std::vector<XdmItem> expItems;
+                    expItems.reserve(expanded.size());
+                    for (const auto &n : expanded) expItems.emplace_back(n);
+                    current = XdmValue(std::move(expItems));
+                }
+                if (step.isAxis)
+                {
+                    std::vector<NodeHandle> nextNodes;
+                    const auto &items = current.items();
+                    for (std::size_t i = 0; i < items.size(); ++i)
+                    {
+                        if (!items[i].isNode())
+                        {
+                            throw lxml2::XPathTypeException("Axis step requires node context item", "XPTY0019");
+                        }
+                        auto raw = traverseAxis(items[i].asNode(), step.axis);
+                        std::vector<NodeHandle> matchedNodes;
+                        for (const auto &cand : raw)
+                        {
+                            if (matchesNodeTest(cand, step.test, step.axis, ctx.namespaces()))
+                            {
+                                matchedNodes.push_back(cand);
+                            }
+                        }
+                        if (isReverseAxis(step.axis) && matchedNodes.size() > 1)
+                        {
+                            std::sort(matchedNodes.begin(), matchedNodes.end(), [](const NodeHandle &a, const NodeHandle &b) {
+                                return compareDocumentOrder(a, b) > 0;
+                            });
+                        }
+                        std::vector<XdmItem> matched;
+                        matched.reserve(matchedNodes.size());
+                        for (const auto &cand : matchedNodes) matched.emplace_back(cand);
+                        XdmValue filtered = applyPredicates(XdmValue(std::move(matched)), step.predicates, ctx);
+                        for (const auto &kept : filtered.items()) nextNodes.push_back(kept.asNode());
+                    }
+                    current = nodesToValue(std::move(nextNodes));
+                }
+                else
+                {
+                    XdmValue nextVal;
+                    const auto &items = current.items();
+                    for (std::size_t i = 0; i < items.size(); ++i)
+                    {
+                        XPathContext itemCtx = ctx.withFocus(items[i], i + 1, items.size());
+                        XdmValue sub = step.primary->evaluate(itemCtx);
+                        sub = applyPredicates(std::move(sub), step.predicates, itemCtx);
+                        nextVal.append(sub);
+                    }
+                    bool subAllNodes = !nextVal.empty();
+                    for (const auto &it : nextVal.items())
+                    {
+                        if (!it.isNode()) { subAllNodes = false; break; }
+                    }
+                    if (subAllNodes)
+                    {
+                        std::vector<NodeHandle> nodes;
+                        nodes.reserve(nextVal.size());
+                        for (const auto &it : nextVal.items()) nodes.push_back(it.asNode());
+                        current = nodesToValue(std::move(nodes));
+                    }
+                    else
+                    {
+                        current = std::move(nextVal);
+                    }
+                }
+            }
+            return current;
+        }
         if (!ctx.contextItem().has_value())
         {
             throw lxml2::XPathException("Context item is absent", "XPDY0002");
@@ -455,13 +618,25 @@ XdmValue PathExpr::evaluate(XPathContext &ctx) const
                     throw lxml2::XPathTypeException("Axis step requires node context item", "XPTY0019");
                 }
                 auto raw = traverseAxis(items[i].asNode(), step.axis);
-                std::vector<XdmItem> matched;
+                std::vector<NodeHandle> matchedNodes;
                 for (const auto &cand : raw)
                 {
                     if (matchesNodeTest(cand, step.test, step.axis, ctx.namespaces()))
                     {
-                        matched.emplace_back(cand);
+                        matchedNodes.push_back(cand);
                     }
+                }
+                if (isReverseAxis(step.axis) && matchedNodes.size() > 1)
+                {
+                    std::sort(matchedNodes.begin(), matchedNodes.end(), [](const NodeHandle &a, const NodeHandle &b) {
+                        return compareDocumentOrder(a, b) > 0;
+                    });
+                }
+                std::vector<XdmItem> matched;
+                matched.reserve(matchedNodes.size());
+                for (const auto &cand : matchedNodes)
+                {
+                    matched.emplace_back(cand);
                 }
                 XdmValue filtered = applyPredicates(XdmValue(std::move(matched)), step.predicates, ctx);
                 for (const auto &kept : filtered.items())
@@ -544,10 +719,23 @@ XdmValue UnaryExpr::evaluate(XPathContext &ctx) const
     if (atom.type() == AtomicType::Integer)
     {
         int64_t v = atom.asInteger();
+        if (negate_ && v == std::numeric_limits<int64_t>::min())
+        {
+            throw lxml2::XPathException("Integer negation overflow", "FOAR0002");
+        }
         return XdmValue::fromInteger(negate_ ? -v : v);
     }
     double d = atom.asDouble();
-    return XdmValue::fromDouble(negate_ ? -d : d);
+    double res = negate_ ? -d : d;
+    if (atom.type() == AtomicType::Decimal)
+    {
+        return XdmValue(XdmItem(XdmAtomicValue(res, AtomicType::Decimal)));
+    }
+    if (atom.type() == AtomicType::Float)
+    {
+        return XdmValue(XdmItem(XdmAtomicValue(res, AtomicType::Float)));
+    }
+    return XdmValue::fromDouble(res);
 }
 
 std::string UnaryExpr::toString() const
@@ -611,34 +799,104 @@ XdmValue BinaryExpr::evaluate(XPathContext &ctx) const
         {
             throw lxml2::XPathTypeException("Arithmetic operator requires numeric operands", "XPTY0004");
         }
-        bool bothInt = (la.type() == AtomicType::Integer && rb.type() == AtomicType::Integer);
         if (op_ == Op::IDiv)
         {
-            int64_t a = la.asInteger();
-            int64_t b = rb.asInteger();
-            if (b == 0) throw lxml2::XPathException("Integer division by zero", "FOAR0001");
-            return XdmValue::fromInteger(a / b);
+            if (la.type() == AtomicType::Integer && rb.type() == AtomicType::Integer)
+            {
+                int64_t a = la.asInteger();
+                int64_t b = rb.asInteger();
+                if (b == 0) throw lxml2::XPathException("Integer division by zero", "FOAR0001");
+                if (a == std::numeric_limits<int64_t>::min() && b == -1)
+                {
+                    throw lxml2::XPathException("Integer division overflow", "FOAR0002");
+                }
+                return XdmValue::fromInteger(a / b);
+            }
+            double a = la.asDouble();
+            double b = rb.asDouble();
+            if (b == 0.0) throw lxml2::XPathException("Integer division by zero", "FOAR0001");
+            if (std::isnan(a) || std::isnan(b) || std::isinf(a))
+            {
+                throw lxml2::XPathException("Non-finite operand in idiv", "FOAR0002");
+            }
+            double q = std::trunc(a / b);
+            if (!std::isfinite(q) || q < static_cast<double>(std::numeric_limits<int64_t>::min()) ||
+                q >= 9223372036854775808.0)
+            {
+                throw lxml2::XPathException("Integer division overflow", "FOAR0002");
+            }
+            return XdmValue::fromInteger(static_cast<int64_t>(q));
         }
-        if (bothInt && op_ != Op::Div)
+
+        if (la.type() == AtomicType::Integer && rb.type() == AtomicType::Integer)
         {
             int64_t a = la.asInteger();
             int64_t b = rb.asInteger();
-            if (op_ == Op::Add) return XdmValue::fromInteger(a + b);
-            if (op_ == Op::Sub) return XdmValue::fromInteger(a - b);
-            if (op_ == Op::Mul) return XdmValue::fromInteger(a * b);
+            if (op_ == Op::Div)
+            {
+                if (b == 0) throw lxml2::XPathException("Division by zero", "FOAR0001");
+                return XdmValue(XdmItem(XdmAtomicValue(static_cast<double>(a) / static_cast<double>(b), AtomicType::Decimal)));
+            }
+            int64_t res = 0;
+            if (op_ == Op::Add)
+            {
+                if (__builtin_add_overflow(a, b, &res)) throw lxml2::XPathException("Integer overflow", "FOAR0002");
+                return XdmValue::fromInteger(res);
+            }
+            if (op_ == Op::Sub)
+            {
+                if (__builtin_sub_overflow(a, b, &res)) throw lxml2::XPathException("Integer overflow", "FOAR0002");
+                return XdmValue::fromInteger(res);
+            }
+            if (op_ == Op::Mul)
+            {
+                if (__builtin_mul_overflow(a, b, &res)) throw lxml2::XPathException("Integer overflow", "FOAR0002");
+                return XdmValue::fromInteger(res);
+            }
             if (op_ == Op::Mod)
             {
                 if (b == 0) throw lxml2::XPathException("Modulo by zero", "FOAR0001");
+                if (a == std::numeric_limits<int64_t>::min() && b == -1) return XdmValue::fromInteger(0);
                 return XdmValue::fromInteger(a % b);
             }
         }
+
+        auto isDecimalLike = [](AtomicType t) {
+            return t == AtomicType::Decimal || t == AtomicType::Integer;
+        };
+        bool resultDecimal = isDecimalLike(la.type()) && isDecimalLike(rb.type());
+        bool resultFloat = !resultDecimal &&
+                           (la.type() != AtomicType::Double && la.type() != AtomicType::UntypedAtomic &&
+                            rb.type() != AtomicType::Double && rb.type() != AtomicType::UntypedAtomic) &&
+                           (la.type() == AtomicType::Float || rb.type() == AtomicType::Float);
+
         double a = la.asDouble();
         double b = rb.asDouble();
-        if (op_ == Op::Add) return XdmValue::fromDouble(a + b);
-        if (op_ == Op::Sub) return XdmValue::fromDouble(a - b);
-        if (op_ == Op::Mul) return XdmValue::fromDouble(a * b);
-        if (op_ == Op::Div) return XdmValue::fromDouble(a / b);
-        return XdmValue::fromDouble(std::fmod(a, b));
+        double res = 0.0;
+        if (op_ == Op::Add) res = a + b;
+        else if (op_ == Op::Sub) res = a - b;
+        else if (op_ == Op::Mul) res = a * b;
+        else if (op_ == Op::Div)
+        {
+            if (resultDecimal && b == 0.0) throw lxml2::XPathException("Decimal division by zero", "FOAR0001");
+            res = a / b;
+        }
+        else // Mod
+        {
+            if (resultDecimal && b == 0.0) throw lxml2::XPathException("Decimal modulo by zero", "FOAR0001");
+            res = std::fmod(a, b);
+        }
+
+        if (resultDecimal)
+        {
+            if (!std::isfinite(res)) throw lxml2::XPathException("Decimal overflow", "FOAR0002");
+            return XdmValue(XdmItem(XdmAtomicValue(res, AtomicType::Decimal)));
+        }
+        if (resultFloat)
+        {
+            return XdmValue(XdmItem(XdmAtomicValue(res, AtomicType::Float)));
+        }
+        return XdmValue::fromDouble(res);
     }
 
     case Op::GenEq:
@@ -769,24 +1027,57 @@ std::string IfExpr::toString() const
 namespace
 {
 
-void evalForRecursive(
-    const std::vector<VarBinding> &bindings,
+void evalFlworRecursive(
+    const std::vector<FlworClause> &clauses,
     std::size_t idx,
     const XPathExprPtr &retExpr,
     XPathContext &ctx,
     XdmValue &out)
 {
-    if (idx == bindings.size())
+    if (idx == clauses.size())
     {
         out.append(retExpr->evaluate(ctx));
         return;
     }
-    XdmValue seq = bindings[idx].expr->evaluate(ctx);
-    for (const auto &item : seq.items())
+    const auto &c = clauses[idx];
+    if (c.kind == FlworClause::Kind::For)
     {
+        XdmValue seq = c.expr->evaluate(ctx);
+        std::size_t pos = 0;
+        for (const auto &item : seq.items())
+        {
+            ++pos;
+            XPathContext nextCtx = ctx;
+            XdmValue itemVal(item);
+            if (c.typeDecl.has_value() && !c.typeDecl->matches(itemVal, &ctx.namespaces()))
+            {
+                throw lxml2::XPathTypeException("FLWOR 'for' variable $" + c.varName + " does not match declared type", "XPTY0004");
+            }
+            nextCtx.setVariable(c.varName, std::move(itemVal));
+            if (!c.posVarName.empty())
+            {
+                nextCtx.setVariable(c.posVarName, XdmValue(XdmItem(XdmAtomicValue(static_cast<int64_t>(pos)))));
+            }
+            evalFlworRecursive(clauses, idx + 1, retExpr, nextCtx, out);
+        }
+    }
+    else if (c.kind == FlworClause::Kind::Let)
+    {
+        XdmValue val = c.expr->evaluate(ctx);
+        if (c.typeDecl.has_value() && !c.typeDecl->matches(val, &ctx.namespaces()))
+        {
+            throw lxml2::XPathTypeException("FLWOR 'let' variable $" + c.varName + " does not match declared type", "XPTY0004");
+        }
         XPathContext nextCtx = ctx;
-        nextCtx.setVariable(bindings[idx].name, XdmValue(item));
-        evalForRecursive(bindings, idx + 1, retExpr, nextCtx, out);
+        nextCtx.setVariable(c.varName, std::move(val));
+        evalFlworRecursive(clauses, idx + 1, retExpr, nextCtx, out);
+    }
+    else // Where
+    {
+        if (c.expr->evaluate(ctx).effectiveBooleanValue())
+        {
+            evalFlworRecursive(clauses, idx + 1, retExpr, ctx, out);
+        }
     }
 }
 
@@ -815,28 +1106,158 @@ bool evalQuantRecursive(
 
 } // namespace
 
-XdmValue ForExpr::evaluate(XPathContext &ctx) const
+XdmValue FlworExpr::evaluate(XPathContext &ctx) const
 {
     EvalGuard g(ctx);
     XdmValue out;
-    evalForRecursive(bindings_, 0, return_, ctx, out);
+    evalFlworRecursive(clauses_, 0, return_, ctx, out);
     return out;
 }
 
-std::string ForExpr::toString() const { return "for ... return ..."; }
+std::string FlworExpr::toString() const { return "flwor ... return ..."; }
 
-XdmValue LetExpr::evaluate(XPathContext &ctx) const
+XdmValue TryCatchExpr::evaluate(XPathContext &ctx) const
 {
     EvalGuard g(ctx);
-    XPathContext nextCtx = ctx;
-    for (const auto &b : bindings_)
+    try
     {
-        nextCtx.setVariable(b.name, b.expr->evaluate(nextCtx));
+        return tryBody_->evaluate(ctx);
     }
-    return return_->evaluate(nextCtx);
+    catch (const lxml2::XPathException &ex)
+    {
+        constexpr std::string_view XQT_ERR_NS = "http://www.w3.org/2005/xqt-errors";
+        std::string codeStr(ex.code());
+        std::string errLocal = codeStr;
+        std::string errUri(XQT_ERR_NS);
+        if (auto colon = codeStr.find(':'); colon != std::string::npos)
+        {
+            errLocal = codeStr.substr(colon + 1);
+        }
+
+        auto matchesErrorTest = [&](const NodeTest &nt) -> bool {
+            if (nt.kind == NodeTest::Kind::Wildcard) return true;
+            if (nt.kind == NodeTest::Kind::PrefixWildcard)
+            {
+                std::string uri = nt.nsUri;
+                if (uri.empty() && !nt.prefix.empty())
+                {
+                    if (nt.prefix == "err") uri = std::string(XQT_ERR_NS);
+                    else if (auto it = ctx.namespaces().find(nt.prefix); it != ctx.namespaces().end()) uri = it->second;
+                }
+                return uri == errUri;
+            }
+            if (nt.kind == NodeTest::Kind::LocalWildcard)
+            {
+                return nt.local == errLocal;
+            }
+            if (nt.kind == NodeTest::Kind::EQName)
+            {
+                return nt.nsUri == errUri && nt.local == errLocal;
+            }
+            if (nt.kind == NodeTest::Kind::Name)
+            {
+                std::string uri;
+                if (!nt.prefix.empty())
+                {
+                    if (nt.prefix == "err") uri = std::string(XQT_ERR_NS);
+                    else if (auto it = ctx.namespaces().find(nt.prefix); it != ctx.namespaces().end()) uri = it->second;
+                    else return false;
+                }
+                return uri == errUri && nt.local == errLocal;
+            }
+            return false;
+        };
+
+        for (const auto &c : catches_)
+        {
+            bool matched = false;
+            for (const auto &nt : c.errorTests)
+            {
+                if (matchesErrorTest(nt))
+                {
+                    matched = true;
+                    break;
+                }
+            }
+            if (matched)
+            {
+                XPathContext catchCtx = ctx;
+                QNameValue qv{"err", std::string(XQT_ERR_NS), errLocal};
+                XdmValue qVal(XdmItem(XdmAtomicValue(std::move(qv))));
+                XdmValue descVal(XdmItem(XdmAtomicValue(std::string(ex.what()), AtomicType::String)));
+                catchCtx.setVariable("err:code", qVal);
+                catchCtx.setVariable("Q{http://www.w3.org/2005/xqt-errors}code", qVal);
+                catchCtx.setVariable("err:description", descVal);
+                catchCtx.setVariable("Q{http://www.w3.org/2005/xqt-errors}description", descVal);
+                catchCtx.setVariable("err:value", XdmValue{});
+                catchCtx.setVariable("err:module", XdmValue{});
+                catchCtx.setVariable("err:line-number", XdmValue{});
+                catchCtx.setVariable("err:column-number", XdmValue{});
+                catchCtx.setVariable("err:additional", XdmValue{});
+                return c.body->evaluate(catchCtx);
+            }
+        }
+        throw;
+    }
 }
 
-std::string LetExpr::toString() const { return "let ... return ..."; }
+std::string TryCatchExpr::toString() const { return "try { ... } catch ..."; }
+
+XdmValue PlaceholderExpr::evaluate(XPathContext & /*ctx*/) const
+{
+    throw lxml2::XPathException("Unexpected '?' placeholder outside function call", "XPST0003");
+}
+
+namespace
+{
+
+XdmValue invokeCallableWithPlaceholders(
+    const std::shared_ptr<const XdmFunction> &fn,
+    const std::vector<XPathExprPtr> &argExprs,
+    const std::optional<XdmValue> &prependArg,
+    XPathContext &ctx)
+{
+    std::vector<std::size_t> placeholderIndices;
+    std::size_t offset = prependArg.has_value() ? 1 : 0;
+    std::vector<XdmValue> boundArgs(argExprs.size() + offset);
+    if (prependArg.has_value())
+    {
+        boundArgs[0] = *prependArg;
+    }
+    for (std::size_t i = 0; i < argExprs.size(); ++i)
+    {
+        if (dynamic_cast<const PlaceholderExpr *>(argExprs[i].get()) != nullptr)
+        {
+            placeholderIndices.push_back(i + offset);
+        }
+        else
+        {
+            boundArgs[i + offset] = argExprs[i]->evaluate(ctx);
+        }
+    }
+
+    if (placeholderIndices.empty())
+    {
+        return fn->call(boundArgs, ctx);
+    }
+
+    std::size_t partialArity = placeholderIndices.size();
+    auto partialFn = std::make_shared<XdmFunction>(
+        "(partial)",
+        partialArity,
+        [fn, boundArgs = std::move(boundArgs), placeholderIndices = std::move(placeholderIndices)](
+            const std::vector<XdmValue> &callArgs, XPathContext &callCtx) mutable -> XdmValue {
+            std::vector<XdmValue> fullArgs = boundArgs;
+            for (std::size_t j = 0; j < placeholderIndices.size(); ++j)
+            {
+                fullArgs[placeholderIndices[j]] = callArgs[j];
+            }
+            return fn->call(fullArgs, callCtx);
+        });
+    return XdmValue(XdmItem(partialFn));
+}
+
+} // namespace
 
 XdmValue QuantifiedExpr::evaluate(XPathContext &ctx) const
 {
@@ -854,13 +1275,7 @@ XdmValue FunctionCallExpr::evaluate(XPathContext &ctx) const
     {
         throw lxml2::XPathException("Unknown function: " + name_ + "#" + std::to_string(args_.size()), "XPST0017");
     }
-    std::vector<XdmValue> evalArgs;
-    evalArgs.reserve(args_.size());
-    for (const auto &arg : args_)
-    {
-        evalArgs.push_back(arg->evaluate(ctx));
-    }
-    return fn->call(evalArgs, ctx);
+    return invokeCallableWithPlaceholders(fn, args_, std::nullopt, ctx);
 }
 
 std::string FunctionCallExpr::toString() const { return name_ + "(...)"; }
@@ -873,17 +1288,17 @@ XdmValue DynamicCallExpr::evaluate(XPathContext &ctx) const
     {
         throw lxml2::XPathTypeException("Dynamic function call requires single function/map/array item", "XPTY0004");
     }
+    const XdmItem &item = target[0];
+    if (item.isFunction())
+    {
+        return invokeCallableWithPlaceholders(item.asFunction(), args_, std::nullopt, ctx);
+    }
+
     std::vector<XdmValue> evalArgs;
     evalArgs.reserve(args_.size());
     for (const auto &arg : args_)
     {
         evalArgs.push_back(arg->evaluate(ctx));
-    }
-
-    const XdmItem &item = target[0];
-    if (item.isFunction())
-    {
-        return item.asFunction()->call(evalArgs, ctx);
     }
     if (item.isMap() && evalArgs.size() == 1)
     {
@@ -924,7 +1339,7 @@ XdmValue InlineFunctionExpr::evaluate(XPathContext &ctx) const
         "(anonymous)",
         params.size(),
         [capturedEnv, params, body](const std::vector<XdmValue> &args, XPathContext &callCtx) -> XdmValue {
-            XPathContext fnCtx = callCtx.withEnv(capturedEnv);
+            XPathContext fnCtx = callCtx.withEnv(capturedEnv).withoutFocus();
             for (std::size_t i = 0; i < params.size(); ++i)
             {
                 fnCtx.setVariable(params[i], args[i]);
@@ -939,22 +1354,62 @@ std::string InlineFunctionExpr::toString() const { return "function(...) { ... }
 XdmValue ArrowExpr::evaluate(XPathContext &ctx) const
 {
     EvalGuard g(ctx);
-    std::vector<XdmValue> evalArgs;
-    evalArgs.reserve(args_.size() + 1);
-    evalArgs.push_back(lhs_->evaluate(ctx));
-    for (const auto &arg : args_)
+    XdmValue lhsVal = lhs_->evaluate(ctx);
+    bool hasPlaceholder = false;
+    for (const auto &a : args_)
     {
-        evalArgs.push_back(arg->evaluate(ctx));
+        if (dynamic_cast<const PlaceholderExpr *>(a.get()) != nullptr)
+        {
+            hasPlaceholder = true;
+            break;
+        }
     }
-    auto fn = ctx.findFunction(funcName_, evalArgs.size());
+    std::vector<XPathExprPtr> effectiveArgs = args_;
+    std::optional<XdmValue> prependVal = lhsVal;
+    if (hasPlaceholder)
+    {
+        // Replace first '?' with a literal-like wrapper by passing lhsVal via a synthetic expr
+        // and omit prependVal so arity matches args_.size().
+        prependVal = std::nullopt;
+        bool replaced = false;
+        for (auto &a : effectiveArgs)
+        {
+            if (!replaced && dynamic_cast<const PlaceholderExpr *>(a.get()) != nullptr)
+            {
+                struct BoundValueExpr : public XPathExpr
+                {
+                    XdmValue val;
+                    explicit BoundValueExpr(XdmValue v) : val(std::move(v)) {}
+                    XdmValue evaluate(XPathContext &) const override { return val; }
+                    std::string toString() const override { return "(arrow-lhs)"; }
+                };
+                a = std::make_shared<BoundValueExpr>(lhsVal);
+                replaced = true;
+            }
+        }
+    }
+    std::size_t arity = effectiveArgs.size() + (prependVal.has_value() ? 1 : 0);
+    if (funcExpr_)
+    {
+        XdmValue calleeVal = funcExpr_->evaluate(ctx);
+        if (calleeVal.size() != 1 || !calleeVal[0].isFunction())
+        {
+            throw lxml2::XPathTypeException("Dynamic arrow target must be a single function item", "XPTY0004");
+        }
+        return invokeCallableWithPlaceholders(calleeVal[0].asFunction(), effectiveArgs, prependVal, ctx);
+    }
+    auto fn = ctx.findFunction(funcName_, arity);
     if (!fn)
     {
-        throw lxml2::XPathException("Unknown function in '=>': " + funcName_ + "#" + std::to_string(evalArgs.size()), "XPST0017");
+        throw lxml2::XPathException("Unknown function in '=>': " + funcName_ + "#" + std::to_string(arity), "XPST0017");
     }
-    return fn->call(evalArgs, ctx);
+    return invokeCallableWithPlaceholders(fn, effectiveArgs, prependVal, ctx);
 }
 
-std::string ArrowExpr::toString() const { return lhs_->toString() + " => " + funcName_ + "(...)"; }
+std::string ArrowExpr::toString() const
+{
+    return lhs_->toString() + " => " + (funcExpr_ ? funcExpr_->toString() : funcName_) + "(...)";
+}
 
 XdmValue MapConstructorExpr::evaluate(XPathContext &ctx) const
 {
@@ -964,6 +1419,13 @@ XdmValue MapConstructorExpr::evaluate(XPathContext &ctx) const
     for (const auto &[kExpr, vExpr] : entries_)
     {
         XdmAtomicValue key = extractSingleAtomic(kExpr->evaluate(ctx));
+        for (const auto &existing : entries)
+        {
+            if (existing.first.sameKey(key))
+            {
+                throw lxml2::XPathException("Duplicate key in map constructor", "XQDY0137");
+            }
+        }
         XdmValue val = vExpr->evaluate(ctx);
         entries.emplace_back(std::move(key), std::move(val));
     }
@@ -1030,6 +1492,13 @@ XdmValue LookupExpr::evaluate(XPathContext &ctx) const
                     }
                 }
             }
+            else if (isIntKey_)
+            {
+                if (auto found = m->get(XdmAtomicValue(intKey_)))
+                {
+                    out.append(*found);
+                }
+            }
             else
             {
                 if (auto found = m->get(XdmAtomicValue(ncName_)))
@@ -1058,11 +1527,14 @@ XdmValue LookupExpr::evaluate(XPathContext &ctx) const
                     out.append(arr->get(static_cast<std::size_t>(idx)));
                 }
             }
+            else if (isIntKey_)
+            {
+                if (intKey_ < 1) throw lxml2::XPathException("Array index out of bounds", "FOAY0001");
+                out.append(arr->get(static_cast<std::size_t>(intKey_)));
+            }
             else
             {
-                int64_t idx = XdmAtomicValue(ncName_).asInteger();
-                if (idx < 1) throw lxml2::XPathException("Array index out of bounds", "FOAY0001");
-                out.append(arr->get(static_cast<std::size_t>(idx)));
+                throw lxml2::XPathTypeException("Array lookup requires integer key", "XPTY0004");
             }
         }
         else
@@ -1075,35 +1547,58 @@ XdmValue LookupExpr::evaluate(XPathContext &ctx) const
 
 std::string LookupExpr::toString() const { return target_->toString() + "?..."; }
 
+XdmValue UnaryLookupExpr::evaluate(XPathContext &ctx) const
+{
+    EvalGuard g(ctx);
+    if (!ctx.contextItem().has_value())
+    {
+        throw lxml2::XPathException("Context item is absent for unary lookup '?'", "XPDY0002");
+    }
+    LookupExpr deleg(
+        std::make_shared<ContextItemExpr>(),
+        isWildcard_,
+        isIntKey_,
+        intKey_,
+        ncName_,
+        keyExpr_);
+    return deleg.evaluate(ctx);
+}
+
+std::string UnaryLookupExpr::toString() const { return "?..."; }
+
 XdmValue TypeCheckExpr::evaluate(XPathContext &ctx) const
 {
     EvalGuard g(ctx);
     XdmValue val = expr_->evaluate(ctx);
+    bool allowEmpty = (targetType_.occurrence == Occurrence::ZeroOrOne ||
+                       targetType_.occurrence == Occurrence::ZeroOrMore ||
+                       targetType_.itemKind == SequenceType::ItemKind::EmptySequence);
+    std::string typeName = targetType_.atomicTypeName;
     switch (kind_)
     {
     case Kind::InstanceOf:
-        return XdmValue::fromBoolean(matchesSequenceType(val, typeName_, allowEmpty_, &ctx.namespaces()));
+        return XdmValue::fromBoolean(targetType_.matches(val, &ctx.namespaces()));
     case Kind::TreatAs:
-        if (!matchesSequenceType(val, typeName_, allowEmpty_, &ctx.namespaces()))
+        if (!targetType_.matches(val, &ctx.namespaces()))
         {
-            throw lxml2::XPathTypeException("Value does not match required type: " + typeName_, "XPDY0050");
+            throw lxml2::XPathTypeException("Value does not match required type", "XPDY0050");
         }
         return val;
     case Kind::CastableAs:
-        if (val.empty()) return XdmValue::fromBoolean(allowEmpty_);
+        if (val.empty()) return XdmValue::fromBoolean(allowEmpty);
         if (val.size() > 1) return XdmValue::fromBoolean(false);
-        return XdmValue::fromBoolean(castableTo(extractSingleAtomic(val), typeName_, &ctx.namespaces()));
+        return XdmValue::fromBoolean(castableTo(extractSingleAtomic(val), typeName, &ctx.namespaces()));
     case Kind::CastAs:
         if (val.empty())
         {
-            if (allowEmpty_) return {};
-            throw lxml2::XPathTypeException("Empty sequence cannot be cast to " + typeName_, "XPTY0004");
+            if (allowEmpty) return {};
+            throw lxml2::XPathTypeException("Empty sequence cannot be cast", "XPTY0004");
         }
-        return XdmValue(XdmItem(castAtomic(extractSingleAtomic(val), typeName_, &ctx.namespaces())));
+        return XdmValue(XdmItem(castAtomic(extractSingleAtomic(val), typeName, &ctx.namespaces())));
     }
     return {};
 }
 
-std::string TypeCheckExpr::toString() const { return expr_->toString() + " type " + typeName_; }
+std::string TypeCheckExpr::toString() const { return expr_->toString() + " type " + targetType_.atomicTypeName; }
 
 } // namespace lxml2::xpath

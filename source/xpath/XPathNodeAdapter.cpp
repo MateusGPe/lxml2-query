@@ -86,6 +86,16 @@ xmlNodePtr anchorNode(const NodeHandle &h) noexcept
     return h.node;
 }
 
+xmlNodePtr rootOf(xmlNodePtr node) noexcept
+{
+    xmlNodePtr cur = node;
+    while (cur != nullptr && cur->parent != nullptr)
+    {
+        cur = cur->parent;
+    }
+    return cur;
+}
+
 bool namesEqual(std::string_view a, std::string_view b, bool isHtml)
 {
     if (!isHtml)
@@ -104,6 +114,83 @@ bool namesEqual(std::string_view a, std::string_view b, bool isHtml)
         }
     }
     return true;
+}
+
+bool matchesKindQName(
+    const NodeHandle &node,
+    const NodeTest &test,
+    Axis axis,
+    const std::unordered_map<std::string, std::string> &nsBindings)
+{
+    if (test.local.empty() || test.local == "*")
+    {
+        if (!test.nsUri.empty())
+        {
+            return node.namespaceUri() == test.nsUri;
+        }
+        if (!test.prefix.empty())
+        {
+            auto it = nsBindings.find(test.prefix);
+            return (it != nsBindings.end()) ? (node.namespaceUri() == it->second)
+                                            : (node.prefix() == test.prefix);
+        }
+        return true;
+    }
+
+    if (!namesEqual(node.localName(), test.local, node.isHtml()))
+    {
+        return false;
+    }
+
+    if (!test.nsUri.empty())
+    {
+        return node.namespaceUri() == test.nsUri;
+    }
+    if (!test.prefix.empty())
+    {
+        auto it = nsBindings.find(test.prefix);
+        return (it != nsBindings.end()) ? (node.namespaceUri() == it->second)
+                                        : (node.prefix() == test.prefix);
+    }
+    if (axis == Axis::Attribute)
+    {
+        return node.namespaceUri().empty();
+    }
+    auto it = nsBindings.find("");
+    if (it != nsBindings.end())
+    {
+        return node.namespaceUri() == it->second;
+    }
+    return node.namespaceUri().empty();
+}
+
+bool matchesTypeAnnotation(std::string_view typeName, bool isAttribute) noexcept
+{
+    if (typeName.empty())
+    {
+        return true;
+    }
+    constexpr std::string_view kXsdEq = "Q{http://www.w3.org/2001/XMLSchema}";
+    std::string_view local = typeName;
+    if (local.size() > 3 && local.substr(0, 3) == "xs:")
+    {
+        local.remove_prefix(3);
+    }
+    else if (local.size() > 4 && local.substr(0, 4) == "xsd:")
+    {
+        local.remove_prefix(4);
+    }
+    else if (local.size() > kXsdEq.size() && local.substr(0, kXsdEq.size()) == kXsdEq)
+    {
+        local.remove_prefix(kXsdEq.size());
+    }
+
+    if (isAttribute)
+    {
+        return local == "anySimpleType" || local == "anyAtomicType" ||
+               local == "untypedAtomic" || local == "anyType";
+    }
+    return local == "anyType" || local == "untyped";
 }
 
 } // namespace
@@ -350,24 +437,49 @@ bool matchesNodeTest(
         return test.local.empty() || node.localName() == test.local;
 
     case NodeTest::Kind::Document:
-        return node.kind == NodeHandle::Kind::Document;
+        if (node.kind != NodeHandle::Kind::Document)
+        {
+            return false;
+        }
+        if (!test.innerTest)
+        {
+            return true;
+        }
+        {
+            xmlNodePtr docNode = node.node;
+            if (docNode == nullptr)
+            {
+                return false;
+            }
+            xmlNodePtr singleElem = nullptr;
+            int elemCount = 0;
+            for (xmlNodePtr ch = docNode->children; ch != nullptr; ch = ch->next)
+            {
+                if (ch->type == XML_ELEMENT_NODE)
+                {
+                    singleElem = ch;
+                    ++elemCount;
+                }
+            }
+            if (elemCount != 1)
+            {
+                return false;
+            }
+            return matchesNodeTest(NodeHandle::fromNode(singleElem), *test.innerTest, Axis::Child, nsBindings);
+        }
 
     case NodeTest::Kind::NamespaceNode:
         return node.kind == NodeHandle::Kind::Namespace;
 
     case NodeTest::Kind::Element:
-        if (node.kind != NodeHandle::Kind::Element)
-        {
-            return false;
-        }
-        return test.local.empty() || test.local == "*" || namesEqual(node.localName(), test.local, node.isHtml());
+        return node.kind == NodeHandle::Kind::Element &&
+               matchesKindQName(node, test, Axis::Child, nsBindings) &&
+               matchesTypeAnnotation(test.typeName, false);
 
     case NodeTest::Kind::Attribute:
-        if (node.kind != NodeHandle::Kind::Attribute)
-        {
-            return false;
-        }
-        return test.local.empty() || test.local == "*" || namesEqual(node.localName(), test.local, node.isHtml());
+        return node.kind == NodeHandle::Kind::Attribute &&
+               matchesKindQName(node, test, Axis::Attribute, nsBindings) &&
+               matchesTypeAnnotation(test.typeName, true);
 
     case NodeTest::Kind::Wildcard:
         if (axis == Axis::Attribute)
@@ -387,6 +499,10 @@ bool matchesNodeTest(
         if (!kindOk)
         {
             return false;
+        }
+        if (!test.nsUri.empty())
+        {
+            return node.namespaceUri() == test.nsUri;
         }
         auto it = nsBindings.find(test.prefix);
         if (it == nsBindings.end())
@@ -490,6 +606,13 @@ int compareDocumentOrder(const NodeHandle &a, const NodeHandle &b) noexcept
         return 1;
     }
 
+    xmlDocPtr docA = a.ownerDocument();
+    xmlDocPtr docB = b.ownerDocument();
+    if (docA != docB)
+    {
+        return docA < docB ? -1 : 1;
+    }
+
     xmlNodePtr anchorA = anchorNode(a);
     xmlNodePtr anchorB = anchorNode(b);
 
@@ -524,6 +647,12 @@ int compareDocumentOrder(const NodeHandle &a, const NodeHandle &b) noexcept
 
     if (anchorA != nullptr && anchorB != nullptr)
     {
+        xmlNodePtr rootA = rootOf(anchorA);
+        xmlNodePtr rootB = rootOf(anchorB);
+        if (rootA != rootB)
+        {
+            return rootA < rootB ? -1 : 1;
+        }
         if (isAncestor(anchorA, anchorB))
         {
             return -1;
