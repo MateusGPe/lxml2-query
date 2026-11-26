@@ -81,3 +81,4 @@ missing.lst
 # Reference porting scaffolding (deleted as each .cpp reaches 100% parity)
 *.ref
 ref/
+logs/

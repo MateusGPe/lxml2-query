@@ -30,9 +30,6 @@ include(Warnings)
 
 set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 
-set(CMAKE_CXX_VISIBILITY_PRESET hidden)
-set(CMAKE_VISIBILITY_INLINES_HIDDEN 1)
-
 find_lto(CXX)
 
 option(LXML2_QUERY_XPATH3 "Build XPath 3.1 module" ON)
@@ -156,18 +153,82 @@ if(LXML2_QUERY_XPATH3)
     "${PROJECT_INCLUDE_DIR}/xpath/XPathFunctions.h")
 endif()
 
-set_target_properties(
-  ${PROJECT_NAME} PROPERTIES PUBLIC_HEADER "${LXQ_PUBLIC_HEADERS}" DEBUG_POSTFIX
-                                                                   "d")
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+  if(NOT DEFINED CMAKE_RUNTIME_OUTPUT_DIRECTORY)
+    set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+  endif()
+  if(NOT DEFINED CMAKE_LIBRARY_OUTPUT_DIRECTORY)
+    set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
+  endif()
+  if(NOT DEFINED CMAKE_ARCHIVE_OUTPUT_DIRECTORY)
+    set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
+  endif()
+endif()
 
-find_package(LibXml2 REQUIRED)
-target_link_libraries(${PROJECT_NAME} PUBLIC LibXml2::LibXml2)
+set_target_properties(
+  ${PROJECT_NAME} PROPERTIES
+  PUBLIC_HEADER "${LXQ_PUBLIC_HEADERS}"
+  DEBUG_POSTFIX "d"
+  CXX_VISIBILITY_PRESET hidden
+  VISIBILITY_INLINES_HIDDEN 1)
+
+if(NOT DEFINED CMAKE_POLICY_VERSION_MINIMUM)
+  set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
+endif()
+include(CPM)
+
+# Build third-party CPM dependencies statically (with PIC) and suppress their warnings
+set(_LXQ_SAVED_BUILD_SHARED_LIBS "${BUILD_SHARED_LIBS}")
+set(BUILD_SHARED_LIBS OFF)
+set(_LXQ_SAVED_C_FLAGS "${CMAKE_C_FLAGS}")
+set(_LXQ_SAVED_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
+if(MSVC)
+  string(APPEND CMAKE_C_FLAGS " /w")
+  string(APPEND CMAKE_CXX_FLAGS " /w")
+else()
+  string(APPEND CMAKE_C_FLAGS " -w")
+  string(APPEND CMAKE_CXX_FLAGS " -w")
+endif()
+
+set(LXQ_FETCH_LIBXML2 "AUTO" CACHE STRING
+  "Whether to fetch libxml2 from source: AUTO (fallback if not found), ON (always fetch), OFF (require system)")
+set_property(CACHE LXQ_FETCH_LIBXML2 PROPERTY STRINGS AUTO ON OFF)
+
+if(LXQ_FETCH_LIBXML2 STREQUAL "OFF")
+  find_package(LibXml2 REQUIRED)
+else()
+  if(LXQ_FETCH_LIBXML2 STREQUAL "AUTO" AND NOT CPM_DOWNLOAD_ALL AND NOT CPM_DOWNLOAD_LibXml2)
+    find_package(LibXml2 QUIET)
+  endif()
+
+  if(NOT LibXml2_FOUND)
+    message(STATUS "lxml2-query: LibXml2 not found on system; fetching GNOME/libxml2 via CPM")
+    CPMAddPackage(
+      NAME LibXml2
+      GITHUB_REPOSITORY GNOME/libxml2
+      GIT_TAG v2.13.9
+      GIT_SHALLOW TRUE
+      SYSTEM ON
+      OPTIONS
+        "BUILD_SHARED_LIBS OFF"
+        "LIBXML2_WITH_ICONV OFF"
+        "LIBXML2_WITH_ICU OFF"
+        "LIBXML2_WITH_LZMA OFF"
+        "LIBXML2_WITH_ZLIB OFF"
+        "LIBXML2_WITH_MODULES OFF"
+        "LIBXML2_WITH_PYTHON OFF"
+        "LIBXML2_WITH_PROGRAMS OFF"
+        "LIBXML2_WITH_TESTS OFF")
+  endif()
+endif()
+
+if(TARGET LibXml2::LibXml2)
+  target_link_libraries(${PROJECT_NAME} PUBLIC LibXml2::LibXml2)
+elseif(TARGET LibXml2)
+  target_link_libraries(${PROJECT_NAME} PUBLIC LibXml2)
+endif()
 
 if(LXML2_QUERY_XPATH3)
-  if(NOT DEFINED CMAKE_POLICY_VERSION_MINIMUM)
-    set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
-  endif()
-  include(CPM)
 
   set(LXQ_XPATH_DEP_LINK PRIVATE)
   if(LXML2_QUERY_PUBLIC_XPATH_DEPS)
@@ -232,11 +293,15 @@ if(LXML2_QUERY_XPATH3)
   endif()
 endif()
 
+set(CMAKE_C_FLAGS "${_LXQ_SAVED_C_FLAGS}")
+set(CMAKE_CXX_FLAGS "${_LXQ_SAVED_CXX_FLAGS}")
+set(BUILD_SHARED_LIBS "${_LXQ_SAVED_BUILD_SHARED_LIBS}")
+
 add_library(mgp::${PROJECT_NAME} ALIAS ${PROJECT_NAME})
 
 option(LXML2_QUERY_INSTALL "Enable installation" OFF)
 
-if(${PROJECT_NAME}_INSTALL)
+if(LXML2_QUERY_INSTALL)
   set(CPACK_RESOURCE_FILE_README "${CMAKE_CURRENT_SOURCE_DIR}/README.md")
   include(CPack)
 

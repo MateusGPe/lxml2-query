@@ -41,7 +41,6 @@
 
 // MSVC Compiler specific warning suppressions for DLL interfaces
 #if defined(LXQ_COMPILER_MSVC)
-    #pragma warning(push)
     #pragma warning(disable: 4251) // STL member needs to have dll-interface
     #pragma warning(disable: 4275) // non dll-interface class used as base for dll-interface class
 #endif
