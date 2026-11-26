@@ -2,11 +2,11 @@
 
 #include <string>
 #include <string_view>
-#include "Platform.h"
+#include "../Platform.h"
 #include "Selector.h"
 #include "Lexer.h"
-#include "Exceptions.h"
-#include "Helpers.h"
+#include "../Exceptions.h"
+#include "../Helpers.h"
 
 class LXQ_API SelectorParser
 {

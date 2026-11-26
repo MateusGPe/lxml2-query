@@ -35,16 +35,6 @@ std::string utf8CaseFold(std::string_view s)
     return out;
 }
 
-bool asciiEqualCaseInsensitive(std::string_view a, std::string_view b) noexcept
-{
-    if (a.size() != b.size()) return false;
-    for (std::size_t i = 0; i < a.size(); ++i)
-    {
-        if (asciiToLower(a[i]) != asciiToLower(b[i])) return false;
-    }
-    return true;
-}
-
 } // namespace
 
 XPathCollation XPathCollation::fromUri(std::string_view uri)

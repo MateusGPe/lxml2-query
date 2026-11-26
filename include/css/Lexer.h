@@ -1,11 +1,11 @@
 #pragma once
 
-#include "Platform.h"
+#include "../Platform.h"
 #include <string>
 #include <string_view>
 #include <cstddef>
 #include <cctype>
-#include "Exceptions.h"
+#include "../Exceptions.h"
 
 class LXQ_API SelectorLexer
 {

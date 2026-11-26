@@ -51,7 +51,36 @@
     return isAsciiAlpha(c) || isAsciiDigit(c);
 }
 
-[[nodiscard]] static inline std::string toLower(std::string_view s)
+[[nodiscard]] inline std::string_view trimAscii(std::string_view sv) noexcept
+{
+    while (!sv.empty() && isAsciiSpace(sv.front()))
+    {
+        sv.remove_prefix(1);
+    }
+    while (!sv.empty() && isAsciiSpace(sv.back()))
+    {
+        sv.remove_suffix(1);
+    }
+    return sv;
+}
+
+[[nodiscard]] inline bool asciiEqualCaseInsensitive(std::string_view a, std::string_view b) noexcept
+{
+    if (a.size() != b.size())
+    {
+        return false;
+    }
+    for (std::size_t i = 0; i < a.size(); ++i)
+    {
+        if (asciiToLower(a[i]) != asciiToLower(b[i]))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+[[nodiscard]] inline std::string toLower(std::string_view s)
 {
     std::string result(s);
     std::transform(result.begin(), result.end(), result.begin(), [](char c) -> char
@@ -59,7 +88,7 @@
     return result;
 }
 
-[[nodiscard]] static inline std::string toUpper(std::string_view s)
+[[nodiscard]] inline std::string toUpper(std::string_view s)
 {
     std::string result(s);
     std::transform(result.begin(), result.end(), result.begin(), [](char c) -> char
@@ -67,7 +96,7 @@
     return result;
 }
 
-[[nodiscard]] static inline std::string normalizeHtmlText(std::string_view text)
+[[nodiscard]] inline std::string normalizeHtmlText(std::string_view text)
 {
     if (text.empty())
     {
@@ -119,7 +148,7 @@
     return normalized;
 }
 
-[[nodiscard]] static inline bool NodeIsEmpty(xmlNodePtr node)
+[[nodiscard]] inline bool NodeIsEmpty(xmlNodePtr node)
 {
     if (node == nullptr)
     {
@@ -139,7 +168,7 @@
     return true;
 }
 
-[[nodiscard]] static inline std::string getLowerElementName(xmlNodePtr node)
+[[nodiscard]] inline std::string getLowerElementName(xmlNodePtr node)
 {
     if (node == nullptr || node->name == nullptr)
     {
@@ -151,7 +180,7 @@
     return nodeName;
 }
 
-[[nodiscard]] static inline bool IsEqualElement(xmlNodePtr node1, xmlNodePtr node2)
+[[nodiscard]] inline bool IsEqualElement(xmlNodePtr node1, xmlNodePtr node2)
 {
     if (!node1 || !node2)
     {
@@ -164,7 +193,7 @@
     return getLowerElementName(node1) == getLowerElementName(node2);
 }
 
-[[nodiscard]] static inline bool IsEqualElement(xmlNodePtr node1, std::string_view name)
+[[nodiscard]] inline bool IsEqualElement(xmlNodePtr node1, std::string_view name)
 {
     if (!node1 || node1->name == nullptr)
     {
@@ -173,7 +202,7 @@
     return toLower(normalizeHtmlText(reinterpret_cast<const char *>(node1->name))) == name;
 }
 
-[[nodiscard]] static inline bool NodeIsOnlyChild(xmlNodePtr node, bool ofType)
+[[nodiscard]] inline bool NodeIsOnlyChild(xmlNodePtr node, bool ofType)
 {
     if (node == nullptr || node->type != XML_ELEMENT_NODE)
     {
@@ -207,7 +236,7 @@
     return true;
 }
 
-[[nodiscard]] static inline std::pair<int, int> NodeSiblingsCount(xmlNodePtr node, bool ofType, bool last)
+[[nodiscard]] inline std::pair<int, int> NodeSiblingsCount(xmlNodePtr node, bool ofType, bool last)
 {
     if (node == nullptr || node->type != XML_ELEMENT_NODE)
     {
@@ -248,7 +277,7 @@
     return std::make_pair(count, npos);
 }
 
-[[nodiscard]] static inline std::string GetPropNodeValue(xmlDocPtr doc, xmlNodePtr node)
+[[nodiscard]] inline std::string GetPropNodeValue(xmlDocPtr doc, xmlNodePtr node)
 {
     std::string value;
     if (node == nullptr)
@@ -265,7 +294,7 @@
     return value;
 }
 
-[[nodiscard]] static inline std::optional<std::string> GetAttributeValue(xmlNodePtr node, std::string_view key)
+[[nodiscard]] inline std::optional<std::string> GetAttributeValue(xmlNodePtr node, std::string_view key)
 {
     if (node == nullptr)
     {
@@ -283,7 +312,7 @@
     return std::nullopt;
 }
 
-[[nodiscard]] static inline std::string NodeText(xmlNodePtr node)
+[[nodiscard]] inline std::string NodeText(xmlNodePtr node)
 {
     std::string text;
     if (node == nullptr || node->type != XML_ELEMENT_NODE)
@@ -301,7 +330,7 @@
     return text;
 }
 
-[[nodiscard]] static inline std::string NodeOwnText(xmlNodePtr node)
+[[nodiscard]] inline std::string NodeOwnText(xmlNodePtr node)
 {
     std::string text;
     if (node == nullptr)
@@ -325,7 +354,23 @@
     return text;
 }
 
-[[nodiscard]] static inline bool Includes(std::string_view text, std::string_view value)
+[[nodiscard]] inline bool isHtmlDocument(xmlDocPtr doc) noexcept
+{
+    return doc != nullptr && doc->type == XML_HTML_DOCUMENT_NODE;
+}
+
+[[nodiscard]] inline bool hasAttribute(xmlNodePtr node, std::string_view name) noexcept
+{
+    if (node == nullptr || node->type != XML_ELEMENT_NODE)
+    {
+        return false;
+    }
+    std::string key(name);
+    return xmlHasProp(node, reinterpret_cast<const xmlChar *>(key.c_str())) != nullptr;
+}
+
+template <typename Fn>
+inline void forEachAsciiToken(std::string_view text, Fn &&fn)
 {
     std::size_t start = 0;
     std::size_t end = 0;
@@ -334,26 +379,51 @@
     {
         while (start < text.length() && isAsciiSpace(text[start]))
         {
-            start++;
+            ++start;
         }
 
         end = start;
 
         while (end < text.length() && !isAsciiSpace(text[end]))
         {
-            end++;
+            ++end;
         }
 
         if (end > start)
         {
-            if (text.substr(start, end - start) == value)
+            if (!fn(text.substr(start, end - start)))
             {
-                return true;
+                return;
             }
         }
         start = end;
     }
-    return false;
+}
+
+[[nodiscard]] inline std::vector<std::string> splitAsciiWhitespace(std::string_view text)
+{
+    std::vector<std::string> tokens;
+    forEachAsciiToken(text, [&tokens](std::string_view tok)
+                      {
+                          tokens.emplace_back(tok);
+                          return true;
+                      });
+    return tokens;
+}
+
+[[nodiscard]] inline bool Includes(std::string_view text, std::string_view value)
+{
+    bool found = false;
+    forEachAsciiToken(text, [&found, value](std::string_view tok)
+                      {
+                          if (tok == value)
+                          {
+                              found = true;
+                              return false;
+                          }
+                          return true;
+                      });
+    return found;
 }
 
 namespace lxml2

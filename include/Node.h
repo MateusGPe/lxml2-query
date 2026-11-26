@@ -10,7 +10,7 @@
 #include <unordered_map>
 
 #include "Platform.h"
-#include "Selector.h"
+#include "css/Selector.h"
 #include "Helpers.h"
 #ifdef LXQ_HAS_XPATH3
 #include "xpath/XPathAst.h"
