@@ -12,8 +12,8 @@ namespace lxml2query
     // =========================================================================
     TEST(SecurityAndStabilityTest, ConcurrentDocumentParsingAndQuerying)
     {
-        constexpr int numThreads = 8;
-        constexpr int iterationsPerThread = 20;
+        static constexpr int numThreads = 8;
+        static constexpr int iterationsPerThread = 20;
         std::vector<std::thread> threads;
         threads.reserve(numThreads);
 

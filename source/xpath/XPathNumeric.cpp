@@ -907,12 +907,12 @@ BigInt BigInt::mulPow2(uint32_t k) const
     uint32_t rem = k;
     while (rem >= 29)
     {
-        res = res * BigInt(static_cast<int64_t>(1u << 29));
+        res = res * BigInt(int64_t{1} << 29);
         rem -= 29;
     }
     if (rem > 0)
     {
-        res = res * BigInt(static_cast<int64_t>(1u << rem));
+        res = res * BigInt(int64_t{1} << rem);
     }
     return res;
 }
