@@ -2,6 +2,13 @@
 #include "TestsUtils.hpp"
 #include "Node.h"
 #include "QueryResult.h"
+#include "Document.h"
+#include "Exceptions.h"
+#include "css/Parser.h"
+#ifdef LXQ_HAS_XPATH3
+#include "xpath/XPathParser.h"
+#include "xpath/XPathContext.h"
+#endif
 
 namespace lxml2query
 {
@@ -225,4 +232,105 @@ namespace lxml2query
         Node invalidNode(nullptr);
         EXPECT_FALSE(invalidNode.valid());
     }
+
+    TEST(NodeTest, NullNodeAndBoundarySafety)
+    {
+        Node nil(nullptr);
+        EXPECT_FALSE(nil.Parent().has_value());
+        EXPECT_FALSE(nil.NextSibling().has_value());
+        EXPECT_FALSE(nil.PrevSibling().has_value());
+        EXPECT_FALSE(nil.ChildAt(0).has_value());
+        EXPECT_EQ(nil.ChildNum(), 0u);
+        EXPECT_FALSE(nil.Attribute("id").has_value());
+        EXPECT_FALSE(nil.Text().has_value());
+        EXPECT_FALSE(nil.OwnText().has_value());
+        EXPECT_FALSE(nil.TextNormalized().has_value());
+        EXPECT_FALSE(nil.OwnTextNormalized().has_value());
+        EXPECT_FALSE(nil.TagName().has_value());
+        EXPECT_TRUE(nil.Attributes().empty());
+        EXPECT_TRUE(nil.NextSiblings().size() == 0u);
+        EXPECT_TRUE(nil.Siblings().size() == 0u);
+        EXPECT_TRUE(nil.PrevSiblings().size() == 0u);
+        EXPECT_TRUE(nil.Children().size() == 0u);
+        EXPECT_FALSE(nil.FirstElementChild().has_value());
+        EXPECT_FALSE(nil.LastElementChild().has_value());
+        EXPECT_FALSE(nil.HasAttribute("id"));
+        EXPECT_FALSE(nil.HasClass("a"));
+        EXPECT_TRUE(nil.Classes().empty());
+        EXPECT_FALSE(nil.Closest("div").has_value());
+        EXPECT_FALSE(nil.Closest(SelectorParser::Create("div")).has_value());
+
+        xmlNodePtr node = createNode("<div id='only' data-flag='yes'>text</div>");
+        Node div(node);
+        EXPECT_FALSE(div.ChildAt(0).has_value());
+        EXPECT_FALSE(div.FirstElementChild().has_value());
+        EXPECT_FALSE(div.LastElementChild().has_value());
+        EXPECT_FALSE(div.NextSibling().has_value());
+        EXPECT_FALSE(div.PrevSibling().has_value());
+        EXPECT_FALSE(div.HasClass(""));
+        EXPECT_FALSE(div.HasClass("missing"));
+        EXPECT_TRUE(div.Classes().empty());
+        EXPECT_TRUE(div.HasAttribute("id"));
+        EXPECT_FALSE(div.HasAttribute("missing"));
+        EXPECT_FALSE(div.Closest(SelectorPtr{}).has_value());
+
+        auto attrs = div.Attributes();
+        EXPECT_EQ(attrs.size(), 2u);
+        EXPECT_EQ(attrs["id"], "only");
+        EXPECT_EQ(attrs["data-flag"], "yes");
+        freeNode(node);
+    }
+
+    TEST(NodeTest, ChildrenFirstLastAndNextSiblings)
+    {
+        xmlNodePtr node = createNode("<div>text1<p id='a'>1</p>text2<span id='b'>2</span><em id='c'>3</em></div>");
+        Node div(node);
+
+        auto children = div.Children();
+        ASSERT_EQ(children.size(), 3u);
+        EXPECT_EQ(children[0]->Attribute("id"), "a");
+        EXPECT_EQ(children[2]->Attribute("id"), "c");
+
+        auto first = div.FirstElementChild();
+        ASSERT_TRUE(first.has_value());
+        EXPECT_EQ(first->Attribute("id"), "a");
+
+        auto last = div.LastElementChild();
+        ASSERT_TRUE(last.has_value());
+        EXPECT_EQ(last->Attribute("id"), "c");
+
+        auto nextSibs = first->NextSiblings();
+        ASSERT_EQ(nextSibs.size(), 2u);
+        EXPECT_EQ(nextSibs[0]->Attribute("id"), "b");
+        EXPECT_EQ(nextSibs[1]->Attribute("id"), "c");
+
+        EXPECT_FALSE(div.ChildAt(99).has_value());
+        freeNode(node);
+    }
+
+#ifdef LXQ_HAS_XPATH3
+    TEST(NodeTest, XPathMethodsOnValidAndNullNodes)
+    {
+        Node nil(nullptr);
+        auto compiled = lxml2::xpath::XPathParser::Create("p");
+        lxml2::xpath::XPathContext emptyCtx;
+        EXPECT_THROW((void)nil.EvaluateXPath("p"), lxml2::DocumentException);
+        EXPECT_THROW((void)nil.EvaluateXPath(compiled), lxml2::DocumentException);
+        EXPECT_THROW((void)nil.EvaluateXPath("p", emptyCtx), lxml2::DocumentException);
+        EXPECT_THROW((void)nil.FindXPath("p"), lxml2::DocumentException);
+        EXPECT_THROW((void)nil.FindXPath(compiled), lxml2::DocumentException);
+
+        Document doc;
+        ASSERT_TRUE(doc.parseXmlMemory("<root><box n='5'><p>Hello</p></box></root>"));
+        auto boxOpt = doc.Find("box")[0];
+        ASSERT_TRUE(boxOpt.has_value());
+
+        EXPECT_EQ(boxOpt->FindXPath(compiled).size(), 1u);
+        lxml2::xpath::XPathContext ctx(lxml2::xpath::NodeHandle::fromNode((*boxOpt)()));
+        ctx.setVariable("k", lxml2::xpath::XdmValue::fromInteger(7));
+        auto sum = boxOpt->EvaluateXPath("xs:integer(@n) + $k", ctx);
+        ASSERT_EQ(sum.size(), 1u);
+        EXPECT_EQ(sum[0].asAtomic().asInteger(), 12);
+    }
+#endif
 }

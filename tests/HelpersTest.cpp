@@ -194,4 +194,23 @@ namespace lxml2query
         EXPECT_EQ(normalizeHtmlText("\t\n  日本語  \t  テスト  \n"), "日本語 テスト");
         EXPECT_EQ(normalizeHtmlText("  🚀  Antigravity  🌟  "), "🚀 Antigravity 🌟");
     }
+
+    TEST(HtmlUtilsTest, DepthGuard_BoundaryAndException)
+    {
+        std::size_t depth = 0;
+        {
+            lxml2::DepthGuard g1(depth, 2, "too deep");
+            EXPECT_EQ(depth, 1u);
+            {
+                lxml2::DepthGuard g2(depth, 2, "too deep");
+                EXPECT_EQ(depth, 2u);
+                EXPECT_THROW(
+                    ([&]() { lxml2::DepthGuard g3(depth, 2, "too deep"); })(),
+                    lxml2::ParseException);
+                EXPECT_EQ(depth, 2u);
+            }
+            EXPECT_EQ(depth, 1u);
+        }
+        EXPECT_EQ(depth, 0u);
+    }
 }

@@ -2,6 +2,14 @@
 #include "TestsUtils.hpp"
 #include "Document.h"
 #include "Exceptions.h"
+#include "css/Parser.h"
+#ifdef LXQ_HAS_XPATH3
+#include "xpath/XPathParser.h"
+#include "xpath/XPathContext.h"
+#endif
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
 #include <sstream>
 
 namespace lxml2query
@@ -189,4 +197,75 @@ namespace lxml2query
 		EXPECT_EQ(res2.size(), 1);
 		EXPECT_EQ(res2.at(0)->Text(), "Sofá Retrátil");
 	}
+
+	TEST(DocumentTest, ParseFilesAndInvalidXml)
+	{
+		namespace fs = std::filesystem;
+		const fs::path tmpDir = fs::temp_directory_path();
+		const fs::path htmlPath = tmpDir / "lxml2_query_test_doc.html";
+		const fs::path xmlPath = tmpDir / "lxml2_query_test_doc.xml";
+
+		{
+			std::ofstream out(htmlPath);
+			out << "<!DOCTYPE html><html><body><p id='f'>From File</p></body></html>";
+		}
+		{
+			std::ofstream out(xmlPath);
+			out << "<root><item key='v'>XML File</item></root>";
+		}
+
+		Document htmlDoc;
+		EXPECT_TRUE(htmlDoc.parse(htmlPath.string()));
+		EXPECT_TRUE(htmlDoc.isValid());
+		EXPECT_EQ(htmlDoc.Find("#f").at(0)->Text(), "From File");
+
+		Document xmlDoc;
+		EXPECT_TRUE(xmlDoc.parseXml(xmlPath.string()));
+		EXPECT_TRUE(xmlDoc.isValid());
+		EXPECT_EQ(xmlDoc.Find("item[key='v']").at(0)->Text(), "XML File");
+
+		std::remove(htmlPath.string().c_str());
+		std::remove(xmlPath.string().c_str());
+
+		Document missing;
+		EXPECT_FALSE(missing.parse((tmpDir / "nonexistent_lxml2_query_12345.html").string()));
+		EXPECT_FALSE(missing.isValid());
+		EXPECT_FALSE(missing.parseXml((tmpDir / "nonexistent_lxml2_query_12345.xml").string()));
+		EXPECT_FALSE(missing.isValid());
+
+		Document badXml;
+		EXPECT_FALSE(badXml.parseXmlMemory(""));
+		EXPECT_FALSE(badXml.parseXmlMemory("<<<not-xml>>>"));
+		EXPECT_FALSE(badXml.isValid());
+
+		// Find(SelectorPtr) on valid and uninitialized documents
+		auto sel = SelectorParser::Create("item");
+		EXPECT_EQ(xmlDoc.Find(sel).size(), 1u);
+		EXPECT_THROW((void)missing.Find(sel), lxml2::DocumentException);
+	}
+
+#ifdef LXQ_HAS_XPATH3
+	TEST(DocumentTest, XPathUninitializedAndOverloads)
+	{
+		Document uninit;
+		auto compiled = lxml2::xpath::XPathParser::Create("//item");
+		EXPECT_THROW((void)uninit.EvaluateXPath("//item"), lxml2::DocumentException);
+		EXPECT_THROW((void)uninit.EvaluateXPath(compiled), lxml2::DocumentException);
+		EXPECT_THROW((void)uninit.FindXPath("//item"), lxml2::DocumentException);
+		EXPECT_THROW((void)uninit.FindXPath(compiled), lxml2::DocumentException);
+
+		lxml2::xpath::XPathContext emptyCtx;
+		EXPECT_THROW((void)uninit.EvaluateXPath("$x", emptyCtx), lxml2::DocumentException);
+
+		Document doc;
+		ASSERT_TRUE(doc.parseXmlMemory("<root><item>42</item></root>"));
+		EXPECT_EQ(doc.FindXPath(compiled).size(), 1u);
+
+		lxml2::xpath::XPathContext ctx(lxml2::xpath::NodeHandle::fromDoc(doc.getDoc()));
+		ctx.setVariable("offset", lxml2::xpath::XdmValue::fromInteger(8));
+		auto val = doc.EvaluateXPath("xs:integer(//item) + $offset", ctx);
+		ASSERT_EQ(val.size(), 1u);
+		EXPECT_EQ(val[0].asAtomic().asInteger(), 50);
+	}
+#endif
 } // namespace lxml2query

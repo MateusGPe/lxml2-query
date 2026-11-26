@@ -471,6 +471,10 @@ bool deepEqualValues(const XdmValue &a, const XdmValue &b, const XPathCollation 
 
 bool deepEqualItems(const XdmItem &a, const XdmItem &b, const XPathCollation &col)
 {
+    if (a.isFunction() || b.isFunction())
+    {
+        throw lxml2::XPathTypeException("Cannot compare function items with fn:deep-equal", "FOTY0015");
+    }
     if (a.isAtomic() && b.isAtomic())
     {
         if (a.asAtomic().isStringLike() && b.asAtomic().isStringLike())

@@ -186,3 +186,64 @@ TEST(XPathFunctionsTest, M5MathMapArrayHofAndQName)
     EXPECT_EQ(doc.EvaluateXPath("xs:decimal('1.25')")[0].asAtomic().type(), AtomicType::Decimal);
     EXPECT_FALSE(doc.EvaluateXPath("generate-id(//a)").stringValue().empty());
 }
+
+TEST(XPathFunctionsTest, NormalizeUnicodeAndSubstringEdgeCases)
+{
+    Document doc;
+    ASSERT_TRUE(doc.parseXmlMemory("<root/>"));
+
+    // normalize-unicode forms
+    EXPECT_EQ(doc.EvaluateXPath("normalize-unicode('e\xCC\x81', 'NFD')").stringValue(), "e\xCC\x81");
+    EXPECT_EQ(doc.EvaluateXPath("normalize-unicode('\xEF\xAC\x81', 'NFKC')").stringValue(), "fi");
+    EXPECT_EQ(doc.EvaluateXPath("normalize-unicode('abc', '')").stringValue(), "abc");
+
+    // substring edge cases: negative start, NaN, INF
+    EXPECT_EQ(doc.EvaluateXPath("substring('12345', 0, 3)").stringValue(), "12");
+    EXPECT_EQ(doc.EvaluateXPath("substring('12345', -1, 4)").stringValue(), "12");
+    EXPECT_EQ(doc.EvaluateXPath("substring('12345', xs:double('NaN'))").stringValue(), "");
+    EXPECT_EQ(doc.EvaluateXPath("substring('12345', 2, xs:double('INF'))").stringValue(), "2345");
+}
+
+TEST(XPathFunctionsTest, MapAndArrayExtendedOperations)
+{
+    Document doc;
+    ASSERT_TRUE(doc.parseXmlMemory("<root/>"));
+
+    // map:remove, map:keys, map:for-each, map:find, map:merge duplicates
+    EXPECT_FALSE(doc.EvaluateXPath("map:contains(map:remove(map{'a':1, 'b':2}, 'a'), 'a')").effectiveBooleanValue());
+    EXPECT_EQ(doc.EvaluateXPath("count(map:keys(map{'a':1, 'b':2}))")[0].asAtomic().asInteger(), 2);
+    EXPECT_EQ(doc.EvaluateXPath("count(map:for-each(map{'a':1, 'b':2}, function($k, $v) { $v }))")[0].asAtomic().asInteger(), 2);
+    EXPECT_EQ(doc.EvaluateXPath("array:size(map:find((map{'x':1}, [map{'x':2}]), 'x'))")[0].asAtomic().asInteger(), 2);
+    EXPECT_EQ(doc.EvaluateXPath("map:get(map:merge((map{'a':1}, map{'a':2}), map{'duplicates':'use-last'}), 'a')")[0].asAtomic().asInteger(), 2);
+    EXPECT_EQ(doc.EvaluateXPath("map:get(map:merge((map{'a':1}, map{'a':2}), map{'duplicates':'use-first'}), 'a')")[0].asAtomic().asInteger(), 1);
+
+    // array:insert-before, array:remove, array:append, array:join, array:for-each, array:filter, array:fold-left/right, array:sort
+    EXPECT_EQ(doc.EvaluateXPath("array:get(array:insert-before([1, 3], 2, 2), 2)")[0].asAtomic().asInteger(), 2);
+    EXPECT_EQ(doc.EvaluateXPath("array:size(array:remove([1, 2, 3], 2))")[0].asAtomic().asInteger(), 2);
+    EXPECT_EQ(doc.EvaluateXPath("array:get(array:append([1, 2], 3), 3)")[0].asAtomic().asInteger(), 3);
+    EXPECT_EQ(doc.EvaluateXPath("array:size(array:join(([1, 2], [3, 4])))")[0].asAtomic().asInteger(), 4);
+    EXPECT_EQ(doc.EvaluateXPath("array:get(array:for-each([1, 2], function($x){ $x * 10 }), 2)")[0].asAtomic().asInteger(), 20);
+    EXPECT_EQ(doc.EvaluateXPath("array:size(array:filter([1, 2, 3, 4], function($x){ $x > 2 }))")[0].asAtomic().asInteger(), 2);
+    EXPECT_EQ(doc.EvaluateXPath("array:fold-left([1, 2, 3], 0, function($a, $b){ $a + $b })")[0].asAtomic().asInteger(), 6);
+    EXPECT_EQ(doc.EvaluateXPath("array:fold-right([1, 2, 3], '', function($x, $a){ $x || $a })").stringValue(), "123");
+    EXPECT_EQ(doc.EvaluateXPath("array:get(array:sort([3, 1, 2]), 1)")[0].asAtomic().asInteger(), 1);
+}
+
+TEST(XPathFunctionsTest, XmlToJsonAndParseJsonOptions)
+{
+    Document doc;
+    ASSERT_TRUE(doc.parseXmlMemory("<root/>"));
+
+    // Invalid option types / mutually exclusive options -> FOJS0005
+    EXPECT_THROW((void)doc.EvaluateXPath("parse-json('{\"a\":1}', map{'liberal': 'bad'})"), lxml2::XPathException);
+    EXPECT_THROW((void)doc.EvaluateXPath("parse-json('{\"a\":1}', map{'escape': true(), 'fallback': function($s){$s}})"), lxml2::XPathException);
+
+    Document xmlJson;
+    ASSERT_TRUE(xmlJson.parseXmlMemory(
+        "<map xmlns='http://www.w3.org/2005/xpath-functions'>"
+        "<array key='arr'><boolean>true</boolean><null/><number>3.5</number></array>"
+        "</map>"));
+    EXPECT_EQ(xmlJson.EvaluateXPath("xml-to-json(/*)").stringValue(), "{\"arr\":[true,null,3.5]}");
+    EXPECT_NE(xmlJson.EvaluateXPath("xml-to-json(/*, map{'indent': true()})").stringValue().find('\n'), std::string::npos);
+    EXPECT_THROW((void)xmlJson.EvaluateXPath("xml-to-json(/*, map{'indent': 'yes'})"), lxml2::XPathException);
+}
