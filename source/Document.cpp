@@ -1,5 +1,8 @@
 #include "Document.h"
 #include "Exceptions.h"
+#ifdef LXQ_HAS_XPATH3
+#include "xpath/XPathParser.h"
+#endif
 #include <climits>
 #include <limits>
 
@@ -104,3 +107,41 @@ QueryResult Document::Find(const SelectorPtr &selector) const
 	}
 	return QueryResult::Find(root_, selector);
 }
+
+#ifdef LXQ_HAS_XPATH3
+lxml2::xpath::XdmValue Document::EvaluateXPath(std::string_view expr) const
+{
+	return EvaluateXPath(lxml2::xpath::XPathParser::Create(expr));
+}
+
+lxml2::xpath::XdmValue Document::EvaluateXPath(const lxml2::xpath::XPathExprPtr &expr) const
+{
+	if (!htmldoc_ || !root_)
+	{
+		throw lxml2::DocumentException("Document not initialized");
+	}
+	lxml2::xpath::XPathContext ctx(lxml2::xpath::NodeHandle::fromDoc(htmldoc_.get()));
+	return expr->evaluate(ctx);
+}
+
+lxml2::xpath::XdmValue Document::EvaluateXPath(std::string_view expr, const lxml2::xpath::XPathContext &ctx) const
+{
+	if (!htmldoc_ || !root_)
+	{
+		throw lxml2::DocumentException("Document not initialized");
+	}
+	auto parsed = lxml2::xpath::XPathParser::Create(expr);
+	lxml2::xpath::XPathContext copy = ctx;
+	return parsed->evaluate(copy);
+}
+
+QueryResult Document::FindXPath(std::string_view expr) const
+{
+	return EvaluateXPath(expr).toQueryResult();
+}
+
+QueryResult Document::FindXPath(const lxml2::xpath::XPathExprPtr &expr) const
+{
+	return EvaluateXPath(expr).toQueryResult();
+}
+#endif

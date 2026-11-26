@@ -54,7 +54,7 @@ void Selector::matchAllInto(xmlNodePtr node, NodeList &nodes, std::unordered_set
 		xmlNodePtr current = stack.back();
 		stack.pop_back();
 
-		if (matches(current))
+		if (matches(current, node))
 		{
 			if (seen.insert(current).second)
 			{
@@ -96,7 +96,7 @@ void Selector::matchAllInto(xmlNodePtr node, NodeSet &nodes) const
 		xmlNodePtr current = stack.back();
 		stack.pop_back();
 
-		if (matches(current))
+		if (matches(current, node))
 		{
 			nodes.insert(current);
 		}

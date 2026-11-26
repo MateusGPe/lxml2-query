@@ -1,15 +1,15 @@
 #include "BinarySelector.h"
 
-static inline bool descendant(SelectorPtr lselector_, SelectorPtr rselector_, xmlNodePtr node)
+static inline bool descendant(SelectorPtr lselector_, SelectorPtr rselector_, xmlNodePtr node, xmlNodePtr scope)
 {
-	if (!lselector_ || !rselector_ || !rselector_->matches(node) || node->type != XML_ELEMENT_NODE)
+	if (!lselector_ || !rselector_ || !rselector_->matches(node, scope) || node->type != XML_ELEMENT_NODE)
 	{
 		return false;
 	}
 
 	for (xmlNodePtr parent = node->parent; parent != nullptr; parent = parent->parent)
 	{
-		if (parent->type == XML_ELEMENT_NODE && lselector_->matches(parent))
+		if (parent->type == XML_ELEMENT_NODE && lselector_->matches(parent, scope))
 		{
 			return true;
 		}
@@ -17,9 +17,9 @@ static inline bool descendant(SelectorPtr lselector_, SelectorPtr rselector_, xm
 	return false;
 }
 
-static inline bool adjacent(SelectorPtr lselector_, SelectorPtr rselector_, xmlNodePtr node, bool adjacent_)
+static inline bool adjacent(SelectorPtr lselector_, SelectorPtr rselector_, xmlNodePtr node, bool adjacent_, xmlNodePtr scope)
 {
-	if (!lselector_ || !rselector_ || !rselector_->matches(node) || node->type != XML_ELEMENT_NODE)
+	if (!lselector_ || !rselector_ || !rselector_->matches(node, scope) || node->type != XML_ELEMENT_NODE)
 	{
 		return false;
 	}
@@ -31,9 +31,9 @@ static inline bool adjacent(SelectorPtr lselector_, SelectorPtr rselector_, xmlN
 		}
 		if (adjacent_)
 		{
-			return lselector_->matches(sibling);
+			return lselector_->matches(sibling, scope);
 		}
-		if (lselector_->matches(sibling))
+		if (lselector_->matches(sibling, scope))
 		{
 			return true;
 		}
@@ -43,6 +43,11 @@ static inline bool adjacent(SelectorPtr lselector_, SelectorPtr rselector_, xmlN
 
 bool BinarySelector::matches(xmlNodePtr node) const
 {
+	return matches(node, nullptr);
+}
+
+bool BinarySelector::matches(xmlNodePtr node, xmlNodePtr scope) const
+{
 	if (!node || node->type != XML_ELEMENT_NODE)
 	{
 		return false;
@@ -51,20 +56,20 @@ bool BinarySelector::matches(xmlNodePtr node) const
 	{
 	case Operator::Union:
 	{
-		if (lselector_ && lselector_->matches(node))
+		if (lselector_ && lselector_->matches(node, scope))
 		{
 			return true;
 		}
-		return rselector_ && rselector_->matches(node);
+		return rselector_ && rselector_->matches(node, scope);
 	}
 	case Operator::Intersection:
-		if (!lselector_ || !lselector_->matches(node))
+		if (!lselector_ || !lselector_->matches(node, scope))
 		{
 			return false;
 		}
-		return rselector_ && rselector_->matches(node);
+		return rselector_ && rselector_->matches(node, scope);
 	case Operator::Child:
-		if (!rselector_ || !rselector_->matches(node) || node->parent == nullptr)
+		if (!rselector_ || !rselector_->matches(node, scope) || node->parent == nullptr)
 		{
 			return false;
 		}
@@ -72,11 +77,11 @@ bool BinarySelector::matches(xmlNodePtr node) const
 		{
 			return false;
 		}
-		return lselector_ && lselector_->matches(node->parent);
+		return lselector_ && lselector_->matches(node->parent, scope);
 	case Operator::Descendant:
-		return descendant(lselector_, rselector_, node);
+		return descendant(lselector_, rselector_, node, scope);
 	case Operator::Adjacent:
-		return adjacent(lselector_, rselector_, node, adjacent_);
+		return adjacent(lselector_, rselector_, node, adjacent_, scope);
 	default:
 		return false;
 	}

@@ -56,7 +56,7 @@ bool UnarySelector::hasDescendantMatch(xmlNodePtr node, SelectorPtr selector) co
 }
 */
 
-static inline bool hasDescendantMatch(xmlNodePtr node, SelectorPtr selector)
+static inline bool hasDescendantMatch(xmlNodePtr node, const SelectorPtr &selector, xmlNodePtr scope)
 {
 	if (node == nullptr || node->type != XML_ELEMENT_NODE || !selector)
 	{
@@ -79,7 +79,7 @@ static inline bool hasDescendantMatch(xmlNodePtr node, SelectorPtr selector)
 				continue;
 			}
 
-			if (selector->matches(child))
+			if (selector->matches(child, scope))
 			{
 				return true;
 			}
@@ -91,7 +91,7 @@ static inline bool hasDescendantMatch(xmlNodePtr node, SelectorPtr selector)
 	return false;
 }
 
-static inline bool hasChildMatch(xmlNodePtr node, SelectorPtr selector)
+static inline bool hasChildMatch(xmlNodePtr node, const SelectorPtr &selector, xmlNodePtr scope)
 {
 	if (node == nullptr || node->type != XML_ELEMENT_NODE || !selector)
 	{
@@ -104,7 +104,28 @@ static inline bool hasChildMatch(xmlNodePtr node, SelectorPtr selector)
 		{
 			continue;
 		}
-		if (selector->matches(child))
+		if (selector->matches(child, scope))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+static inline bool hasFollowingMatch(xmlNodePtr node, const SelectorPtr &selector, xmlNodePtr scope)
+{
+	if (node == nullptr || node->type != XML_ELEMENT_NODE || !selector)
+	{
+		return false;
+	}
+
+	for (xmlNodePtr sib = node->next; sib != nullptr; sib = sib->next)
+	{
+		if (sib->type != XML_ELEMENT_NODE)
+		{
+			continue;
+		}
+		if (selector->matches(sib, scope) || hasDescendantMatch(sib, selector, scope))
 		{
 			return true;
 		}
@@ -114,7 +135,12 @@ static inline bool hasChildMatch(xmlNodePtr node, SelectorPtr selector)
 
 bool UnarySelector::matches(xmlNodePtr node) const
 {
-	if (!node || node->type != XML_ELEMENT_NODE || !selector_)
+	return matches(node, nullptr);
+}
+
+bool UnarySelector::matches(xmlNodePtr node, xmlNodePtr scope) const
+{
+	if (!node || node->type != XML_ELEMENT_NODE)
 	{
 		return false;
 	}
@@ -122,15 +148,41 @@ bool UnarySelector::matches(xmlNodePtr node) const
 	switch (operator_)
 	{
 	case Operator::Not:
-		return !selector_->matches(node);
+		return selector_ && !selector_->matches(node, scope);
+	case Operator::Is:
+	case Operator::Where:
+		return selector_ ? selector_->matches(node, scope) : false;
 	case Operator::HasDescendant:
-		if (node->children == nullptr)
+		if (!selector_ || node->children == nullptr)
 		{
 			return false;
 		}
-		return hasDescendantMatch(node, selector_);
+		return hasDescendantMatch(node, selector_, scope);
 	case Operator::HasChild:
-		return hasChildMatch(node, selector_);
+		return selector_ && hasChildMatch(node, selector_, scope);
+	case Operator::HasRelative:
+		for (const auto &branch : branches_)
+		{
+			if (!branch.selector)
+			{
+				continue;
+			}
+			if (branch.combinator == '+' || branch.combinator == '~')
+			{
+				if (hasFollowingMatch(node, branch.selector, node))
+				{
+					return true;
+				}
+			}
+			else
+			{
+				if (node->children != nullptr && hasDescendantMatch(node, branch.selector, node))
+				{
+					return true;
+				}
+			}
+		}
+		return false;
 	default:
 		return false;
 	}
@@ -143,10 +195,28 @@ std::string UnarySelector::toString() const
 	{
 	case Operator::Not:
 		return ":not(" + inner + ")";
+	case Operator::Is:
+		return ":is(" + inner + ")";
+	case Operator::Where:
+		return ":where(" + inner + ")";
 	case Operator::HasDescendant:
 		return ":has(" + inner + ")";
 	case Operator::HasChild:
 		return ":has-child(" + inner + ")";
+	case Operator::HasRelative:
+	{
+		std::string result = ":has(";
+		for (std::size_t i = 0; i < branches_.size(); ++i)
+		{
+			if (i > 0)
+			{
+				result += ", ";
+			}
+			result += branches_[i].display;
+		}
+		result += ")";
+		return result;
+	}
 	default:
 		break;
 	}

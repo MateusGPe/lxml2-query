@@ -14,11 +14,19 @@
 class LXQ_API Selector
 {
 public:
+    enum class NsMode
+    {
+        Any,
+        None,
+        Prefix
+    };
+
     using NodeSet = std::set<xmlNodePtr>;
     using NodeList = std::vector<xmlNodePtr>;
 
     Selector() = default;
     virtual bool matches(xmlNodePtr node) const { return node != nullptr && node->type == XML_ELEMENT_NODE; }
+    virtual bool matches(xmlNodePtr node, xmlNodePtr /*scope*/) const { return matches(node); }
     virtual std::string toString() const { return "*"; }
     virtual NodeSet Filter(NodeSet nodes) const;
     virtual NodeSet MatchAll(xmlNodePtr node) const;

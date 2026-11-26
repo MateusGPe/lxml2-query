@@ -124,22 +124,22 @@ namespace lxml2query
         EXPECT_EQ(selector2.toString(), ".testClass");
 
         AttributeSelector selector3(AttributeSelector::Operator::DashMatch, "attr", "value", true);
-        EXPECT_EQ(selector3.toString(), "[attr|=\"value\"]");
+        EXPECT_EQ(selector3.toString(), "[attr|=\"value\" i]");
 
         AttributeSelector selector4(AttributeSelector::Operator::Prefix, "attr", "value", true);
-        EXPECT_EQ(selector4.toString(), "[attr^=\"value\"]");
+        EXPECT_EQ(selector4.toString(), "[attr^=\"value\" i]");
 
         AttributeSelector selector5(AttributeSelector::Operator::Suffix, "attr", "value", true);
-        EXPECT_EQ(selector5.toString(), "[attr$=\"value\"]");
+        EXPECT_EQ(selector5.toString(), "[attr$=\"value\" i]");
 
         AttributeSelector selector6(AttributeSelector::Operator::SubString, "attr", "value", true);
-        EXPECT_EQ(selector6.toString(), "[attr*=\"value\"]");
+        EXPECT_EQ(selector6.toString(), "[attr*=\"value\" i]");
 
         AttributeSelector selector7(AttributeSelector::Operator::Regex, "attr", "value", true);
-        EXPECT_EQ(selector7.toString(), "[attr#=\"value\"]");
+        EXPECT_EQ(selector7.toString(), "[attr#=\"value\" i]");
 
         AttributeSelector selector8(AttributeSelector::Operator::Equals, "attr", "value", false);
-        EXPECT_EQ(selector8.toString(), "[attr=\"value\"s]");
+        EXPECT_EQ(selector8.toString(), "[attr=\"value\"]");
 
         AttributeSelector selector9(AttributeSelector::Operator::Exists, "attr", "value", false);
         EXPECT_EQ(selector9.toString(), "[attr]");
@@ -235,10 +235,10 @@ namespace lxml2query
     TEST(AttributeSelectorTest, ToString_SpecialChars)
     {
         AttributeSelector selector1(AttributeSelector::Operator::Equals, "attr", "value with spaces", true);
-        EXPECT_EQ(selector1.toString(), "[attr=\"value with spaces\"]");
+        EXPECT_EQ(selector1.toString(), "[attr=\"value with spaces\" i]");
 
         AttributeSelector selector2(AttributeSelector::Operator::Regex, "attr", ".*[a-z]+.*", true);
-        EXPECT_EQ(selector2.toString(), "[attr#=\".*[a-z]+.*\"]");
+        EXPECT_EQ(selector2.toString(), "[attr#=\".*[a-z]+.*\" i]");
 
         freeNode(createNode("<test attr='dummy'/>"));
     }

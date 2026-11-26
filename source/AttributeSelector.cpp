@@ -5,10 +5,17 @@
 #include <sstream>
 
 AttributeSelector::AttributeSelector(Operator _operator, std::string_view key, std::string_view value, bool sensitive)
+    : AttributeSelector(_operator, key, value, sensitive, NsMode::None, "")
+{
+}
+
+AttributeSelector::AttributeSelector(Operator _operator, std::string_view key, std::string_view value, bool sensitive, NsMode nsMode, std::string_view nsPrefix)
     : key_(toLower(key)),
       value_(sensitive ? toLower(value) : std::string(value)),
       operator_(_operator),
-      icase_(sensitive)
+      icase_(sensitive),
+      nsMode_(nsMode),
+      nsPrefix_(nsPrefix)
 {
     if (operator_ == Operator::Regex)
     {
@@ -43,7 +50,18 @@ bool AttributeSelector::matches(xmlNodePtr node) const
 
     while (attr && attr->name)
     {
-        if (key_ != toLower(normalizeHtmlText(reinterpret_cast<const char *>(attr->name))))
+        bool nsMatch = true;
+        if (nsMode_ == NsMode::None)
+        {
+            nsMatch = (attr->ns == nullptr);
+        }
+        else if (nsMode_ == NsMode::Prefix)
+        {
+            nsMatch = (attr->ns != nullptr && attr->ns->prefix != nullptr &&
+                       std::string_view(reinterpret_cast<const char *>(attr->ns->prefix)) == nsPrefix_);
+        }
+
+        if (!nsMatch || key_ != toLower(normalizeHtmlText(reinterpret_cast<const char *>(attr->name))))
         {
             attr = attr->next;
             continue;
@@ -102,7 +120,16 @@ std::string AttributeSelector::toString() const
 {
     std::stringstream ss;
 
-    ss << "[" << key_;
+    ss << "[";
+    if (nsMode_ == NsMode::Any)
+    {
+        ss << "*|";
+    }
+    else if (nsMode_ == NsMode::Prefix)
+    {
+        ss << nsPrefix_ << "|";
+    }
+    ss << key_;
     switch (operator_)
     {
     case Operator::Exists:
@@ -140,9 +167,9 @@ std::string AttributeSelector::toString() const
         break;
     }
     ss << std::quoted(value_);
-    if (!icase_)
+    if (icase_)
     {
-        ss << "s";
+        ss << " i";
     }
     return ss.str() + "]";
 }
