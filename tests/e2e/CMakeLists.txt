@@ -20,36 +20,18 @@ endif()
 include(GoogleTest)
 
 if(NOT TARGET GTest::gtest_main AND NOT TARGET gtest_main)
-  set(_lxq_cached_gtest "${CMAKE_CURRENT_SOURCE_DIR}/../../build/tests/googletest-src")
-  if(EXISTS "${_lxq_cached_gtest}/CMakeLists.txt")
-    set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
-    set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
-    add_subdirectory("${_lxq_cached_gtest}" "${CMAKE_CURRENT_BINARY_DIR}/googletest-build" EXCLUDE_FROM_ALL)
-  else()
-    find_package(GTest QUIET)
-    if(NOT TARGET GTest::gtest_main)
-      set(GTEST_DOWNLOAD_DIR "${CMAKE_CURRENT_BINARY_DIR}/googletest-download")
-      configure_file("${CMAKE_CURRENT_SOURCE_DIR}/../cmake/gtest.cmake.in"
-                     "${GTEST_DOWNLOAD_DIR}/CMakeLists.txt")
-      execute_process(
-        COMMAND ${CMAKE_COMMAND} -G "${CMAKE_GENERATOR}" .
-        RESULT_VARIABLE _gtest_cfg_res
-        WORKING_DIRECTORY "${GTEST_DOWNLOAD_DIR}")
-      if(_gtest_cfg_res)
-        message(FATAL_ERROR "CMake step for googletest failed: ${_gtest_cfg_res}")
-      endif()
-      execute_process(
-        COMMAND ${CMAKE_COMMAND} --build .
-        RESULT_VARIABLE _gtest_bld_res
-        WORKING_DIRECTORY "${GTEST_DOWNLOAD_DIR}")
-      if(_gtest_bld_res)
-        message(FATAL_ERROR "Build step for googletest failed: ${_gtest_bld_res}")
-      endif()
-      set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
-      set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
-      add_subdirectory("${CMAKE_CURRENT_BINARY_DIR}/googletest-src"
-                       "${CMAKE_CURRENT_BINARY_DIR}/googletest-build" EXCLUDE_FROM_ALL)
-    endif()
+  find_package(GTest QUIET)
+  if(NOT TARGET GTest::gtest_main)
+    CPMAddPackage(
+      NAME googletest
+      GITHUB_REPOSITORY google/googletest
+      GIT_TAG v1.15.2
+      GIT_SHALLOW TRUE
+      SYSTEM ON
+      OPTIONS
+        "INSTALL_GTEST OFF"
+        "gtest_force_shared_crt ON"
+    )
   endif()
 endif()
 
@@ -86,4 +68,12 @@ if(LXML2_QUERY_SANITIZE)
   endif()
 endif()
 
-gtest_discover_tests(lxml2-query-e2e)
+if(WIN32 AND CMAKE_VERSION VERSION_GREATER_EQUAL "3.21")
+  add_custom_command(TARGET lxml2-query-e2e POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+      $<TARGET_RUNTIME_DLLS:lxml2-query-e2e>
+      $<TARGET_FILE_DIR:lxml2-query-e2e>
+    COMMAND_EXPAND_LISTS)
+endif()
+
+gtest_discover_tests(lxml2-query-e2e DISCOVERY_MODE PRE_TEST)
