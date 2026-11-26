@@ -15,6 +15,73 @@ using detail::EvalGuard;
 
 namespace
 {
+bool checkedAdd(int64_t a, int64_t b, int64_t &res) noexcept
+{
+#if (defined(__GNUC__) || defined(__clang__)) && !defined(LXML2_FORCE_PORTABLE_OVERFLOW)
+    return __builtin_add_overflow(a, b, &res);
+#else
+    constexpr int64_t kMax = std::numeric_limits<int64_t>::max();
+    constexpr int64_t kMin = std::numeric_limits<int64_t>::min();
+    if (b > 0 && a > kMax - b) return true;
+    if (b < 0 && a < kMin - b) return true;
+    res = a + b;
+    return false;
+#endif
+}
+
+bool checkedSub(int64_t a, int64_t b, int64_t &res) noexcept
+{
+#if (defined(__GNUC__) || defined(__clang__)) && !defined(LXML2_FORCE_PORTABLE_OVERFLOW)
+    return __builtin_sub_overflow(a, b, &res);
+#else
+    constexpr int64_t kMax = std::numeric_limits<int64_t>::max();
+    constexpr int64_t kMin = std::numeric_limits<int64_t>::min();
+    if (b < 0 && a > kMax + b) return true;
+    if (b > 0 && a < kMin + b) return true;
+    res = a - b;
+    return false;
+#endif
+}
+
+bool checkedMul(int64_t a, int64_t b, int64_t &res) noexcept
+{
+#if (defined(__GNUC__) || defined(__clang__)) && !defined(LXML2_FORCE_PORTABLE_OVERFLOW)
+    return __builtin_mul_overflow(a, b, &res);
+#else
+    constexpr int64_t kMax = std::numeric_limits<int64_t>::max();
+    constexpr int64_t kMin = std::numeric_limits<int64_t>::min();
+    if (a == 0 || b == 0)
+    {
+        res = 0;
+        return false;
+    }
+    if (a > 0)
+    {
+        if (b > 0)
+        {
+            if (a > kMax / b) return true;
+        }
+        else
+        {
+            if (b < kMin / a) return true;
+        }
+    }
+    else
+    {
+        if (b > 0)
+        {
+            if (a < kMin / b) return true;
+        }
+        else
+        {
+            if (b < kMax / a) return true;
+        }
+    }
+    res = a * b;
+    return false;
+#endif
+}
+
 XdmValue applyPredicates(
     XdmValue seq,
     const std::vector<XPathExprPtr> &predicates,
@@ -770,17 +837,17 @@ XdmValue BinaryExpr::evaluate(XPathContext &ctx) const
             int64_t res = 0;
             if (op_ == Op::Add)
             {
-                if (__builtin_add_overflow(a, b, &res)) throw lxml2::XPathException("Integer overflow", "FOAR0002");
+                if (checkedAdd(a, b, res)) throw lxml2::XPathException("Integer overflow", "FOAR0002");
                 return XdmValue::fromInteger(res);
             }
             if (op_ == Op::Sub)
             {
-                if (__builtin_sub_overflow(a, b, &res)) throw lxml2::XPathException("Integer overflow", "FOAR0002");
+                if (checkedSub(a, b, res)) throw lxml2::XPathException("Integer overflow", "FOAR0002");
                 return XdmValue::fromInteger(res);
             }
             if (op_ == Op::Mul)
             {
-                if (__builtin_mul_overflow(a, b, &res)) throw lxml2::XPathException("Integer overflow", "FOAR0002");
+                if (checkedMul(a, b, res)) throw lxml2::XPathException("Integer overflow", "FOAR0002");
                 return XdmValue::fromInteger(res);
             }
             if (op_ == Op::Mod)

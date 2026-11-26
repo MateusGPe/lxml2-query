@@ -8,6 +8,8 @@
 
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
+#include <cstring>
 #include <limits>
 #include <memory>
 #include <string>
@@ -344,6 +346,148 @@ TEST(XPathTypesTest, NumericPrecisionNegZeroAndFormatting)
     EXPECT_EQ(DecimalValue::parse("-0.00").toString(), "0");
     expectXPathErrorCode([] { (void)DecimalValue::parse("1e2"); }, "FORG0001");
     expectXPathErrorCode([] { (void)DecimalValue::parse("NaN"); }, "FORG0001");
+}
+
+TEST(XPathTypesTest, FloatAndDoubleShortestFormattingBoundaries)
+{
+    auto roundtripDouble = [](double d) {
+        const std::string s = formatDoubleXPath(d);
+        EXPECT_FALSE(s.empty());
+        EXPECT_EQ(s.find('e'), std::string::npos) << "lowercase e in: " << s;
+        char *end = nullptr;
+        const double parsed = std::strtod(s.c_str(), &end);
+        ASSERT_NE(end, s.c_str()) << "failed to parse: " << s;
+        EXPECT_EQ(*end, '\0') << "trailing chars in: " << s;
+        if (d == 0.0)
+        {
+            EXPECT_EQ(s, "0");
+            EXPECT_EQ(parsed, 0.0);
+        }
+        else
+        {
+            uint64_t origBits = 0;
+            uint64_t parsedBits = 0;
+            std::memcpy(&origBits, &d, sizeof(origBits));
+            std::memcpy(&parsedBits, &parsed, sizeof(parsedBits));
+            EXPECT_EQ(parsedBits, origBits) << "formatted=" << s;
+        }
+    };
+
+    auto roundtripFloat = [](float f) {
+        const std::string s = formatFloatXPath(f);
+        EXPECT_FALSE(s.empty());
+        EXPECT_EQ(s.find('e'), std::string::npos) << "lowercase e in: " << s;
+        char *end = nullptr;
+        const float parsed = std::strtof(s.c_str(), &end);
+        ASSERT_NE(end, s.c_str()) << "failed to parse: " << s;
+        EXPECT_EQ(*end, '\0') << "trailing chars in: " << s;
+        if (f == 0.0f)
+        {
+            EXPECT_EQ(s, "0");
+            EXPECT_EQ(parsed, 0.0f);
+        }
+        else
+        {
+            uint32_t origBits = 0;
+            uint32_t parsedBits = 0;
+            std::memcpy(&origBits, &f, sizeof(origBits));
+            std::memcpy(&parsedBits, &parsed, sizeof(parsedBits));
+            EXPECT_EQ(parsedBits, origBits) << "formatted=" << s;
+        }
+    };
+
+    const double doubleCases[] = {
+        0.0,
+        -0.0,
+        1.0,
+        -1.0,
+        2.0,
+        4.0,
+        0.5,
+        0.25,
+        0.1,
+        0.2,
+        0.3,
+        -0.1,
+        1.5,
+        1.25,
+        999999.0,
+        1000000.0,
+        1e-6,
+        9.999999999999999e-7,
+        1e-5,
+        1e20,
+        1e-20,
+        1e100,
+        1e-100,
+        1e308,
+        1e-308,
+        1e-315,
+        1e-323,
+        std::ldexp(1.0, 53),
+        std::ldexp(1.0, 54),
+        std::ldexp(1.0, -53),
+        std::ldexp(1.0, -1074),
+        1.0000000000000002,
+        1.0000000000000004,
+        9007199254740992.0,
+        9007199254740994.0,
+        std::numeric_limits<double>::min(),
+        -std::numeric_limits<double>::min(),
+        std::nextafter(std::numeric_limits<double>::min(), 0.0),
+        std::numeric_limits<double>::denorm_min(),
+        -std::numeric_limits<double>::denorm_min(),
+        std::numeric_limits<double>::max(),
+        -std::numeric_limits<double>::max(),
+    };
+    for (double d : doubleCases)
+    {
+        roundtripDouble(d);
+    }
+
+    const float floatCases[] = {
+        0.0f,
+        -0.0f,
+        1.0f,
+        -1.0f,
+        2.0f,
+        4.0f,
+        0.5f,
+        0.1f,
+        0.2f,
+        0.3f,
+        999999.0f,
+        1000000.0f,
+        1e-6f,
+        9.999999e-7f,
+        1e20f,
+        1e-20f,
+        1e38f,
+        1e-38f,
+        1e-42f,
+        1e-45f,
+        std::ldexp(1.0f, 24),
+        std::ldexp(1.0f, -24),
+        std::ldexp(1.0f, -149),
+        std::numeric_limits<float>::min(),
+        -std::numeric_limits<float>::min(),
+        std::nextafter(std::numeric_limits<float>::min(), 0.0f),
+        std::numeric_limits<float>::denorm_min(),
+        -std::numeric_limits<float>::denorm_min(),
+        std::numeric_limits<float>::max(),
+        -std::numeric_limits<float>::max(),
+    };
+    for (float f : floatCases)
+    {
+        roundtripFloat(f);
+    }
+
+    EXPECT_EQ(formatDoubleXPath(0.1), "0.1");
+    EXPECT_EQ(formatDoubleXPath(0.3), "0.3");
+    EXPECT_EQ(formatFloatXPath(0.1f), "0.1");
+    EXPECT_EQ(formatFloatXPath(0.3f), "0.3");
+    EXPECT_EQ(formatDoubleXPath(1e20), "1.0E20");
+    EXPECT_EQ(formatDoubleXPath(1e-20), "1.0E-20");
 }
 
 // ============================================================================

@@ -7,6 +7,7 @@
 #include <array>
 #include <charconv>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <limits>
@@ -214,6 +215,359 @@ float parseXsdFloat(std::string_view sv)
     return val;
 }
 
+struct SmallBigInt
+{
+    static constexpr std::size_t kMaxLimbs = 48;
+    std::array<std::uint32_t, kMaxLimbs> limbs{};
+    std::size_t len = 0;
+
+    static SmallBigInt fromUint64(std::uint64_t v) noexcept
+    {
+        SmallBigInt r;
+        if (v == 0)
+        {
+            return r;
+        }
+        r.limbs[0] = static_cast<std::uint32_t>(v & 0xFFFFFFFFu);
+        const std::uint32_t hi = static_cast<std::uint32_t>(v >> 32);
+        if (hi != 0)
+        {
+            r.limbs[1] = hi;
+            r.len = 2;
+        }
+        else
+        {
+            r.len = 1;
+        }
+        return r;
+    }
+
+    void trim() noexcept
+    {
+        while (len > 0 && limbs[len - 1] == 0)
+        {
+            --len;
+        }
+    }
+
+    void shiftLeft(unsigned bits) noexcept
+    {
+        if (len == 0 || bits == 0)
+        {
+            return;
+        }
+        const unsigned wordShift = bits / 32;
+        const unsigned bitShift = bits % 32;
+        if (bitShift == 0)
+        {
+            for (std::size_t i = len; i > 0; --i)
+            {
+                limbs[i - 1 + wordShift] = limbs[i - 1];
+            }
+            for (std::size_t i = 0; i < wordShift; ++i)
+            {
+                limbs[i] = 0;
+            }
+            len += wordShift;
+        }
+        else
+        {
+            std::uint32_t carry = 0;
+            for (std::size_t i = 0; i < len; ++i)
+            {
+                const std::uint32_t cur = limbs[i];
+                limbs[i] = (cur << bitShift) | carry;
+                carry = cur >> (32 - bitShift);
+            }
+            if (carry != 0)
+            {
+                limbs[len] = carry;
+                ++len;
+            }
+            if (wordShift > 0)
+            {
+                for (std::size_t i = len; i > 0; --i)
+                {
+                    limbs[i - 1 + wordShift] = limbs[i - 1];
+                }
+                for (std::size_t i = 0; i < wordShift; ++i)
+                {
+                    limbs[i] = 0;
+                }
+                len += wordShift;
+            }
+        }
+    }
+
+    void mulUint32(std::uint32_t m) noexcept
+    {
+        if (len == 0 || m == 0)
+        {
+            len = 0;
+            return;
+        }
+        std::uint64_t carry = 0;
+        for (std::size_t i = 0; i < len; ++i)
+        {
+            const std::uint64_t prod = static_cast<std::uint64_t>(limbs[i]) * m + carry;
+            limbs[i] = static_cast<std::uint32_t>(prod & 0xFFFFFFFFu);
+            carry = prod >> 32;
+        }
+        if (carry != 0)
+        {
+            limbs[len] = static_cast<std::uint32_t>(carry);
+            ++len;
+        }
+    }
+
+    void mulPow5(unsigned exp) noexcept
+    {
+        while (exp >= 13)
+        {
+            mulUint32(1220703125u); // 5^13
+            exp -= 13;
+        }
+        if (exp > 0)
+        {
+            std::uint32_t p = 1;
+            for (unsigned i = 0; i < exp; ++i)
+            {
+                p *= 5u;
+            }
+            mulUint32(p);
+        }
+    }
+
+    void addAssign(const SmallBigInt &rhs) noexcept
+    {
+        const std::size_t maxLen = std::max(len, rhs.len);
+        std::uint64_t carry = 0;
+        for (std::size_t i = 0; i < maxLen; ++i)
+        {
+            const std::uint64_t a = (i < len) ? limbs[i] : 0;
+            const std::uint64_t b = (i < rhs.len) ? rhs.limbs[i] : 0;
+            const std::uint64_t sum = a + b + carry;
+            limbs[i] = static_cast<std::uint32_t>(sum & 0xFFFFFFFFu);
+            carry = sum >> 32;
+        }
+        len = maxLen;
+        if (carry != 0)
+        {
+            limbs[len] = static_cast<std::uint32_t>(carry);
+            ++len;
+        }
+    }
+
+    void subAssign(const SmallBigInt &rhs) noexcept
+    {
+        std::int64_t borrow = 0;
+        for (std::size_t i = 0; i < len; ++i)
+        {
+            const std::int64_t a = limbs[i];
+            const std::int64_t b = (i < rhs.len) ? rhs.limbs[i] : 0;
+            std::int64_t diff = a - b - borrow;
+            if (diff < 0)
+            {
+                diff += (static_cast<std::int64_t>(1) << 32);
+                borrow = 1;
+            }
+            else
+            {
+                borrow = 0;
+            }
+            limbs[i] = static_cast<std::uint32_t>(diff);
+        }
+        trim();
+    }
+
+    [[nodiscard]] int compare(const SmallBigInt &rhs) const noexcept
+    {
+        if (len != rhs.len)
+        {
+            return len < rhs.len ? -1 : 1;
+        }
+        for (std::size_t i = len; i > 0; --i)
+        {
+            if (limbs[i - 1] != rhs.limbs[i - 1])
+            {
+                return limbs[i - 1] < rhs.limbs[i - 1] ? -1 : 1;
+            }
+        }
+        return 0;
+    }
+
+    [[nodiscard]] int compareSum(const SmallBigInt &addend, const SmallBigInt &rhs) const noexcept
+    {
+        SmallBigInt sum = *this;
+        sum.addAssign(addend);
+        return sum.compare(rhs);
+    }
+
+    std::uint32_t divModSmall(const SmallBigInt &divisor) noexcept
+    {
+        std::uint32_t q = 0;
+        while (compare(divisor) >= 0)
+        {
+            subAssign(divisor);
+            ++q;
+        }
+        return q;
+    }
+};
+
+template <typename FloatT>
+void decomposeShortestFloatDragon4(FloatT absV, DecimalSciParts &out)
+{
+    static_assert(std::is_same_v<FloatT, float> || std::is_same_v<FloatT, double>);
+    int rawExp = 0;
+    std::uint64_t rawMant = 0;
+    constexpr int mantBits = std::is_same_v<FloatT, float> ? 23 : 52;
+    constexpr int bias = std::is_same_v<FloatT, float> ? 127 : 1023;
+    if constexpr (std::is_same_v<FloatT, float>)
+    {
+        std::uint32_t bits = 0;
+        std::memcpy(&bits, &absV, sizeof(bits));
+        rawExp = static_cast<int>((bits >> 23) & 0xFFu);
+        rawMant = bits & 0x7FFFFFu;
+    }
+    else
+    {
+        std::uint64_t bits = 0;
+        std::memcpy(&bits, &absV, sizeof(bits));
+        rawExp = static_cast<int>((bits >> 52) & 0x7FFu);
+        rawMant = bits & 0xFFFFFFFFFFFFFULL;
+    }
+
+    std::uint64_t m = rawMant;
+    int e = 0;
+    bool hasUnevenMargins = false;
+    if (rawExp == 0)
+    {
+        if (rawMant == 0)
+        {
+            return;
+        }
+        e = 1 - bias - mantBits;
+    }
+    else
+    {
+        m |= (std::uint64_t{1} << mantBits);
+        e = rawExp - bias - mantBits;
+        hasUnevenMargins = (rawMant == 0 && rawExp > 1);
+    }
+
+    const bool acceptBounds = ((m & 1u) == 0);
+    SmallBigInt r = SmallBigInt::fromUint64(m);
+    SmallBigInt s = SmallBigInt::fromUint64(hasUnevenMargins ? 4u : 2u);
+    SmallBigInt mMinus = SmallBigInt::fromUint64(1u);
+    SmallBigInt mPlus = SmallBigInt::fromUint64(hasUnevenMargins ? 2u : 1u);
+    r.shiftLeft(hasUnevenMargins ? 2u : 1u);
+
+    if (e >= 0)
+    {
+        const unsigned ue = static_cast<unsigned>(e);
+        r.shiftLeft(ue);
+        mMinus.shiftLeft(ue);
+        mPlus.shiftLeft(ue);
+    }
+    else
+    {
+        s.shiftLeft(static_cast<unsigned>(-e));
+    }
+
+    int k = static_cast<int>(std::ceil(std::log10(static_cast<double>(absV))));
+    if (k > 0)
+    {
+        const unsigned uk = static_cast<unsigned>(k);
+        s.mulPow5(uk);
+        s.shiftLeft(uk);
+    }
+    else if (k < 0)
+    {
+        const unsigned uk = static_cast<unsigned>(-k);
+        r.mulPow5(uk);
+        r.shiftLeft(uk);
+        mMinus.mulPow5(uk);
+        mMinus.shiftLeft(uk);
+        mPlus.mulPow5(uk);
+        mPlus.shiftLeft(uk);
+    }
+
+    for (;;)
+    {
+        const int cmp = r.compareSum(mPlus, s);
+        if (acceptBounds ? (cmp >= 0) : (cmp > 0))
+        {
+            s.mulUint32(10);
+            ++k;
+        }
+        else
+        {
+            break;
+        }
+    }
+    for (;;)
+    {
+        SmallBigInt rPlus = r;
+        rPlus.addAssign(mPlus);
+        rPlus.mulUint32(10);
+        const int cmp = rPlus.compare(s);
+        if (acceptBounds ? (cmp < 0) : (cmp <= 0))
+        {
+            r.mulUint32(10);
+            mMinus.mulUint32(10);
+            mPlus.mulUint32(10);
+            --k;
+        }
+        else
+        {
+            break;
+        }
+    }
+
+    out.exp10 = k - 1;
+    for (;;)
+    {
+        r.mulUint32(10);
+        mMinus.mulUint32(10);
+        mPlus.mulUint32(10);
+        const std::uint32_t digit = r.divModSmall(s);
+        const int cmpLow = r.compare(mMinus);
+        const bool low = acceptBounds ? (cmpLow <= 0) : (cmpLow < 0);
+        const int cmpHigh = r.compareSum(mPlus, s);
+        const bool high = acceptBounds ? (cmpHigh >= 0) : (cmpHigh > 0);
+        if (!low && !high)
+        {
+            out.digits.push_back(static_cast<char>('0' + digit));
+        }
+        else if (low && !high)
+        {
+            out.digits.push_back(static_cast<char>('0' + digit));
+            break;
+        }
+        else if (high && !low)
+        {
+            out.digits.push_back(static_cast<char>('0' + digit + 1));
+            break;
+        }
+        else
+        {
+            SmallBigInt twoR = r;
+            twoR.shiftLeft(1);
+            const int cmpMid = twoR.compare(s);
+            if (cmpMid < 0 || (cmpMid == 0 && (digit & 1u) == 0))
+            {
+                out.digits.push_back(static_cast<char>('0' + digit));
+            }
+            else
+            {
+                out.digits.push_back(static_cast<char>('0' + digit + 1));
+            }
+            break;
+        }
+    }
+}
+
 template <typename FloatT>
 DecimalSciParts decomposeShortestFloat(FloatT v)
 {
@@ -221,9 +575,9 @@ DecimalSciParts decomposeShortestFloat(FloatT v)
     out.negative = std::signbit(v);
     FloatT absV = out.negative ? -v : v;
 
-    char buf[128];
     std::string repr;
-#if defined(__cpp_lib_to_chars) && __cpp_lib_to_chars >= 201611L
+#if defined(__cpp_lib_to_chars) && __cpp_lib_to_chars >= 201611L && !defined(LXML2_FORCE_DRAGON4)
+    char buf[128];
     auto [ptr, ec] = std::to_chars(buf, buf + sizeof(buf), absV);
     if (ec == std::errc{})
     {
@@ -232,11 +586,8 @@ DecimalSciParts decomposeShortestFloat(FloatT v)
 #endif
     if (repr.empty())
     {
-        std::ostringstream oss;
-        oss.imbue(std::locale::classic());
-        oss.precision(std::is_same_v<FloatT, float> ? 9 : 17);
-        oss << absV;
-        repr = oss.str();
+        decomposeShortestFloatDragon4(absV, out);
+        return out;
     }
 
     // Parse repr like "1.23e+06", "0.00012", "1e-05", "999999"
