@@ -256,6 +256,75 @@ TEST(XPathE2ETier2Test, G5_T2_03_FOAR0002IdivNaNInfAndInt64MinSafety)
     }
 }
 
+TEST(XPathE2ETier2Test, G5_T2_03b_FOAR0002IntegerOverflowBoundary)
+{
+    Document doc = makeStubDoc();
+    auto evalInt = [&](std::string_view expr) {
+        const auto val = doc.EvaluateXPath(expr);
+        EXPECT_EQ(val.size(), 1u) << "expr: " << expr;
+        return val[0].asAtomic().asInteger();
+    };
+
+    // Addition boundaries
+    EXPECT_EQ(evalInt("9223372036854775807 + 0"), std::numeric_limits<int64_t>::max());
+    EXPECT_EQ(evalInt("0 + 9223372036854775807"), std::numeric_limits<int64_t>::max());
+    EXPECT_EQ(evalInt("(-9223372036854775807 - 1) + 0"), std::numeric_limits<int64_t>::min());
+    EXPECT_EQ(evalInt("0 + (-9223372036854775807 - 1)"), std::numeric_limits<int64_t>::min());
+    EXPECT_EQ(evalInt("(-9223372036854775807 - 1) + 9223372036854775807"), -1);
+    EXPECT_EQ(evalInt("9223372036854775807 + (-9223372036854775807 - 1)"), -1);
+    EXPECT_EQ(evalInt("-4611686018427387904 + -4611686018427387904"), std::numeric_limits<int64_t>::min());
+    expectXPathError("9223372036854775807 + 1", "FOAR0002");
+    expectXPathError("1 + 9223372036854775807", "FOAR0002");
+    expectXPathError("9223372036854775807 + 9223372036854775807", "FOAR0002");
+    expectXPathError("(-9223372036854775807 - 1) + -1", "FOAR0002");
+    expectXPathError("-1 + (-9223372036854775807 - 1)", "FOAR0002");
+    expectXPathError("(-9223372036854775807 - 1) + (-9223372036854775807 - 1)", "FOAR0002");
+    expectXPathError("-4611686018427387904 + -4611686018427387905", "FOAR0002");
+
+    // Subtraction boundaries
+    EXPECT_EQ(evalInt("9223372036854775807 - 0"), std::numeric_limits<int64_t>::max());
+    EXPECT_EQ(evalInt("9223372036854775807 - 9223372036854775807"), 0);
+    EXPECT_EQ(evalInt("(-9223372036854775807 - 1) - 0"), std::numeric_limits<int64_t>::min());
+    EXPECT_EQ(evalInt("(-9223372036854775807 - 1) - (-9223372036854775807 - 1)"), 0);
+    EXPECT_EQ(evalInt("(-9223372036854775807 - 1) - -1"), std::numeric_limits<int64_t>::min() + 1);
+    EXPECT_EQ(evalInt("-1 - (-9223372036854775807 - 1)"), std::numeric_limits<int64_t>::max());
+    EXPECT_EQ(evalInt("-1 - 9223372036854775807"), std::numeric_limits<int64_t>::min());
+    expectXPathError("(-9223372036854775807 - 1) - 1", "FOAR0002");
+    expectXPathError("-2 - 9223372036854775807", "FOAR0002");
+    expectXPathError("9223372036854775807 - -1", "FOAR0002");
+    expectXPathError("0 - (-9223372036854775807 - 1)", "FOAR0002");
+    expectXPathError("9223372036854775807 - (-9223372036854775807 - 1)", "FOAR0002");
+
+    // Multiplication boundaries
+    EXPECT_EQ(evalInt("(-9223372036854775807 - 1) * 0"), 0);
+    EXPECT_EQ(evalInt("0 * (-9223372036854775807 - 1)"), 0);
+    EXPECT_EQ(evalInt("9223372036854775807 * 0"), 0);
+    EXPECT_EQ(evalInt("0 * 9223372036854775807"), 0);
+    EXPECT_EQ(evalInt("(-9223372036854775807 - 1) * 1"), std::numeric_limits<int64_t>::min());
+    EXPECT_EQ(evalInt("1 * (-9223372036854775807 - 1)"), std::numeric_limits<int64_t>::min());
+    EXPECT_EQ(evalInt("9223372036854775807 * 1"), std::numeric_limits<int64_t>::max());
+    EXPECT_EQ(evalInt("1 * 9223372036854775807"), std::numeric_limits<int64_t>::max());
+    EXPECT_EQ(evalInt("9223372036854775807 * -1"), -std::numeric_limits<int64_t>::max());
+    EXPECT_EQ(evalInt("-1 * 9223372036854775807"), -std::numeric_limits<int64_t>::max());
+    EXPECT_EQ(evalInt("4611686018427387904 * -2"), std::numeric_limits<int64_t>::min());
+    EXPECT_EQ(evalInt("-2 * 4611686018427387904"), std::numeric_limits<int64_t>::min());
+    EXPECT_EQ(evalInt("2 * -4611686018427387904"), std::numeric_limits<int64_t>::min());
+    EXPECT_EQ(evalInt("3037000499 * 3037000499"), int64_t{9223372030926249001});
+    EXPECT_EQ(evalInt("-3037000499 * 3037000499"), -int64_t{9223372030926249001});
+    EXPECT_EQ(evalInt("-3037000499 * -3037000499"), int64_t{9223372030926249001});
+    expectXPathError("(-9223372036854775807 - 1) * -1", "FOAR0002");
+    expectXPathError("-1 * (-9223372036854775807 - 1)", "FOAR0002");
+    expectXPathError("4611686018427387904 * 2", "FOAR0002");
+    expectXPathError("-2 * -4611686018427387904", "FOAR0002");
+    expectXPathError("9223372036854775807 * 2", "FOAR0002");
+    expectXPathError("9223372036854775807 * -2", "FOAR0002");
+    expectXPathError("(-9223372036854775807 - 1) * 2", "FOAR0002");
+    expectXPathError("(-9223372036854775807 - 1) * -2", "FOAR0002");
+    expectXPathError("3037000500 * 3037000500", "FOAR0002");
+    expectXPathError("-3037000500 * 3037000500", "FOAR0002");
+    expectXPathError("-3037000500 * -3037000500", "FOAR0002");
+}
+
 TEST(XPathE2ETier2Test, G5_T2_04_UntypedAtomicValueVsGeneralErrors)
 {
     Document doc = parseXmlDoc("<r><n>1</n><t>abc</t></r>");
