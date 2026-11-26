@@ -1,7 +1,9 @@
 #include "xpath/XPathParser.h"
 #include "Helpers.h"
 
+#include <charconv>
 #include <cstdlib>
+#include <fast_float/fast_float.h>
 #include <optional>
 #include <unordered_map>
 
@@ -71,6 +73,36 @@ std::pair<std::string, std::string> splitEQName(std::string_view eqname)
     std::string uri(eqname.substr(2, closeBrace - 2));
     std::string local(eqname.substr(closeBrace + 1));
     return {std::move(uri), std::move(local)};
+}
+
+int64_t parseInt64Checked(std::string_view text, std::size_t offset)
+{
+    int64_t val = 0;
+    auto [ptr, ec] = std::from_chars(text.data(), text.data() + text.size(), val);
+    if (ec != std::errc{} || ptr != text.data() + text.size())
+    {
+        throw lxml2::ParseException("Integer literal out of range: " + std::string(text), offset);
+    }
+    return val;
+}
+
+double parseDoubleChecked(std::string_view text, std::size_t offset)
+{
+    double val = 0.0;
+    auto [ptr, ec] = fast_float::from_chars(text.data(), text.data() + text.size(), val);
+    if (ec != std::errc{} || ptr != text.data() + text.size())
+    {
+        throw lxml2::ParseException("Floating-point literal out of range: " + std::string(text), offset);
+    }
+    return val;
+}
+
+bool isBinaryOperatorKeyword(std::string_view kw) noexcept
+{
+    return kw == "and" || kw == "or" || kw == "div" || kw == "idiv" ||
+           kw == "mod" || kw == "to" || kw == "union" || kw == "intersect" ||
+           kw == "except" || kw == "eq" || kw == "ne" || kw == "lt" ||
+           kw == "le" || kw == "gt" || kw == "ge" || kw == "is";
 }
 
 } // namespace
@@ -175,13 +207,13 @@ XPathExprPtr XPathParser::parseExprSingle()
 {
     ParserDepthGuard guard(depth_, peek().offset);
 
-    if (checkKeyword("for") && peek(1).type == TokenType::VarName)
+    if ((checkKeyword("for") || checkKeyword("let")) && peek(1).type == TokenType::VarName)
     {
-        return parseForExpr();
+        return parseFlworExpr();
     }
-    if (checkKeyword("let") && peek(1).type == TokenType::VarName)
+    if (checkKeyword("try") && peek(1).type == TokenType::OpenBrace)
     {
-        return parseLetExpr();
+        return parseTryCatchExpr();
     }
     if (checkKeyword("some") && peek(1).type == TokenType::VarName)
     {
@@ -198,61 +230,124 @@ XPathExprPtr XPathParser::parseExprSingle()
     return parseOrExpr();
 }
 
-XPathExprPtr XPathParser::parseForExpr()
+XPathExprPtr XPathParser::parseFlworExpr()
 {
-    advance(); // 'for'
-    std::vector<VarBinding> bindings;
-    do
+    std::vector<FlworClause> clauses;
+    while (true)
     {
-        const Token &varTok = expect(TokenType::VarName, "Expected variable name in 'for' binding");
-        if (!matchKeyword("in"))
+        if (checkKeyword("for") && peek(1).type == TokenType::VarName)
         {
-            throw lxml2::ParseException("Expected 'in' in 'for' expression", peek().offset);
+            advance(); // 'for'
+            do
+            {
+                const Token &varTok = expect(TokenType::VarName, "Expected variable name in 'for' binding");
+                std::optional<SequenceType> typeDecl;
+                if (matchKeyword("as"))
+                {
+                    typeDecl = parseSequenceType();
+                }
+                std::string posVar;
+                if (matchKeyword("at"))
+                {
+                    posVar = expect(TokenType::VarName, "Expected positional variable after 'at'").text;
+                }
+                if (!matchKeyword("in"))
+                {
+                    throw lxml2::ParseException("Expected 'in' in 'for' expression", peek().offset);
+                }
+                XPathExprPtr seq = parseExprSingle();
+                FlworClause c;
+                c.kind = FlworClause::Kind::For;
+                c.varName = varTok.text;
+                c.posVarName = std::move(posVar);
+                c.typeDecl = std::move(typeDecl);
+                c.expr = std::move(seq);
+                clauses.push_back(std::move(c));
+            } while (match(TokenType::Comma));
         }
-        XPathExprPtr seq = parseExprSingle();
-        bindings.push_back({varTok.text, std::move(seq)});
-    } while (match(TokenType::Comma));
+        else if (checkKeyword("let") && peek(1).type == TokenType::VarName)
+        {
+            advance(); // 'let'
+            do
+            {
+                const Token &varTok = expect(TokenType::VarName, "Expected variable name in 'let' binding");
+                std::optional<SequenceType> typeDecl;
+                if (matchKeyword("as"))
+                {
+                    typeDecl = parseSequenceType();
+                }
+                expect(TokenType::Assign, "Expected ':=' in 'let' binding");
+                XPathExprPtr val = parseExprSingle();
+                FlworClause c;
+                c.kind = FlworClause::Kind::Let;
+                c.varName = varTok.text;
+                c.typeDecl = std::move(typeDecl);
+                c.expr = std::move(val);
+                clauses.push_back(std::move(c));
+            } while (match(TokenType::Comma));
+        }
+        else if (matchKeyword("where"))
+        {
+            FlworClause c;
+            c.kind = FlworClause::Kind::Where;
+            c.expr = parseExprSingle();
+            clauses.push_back(std::move(c));
+        }
+        else
+        {
+            break;
+        }
+    }
 
-    if (checkKeyword("let") && peek(1).type == TokenType::VarName)
-    {
-        return std::make_shared<ForExpr>(std::move(bindings), parseLetExpr());
-    }
-    if (checkKeyword("for") && peek(1).type == TokenType::VarName)
-    {
-        return std::make_shared<ForExpr>(std::move(bindings), parseForExpr());
-    }
     if (!matchKeyword("return"))
     {
-        throw lxml2::ParseException("Expected 'return' in 'for' expression", peek().offset);
+        throw lxml2::ParseException("Expected 'return' in FLWOR expression", peek().offset);
     }
-    return std::make_shared<ForExpr>(std::move(bindings), parseExprSingle());
+    return std::make_shared<FlworExpr>(std::move(clauses), parseExprSingle());
 }
 
-XPathExprPtr XPathParser::parseLetExpr()
+XPathExprPtr XPathParser::parseTryCatchExpr()
 {
-    advance(); // 'let'
-    std::vector<VarBinding> bindings;
-    do
+    advance(); // 'try'
+    expect(TokenType::OpenBrace, "Expected '{' after 'try'");
+    XPathExprPtr tryBody;
+    if (match(TokenType::CloseBrace))
     {
-        const Token &varTok = expect(TokenType::VarName, "Expected variable name in 'let' binding");
-        expect(TokenType::Assign, "Expected ':=' in 'let' binding");
-        XPathExprPtr val = parseExprSingle();
-        bindings.push_back({varTok.text, std::move(val)});
-    } while (match(TokenType::Comma));
+        tryBody = std::make_shared<SequenceExpr>(std::vector<XPathExprPtr>{});
+    }
+    else
+    {
+        tryBody = parseExpr();
+        expect(TokenType::CloseBrace, "Expected '}' after 'try' block");
+    }
 
-    if (checkKeyword("for") && peek(1).type == TokenType::VarName)
+    std::vector<CatchClause> catches;
+    while (matchKeyword("catch"))
     {
-        return std::make_shared<LetExpr>(std::move(bindings), parseForExpr());
+        CatchClause clause;
+        do
+        {
+            clause.errorTests.push_back(parseNodeTest(Axis::Child));
+        } while (match(TokenType::Pipe));
+
+        expect(TokenType::OpenBrace, "Expected '{' after 'catch' error list");
+        if (match(TokenType::CloseBrace))
+        {
+            clause.body = std::make_shared<SequenceExpr>(std::vector<XPathExprPtr>{});
+        }
+        else
+        {
+            clause.body = parseExpr();
+            expect(TokenType::CloseBrace, "Expected '}' after 'catch' block");
+        }
+        catches.push_back(std::move(clause));
     }
-    if (checkKeyword("let") && peek(1).type == TokenType::VarName)
+
+    if (catches.empty())
     {
-        return std::make_shared<LetExpr>(std::move(bindings), parseLetExpr());
+        throw lxml2::ParseException("Expected at least one 'catch' clause after 'try'", peek().offset);
     }
-    if (!matchKeyword("return"))
-    {
-        throw lxml2::ParseException("Expected 'return' in 'let' expression", peek().offset);
-    }
-    return std::make_shared<LetExpr>(std::move(bindings), parseExprSingle());
+    return std::make_shared<TryCatchExpr>(std::move(tryBody), std::move(catches));
 }
 
 XPathExprPtr XPathParser::parseQuantifiedExpr(bool isEvery)
@@ -438,9 +533,7 @@ XPathExprPtr XPathParser::parseInstanceOfExpr()
     {
         advance();
         advance();
-        bool allowEmpty = false;
-        std::string typeName = parseSequenceType(allowEmpty);
-        return std::make_shared<TypeCheckExpr>(TypeCheckExpr::Kind::InstanceOf, std::move(expr), std::move(typeName), allowEmpty);
+        return std::make_shared<TypeCheckExpr>(TypeCheckExpr::Kind::InstanceOf, std::move(expr), parseSequenceType());
     }
     return expr;
 }
@@ -452,9 +545,7 @@ XPathExprPtr XPathParser::parseTreatExpr()
     {
         advance();
         advance();
-        bool allowEmpty = false;
-        std::string typeName = parseSequenceType(allowEmpty);
-        return std::make_shared<TypeCheckExpr>(TypeCheckExpr::Kind::TreatAs, std::move(expr), std::move(typeName), allowEmpty);
+        return std::make_shared<TypeCheckExpr>(TypeCheckExpr::Kind::TreatAs, std::move(expr), parseSequenceType());
     }
     return expr;
 }
@@ -466,9 +557,7 @@ XPathExprPtr XPathParser::parseCastableExpr()
     {
         advance();
         advance();
-        bool allowEmpty = false;
-        std::string typeName = parseSequenceType(allowEmpty);
-        return std::make_shared<TypeCheckExpr>(TypeCheckExpr::Kind::CastableAs, std::move(expr), std::move(typeName), allowEmpty);
+        return std::make_shared<TypeCheckExpr>(TypeCheckExpr::Kind::CastableAs, std::move(expr), parseSequenceType());
     }
     return expr;
 }
@@ -476,59 +565,189 @@ XPathExprPtr XPathParser::parseCastableExpr()
 XPathExprPtr XPathParser::parseCastExpr()
 {
     XPathExprPtr expr = parseArrowExpr();
-    if (checkKeyword("cast") && peek(1).type == TokenType::QName && peek(1).text == "as")
+    while (checkKeyword("cast") && peek(1).type == TokenType::QName && peek(1).text == "as")
     {
         advance();
         advance();
-        bool allowEmpty = false;
-        std::string typeName = parseSequenceType(allowEmpty);
-        return std::make_shared<TypeCheckExpr>(TypeCheckExpr::Kind::CastAs, std::move(expr), std::move(typeName), allowEmpty);
+        expr = std::make_shared<TypeCheckExpr>(TypeCheckExpr::Kind::CastAs, std::move(expr), parseSequenceType());
     }
     return expr;
 }
 
-std::string XPathParser::parseSequenceType(bool &allowEmpty)
+SequenceType XPathParser::parseSequenceType()
 {
+    ParserDepthGuard guard(depth_, peek().offset);
     if (matchKeyword("empty-sequence"))
     {
         expect(TokenType::OpenParen, "Expected '(' after empty-sequence");
         expect(TokenType::CloseParen, "Expected ')' after empty-sequence(");
-        allowEmpty = true;
-        return "empty-sequence()";
-    }
-    const Token &t = peek();
-    std::string typeName;
-    if (t.type == TokenType::QName || t.type == TokenType::EQName)
-    {
-        typeName = advance().text;
-        if (match(TokenType::OpenParen))
-        {
-            while (!atEnd() && peek().type != TokenType::CloseParen)
-            {
-                advance();
-            }
-            expect(TokenType::CloseParen, "Expected ')' in sequence type");
-            typeName += "()";
-        }
-    }
-    else
-    {
-        throw lxml2::ParseException("Expected type name", t.offset);
+        SequenceType st;
+        st.itemKind = SequenceType::ItemKind::EmptySequence;
+        st.occurrence = Occurrence::ZeroOrMore;
+        return st;
     }
 
+    SequenceType st = parseItemType();
     if (match(TokenType::Question))
     {
-        allowEmpty = true;
+        st.occurrence = Occurrence::ZeroOrOne;
     }
     else if (match(TokenType::Star))
     {
-        allowEmpty = true;
+        st.occurrence = Occurrence::ZeroOrMore;
+    }
+    else if (match(TokenType::Plus))
+    {
+        st.occurrence = Occurrence::OneOrMore;
     }
     else
     {
-        (void)match(TokenType::Plus);
+        st.occurrence = Occurrence::ExactlyOne;
     }
-    return typeName;
+    return st;
+}
+
+SequenceType XPathParser::parseItemType()
+{
+    ParserDepthGuard guard(depth_, peek().offset);
+    if (match(TokenType::OpenParen))
+    {
+        SequenceType inner = parseItemType();
+        expect(TokenType::CloseParen, "Expected ')' closing parenthesized ItemType");
+        return inner;
+    }
+
+    const Token &t = peek();
+    if (t.type != TokenType::QName && t.type != TokenType::EQName)
+    {
+        throw lxml2::ParseException("Expected ItemType", t.offset);
+    }
+
+    if (t.type == TokenType::QName && peek(1).type == TokenType::OpenParen)
+    {
+        if (t.text == "item")
+        {
+            advance();
+            expect(TokenType::OpenParen, "Expected '(' after item");
+            expect(TokenType::CloseParen, "Expected ')' after item(");
+            SequenceType st;
+            st.itemKind = SequenceType::ItemKind::AnyItem;
+            return st;
+        }
+        if (isKindTestName(t.text))
+        {
+            NodeTest nt = parseNodeTest(Axis::Child);
+            SequenceType st;
+            switch (nt.kind)
+            {
+            case NodeTest::Kind::AnyNode: st.itemKind = SequenceType::ItemKind::Node; break;
+            case NodeTest::Kind::Text: st.itemKind = SequenceType::ItemKind::Text; break;
+            case NodeTest::Kind::Comment: st.itemKind = SequenceType::ItemKind::Comment; break;
+            case NodeTest::Kind::NamespaceNode: st.itemKind = SequenceType::ItemKind::NamespaceNode; break;
+            case NodeTest::Kind::PI:
+                st.itemKind = SequenceType::ItemKind::ProcessingInstruction;
+                st.nodeName = nt.local;
+                break;
+            case NodeTest::Kind::Document:
+                st.itemKind = SequenceType::ItemKind::Document;
+                if (nt.innerTest)
+                {
+                    SequenceType inner;
+                    inner.itemKind = SequenceType::ItemKind::Element;
+                    inner.wildcardName = (nt.innerTest->local == "*");
+                    inner.nodeName = nt.innerTest->local;
+                    inner.nodeNsUri = nt.innerTest->nsUri;
+                    st.innerNodeTest = std::make_shared<const SequenceType>(std::move(inner));
+                }
+                break;
+            case NodeTest::Kind::Element:
+                st.itemKind = SequenceType::ItemKind::Element;
+                st.wildcardName = (nt.local.empty() || nt.local == "*");
+                st.nodeName = nt.prefix.empty() ? nt.local : (nt.prefix + ":" + nt.local);
+                st.nodeNsUri = nt.nsUri;
+                st.typeAnnotation = nt.typeName;
+                break;
+            case NodeTest::Kind::Attribute:
+                st.itemKind = SequenceType::ItemKind::Attribute;
+                st.wildcardName = (nt.local.empty() || nt.local == "*");
+                st.nodeName = nt.prefix.empty() ? nt.local : (nt.prefix + ":" + nt.local);
+                st.nodeNsUri = nt.nsUri;
+                st.typeAnnotation = nt.typeName;
+                break;
+            default:
+                st.itemKind = SequenceType::ItemKind::Node;
+                break;
+            }
+            return st;
+        }
+        if (t.text == "function")
+        {
+            advance();
+            expect(TokenType::OpenParen, "Expected '(' after function");
+            SequenceType st;
+            st.itemKind = SequenceType::ItemKind::Function;
+            if (match(TokenType::Star))
+            {
+                expect(TokenType::CloseParen, "Expected ')' after function(*)");
+                st.anyFunction = true;
+                return st;
+            }
+            st.anyFunction = false;
+            if (!match(TokenType::CloseParen))
+            {
+                do
+                {
+                    st.paramTypes.push_back(std::make_shared<const SequenceType>(parseSequenceType()));
+                } while (match(TokenType::Comma));
+                expect(TokenType::CloseParen, "Expected ')' after function parameter types");
+            }
+            if (!matchKeyword("as"))
+            {
+                throw lxml2::ParseException("Expected 'as' in function(...) SequenceType", peek().offset);
+            }
+            st.returnType = std::make_shared<const SequenceType>(parseSequenceType());
+            return st;
+        }
+        if (t.text == "map")
+        {
+            advance();
+            expect(TokenType::OpenParen, "Expected '(' after map");
+            SequenceType st;
+            st.itemKind = SequenceType::ItemKind::Map;
+            if (match(TokenType::Star))
+            {
+                expect(TokenType::CloseParen, "Expected ')' after map(*)");
+                st.anyMap = true;
+                return st;
+            }
+            st.anyMap = false;
+            st.keyType = std::make_shared<const SequenceType>(parseItemType());
+            expect(TokenType::Comma, "Expected ',' in map(K, V)");
+            st.valueType = std::make_shared<const SequenceType>(parseSequenceType());
+            expect(TokenType::CloseParen, "Expected ')' after map(K, V)");
+            return st;
+        }
+        if (t.text == "array")
+        {
+            advance();
+            expect(TokenType::OpenParen, "Expected '(' after array");
+            SequenceType st;
+            st.itemKind = SequenceType::ItemKind::Array;
+            if (match(TokenType::Star))
+            {
+                expect(TokenType::CloseParen, "Expected ')' after array(*)");
+                st.anyArray = true;
+                return st;
+            }
+            st.anyArray = false;
+            st.memberType = std::make_shared<const SequenceType>(parseSequenceType());
+            expect(TokenType::CloseParen, "Expected ')' after array(T)");
+            return st;
+        }
+    }
+
+    std::string typeName = advance().text;
+    return SequenceType::parse(typeName, false);
 }
 
 XPathExprPtr XPathParser::parseArrowExpr()
@@ -537,13 +756,29 @@ XPathExprPtr XPathParser::parseArrowExpr()
     while (match(TokenType::Arrow))
     {
         const Token &fnTok = peek();
-        if (fnTok.type != TokenType::QName && fnTok.type != TokenType::EQName)
+        if (fnTok.type == TokenType::QName || fnTok.type == TokenType::EQName)
         {
-            throw lxml2::ParseException("Expected function name after '=>'", fnTok.offset);
+            std::string fnName = advance().text;
+            auto args = parseArgList();
+            expr = std::make_shared<ArrowExpr>(std::move(expr), std::move(fnName), std::move(args));
         }
-        std::string fnName = advance().text;
-        auto args = parseArgList();
-        expr = std::make_shared<ArrowExpr>(std::move(expr), std::move(fnName), std::move(args));
+        else if (fnTok.type == TokenType::VarName)
+        {
+            XPathExprPtr fnExpr = std::make_shared<VarRefExpr>(advance().text);
+            auto args = parseArgList();
+            expr = std::make_shared<ArrowExpr>(std::move(expr), std::move(fnExpr), std::move(args));
+        }
+        else if (match(TokenType::OpenParen))
+        {
+            XPathExprPtr fnExpr = parseExpr();
+            expect(TokenType::CloseParen, "Expected ')' in dynamic arrow expression");
+            auto args = parseArgList();
+            expr = std::make_shared<ArrowExpr>(std::move(expr), std::move(fnExpr), std::move(args));
+        }
+        else
+        {
+            throw lxml2::ParseException("Expected function specifier after '=>'", fnTok.offset);
+        }
     }
     return expr;
 }
@@ -586,6 +821,7 @@ XPathExprPtr XPathParser::parsePathExpr()
             t.type == TokenType::Dot || t.type == TokenType::DotDot ||
             t.type == TokenType::OpenParen || t.type == TokenType::VarName ||
             t.type == TokenType::EQName || t.type == TokenType::OpenBracket ||
+            t.type == TokenType::Question ||
             t.type == TokenType::String || t.type == TokenType::Integer ||
             t.type == TokenType::Decimal || t.type == TokenType::Double)
         {
@@ -597,8 +833,24 @@ XPathExprPtr XPathParser::parsePathExpr()
             {
                 return true;
             }
-            // Do not consume binary keywords as step names if they are followed by nothing?
-            // At the start of a relative path after '/' or '//', QName is always a step name or function call.
+            if ((t.text == "instance" && peek(1).text == "of") ||
+                ((t.text == "treat" || t.text == "cast" || t.text == "castable") && peek(1).text == "as"))
+            {
+                return false;
+            }
+            if (isBinaryOperatorKeyword(t.text))
+            {
+                const auto &next = peek(1);
+                // After '/', a binary operator keyword (e.g. '/ and true()', '/ union /a', '/ div 2')
+                // leaves '/' as standalone root unless it's clearly a step (followed by '/', '//', '[', ')', ']', ',', EOF).
+                if (next.type != TokenType::Eof && next.type != TokenType::Slash &&
+                    next.type != TokenType::DoubleSlash && next.type != TokenType::OpenBracket &&
+                    next.type != TokenType::CloseParen && next.type != TokenType::CloseBracket &&
+                    next.type != TokenType::Comma)
+                {
+                    return false;
+                }
+            }
             return true;
         }
         return false;
@@ -790,7 +1042,19 @@ NodeTest XPathParser::parseNodeTest(Axis /*axis*/)
             if (kindName == "node") test.kind = NodeTest::Kind::AnyNode;
             else if (kindName == "text") test.kind = NodeTest::Kind::Text;
             else if (kindName == "comment") test.kind = NodeTest::Kind::Comment;
-            else if (kindName == "document-node") test.kind = NodeTest::Kind::Document;
+            else if (kindName == "document-node")
+            {
+                test.kind = NodeTest::Kind::Document;
+                if (peek().type != TokenType::CloseParen)
+                {
+                    NodeTest inner = parseNodeTest(Axis::Child);
+                    if (inner.kind != NodeTest::Kind::Element)
+                    {
+                        throw lxml2::ParseException("document-node() only supports element(...) test", peek().offset);
+                    }
+                    test.innerTest = std::make_shared<const NodeTest>(std::move(inner));
+                }
+            }
             else if (kindName == "namespace-node") test.kind = NodeTest::Kind::NamespaceNode;
             else if (kindName == "processing-instruction")
             {
@@ -803,15 +1067,31 @@ NodeTest XPathParser::parseNodeTest(Axis /*axis*/)
             else if (kindName == "element" || kindName == "attribute")
             {
                 test.kind = (kindName == "element") ? NodeTest::Kind::Element : NodeTest::Kind::Attribute;
-                if (peek().type == TokenType::QName || peek().type == TokenType::Star)
+                if (match(TokenType::Star))
                 {
-                    test.local = advance().text;
+                    test.local = "*";
+                }
+                else if (peek().type == TokenType::EQName)
+                {
+                    auto [uri, local] = splitEQName(advance().text);
+                    test.nsUri = std::move(uri);
+                    test.local = std::move(local);
+                }
+                else if (peek().type == TokenType::QName)
+                {
+                    auto [prefix, local] = splitQName(advance().text);
+                    test.prefix = std::move(prefix);
+                    test.local = std::move(local);
                 }
                 if (match(TokenType::Comma))
                 {
-                    while (!atEnd() && peek().type != TokenType::CloseParen)
+                    if (peek().type == TokenType::QName || peek().type == TokenType::EQName)
                     {
-                        advance();
+                        test.typeName = advance().text;
+                    }
+                    else
+                    {
+                        throw lxml2::ParseException("Expected TypeName in KindTest", peek().offset);
                     }
                 }
             }
@@ -823,8 +1103,9 @@ NodeTest XPathParser::parseNodeTest(Axis /*axis*/)
             return test;
         }
 
-        std::string qname = advance().text;
-        if (match(TokenType::Colon))
+        Token qtok = advance();
+        std::string qname = qtok.text;
+        if (!qtok.spaceAfter && match(TokenType::Colon))
         {
             expect(TokenType::Star, "Expected '*' after 'prefix:'");
             test.kind = NodeTest::Kind::PrefixWildcard;
@@ -868,18 +1149,24 @@ XPathExprPtr XPathParser::parsePostfixExpr()
         {
             if (match(TokenType::Star))
             {
-                expr = std::make_shared<LookupExpr>(std::move(expr), true, "", nullptr);
+                expr = std::make_shared<LookupExpr>(std::move(expr), true, false, 0, "", nullptr);
             }
-            else if (peek().type == TokenType::QName || peek().type == TokenType::Integer)
+            else if (peek().type == TokenType::Integer)
+            {
+                const Token &intTok = advance();
+                int64_t idx = parseInt64Checked(intTok.text, intTok.offset);
+                expr = std::make_shared<LookupExpr>(std::move(expr), false, true, idx, "", nullptr);
+            }
+            else if (peek().type == TokenType::QName)
             {
                 std::string key = advance().text;
-                expr = std::make_shared<LookupExpr>(std::move(expr), false, std::move(key), nullptr);
+                expr = std::make_shared<LookupExpr>(std::move(expr), false, false, 0, std::move(key), nullptr);
             }
             else if (match(TokenType::OpenParen))
             {
                 XPathExprPtr keyExpr = parseExpr();
                 expect(TokenType::CloseParen, "Expected ')' after lookup key");
-                expr = std::make_shared<LookupExpr>(std::move(expr), false, "", std::move(keyExpr));
+                expr = std::make_shared<LookupExpr>(std::move(expr), false, false, 0, "", std::move(keyExpr));
             }
             else
             {
@@ -904,18 +1191,22 @@ XPathExprPtr XPathParser::parsePrimaryExpr()
     }
     if (t.type == TokenType::Integer)
     {
-        std::string txt = advance().text;
-        return std::make_shared<LiteralExpr>(XdmAtomicValue(static_cast<int64_t>(std::stoll(txt))));
+        const Token &numTok = advance();
+        return std::make_shared<LiteralExpr>(XdmAtomicValue(parseInt64Checked(numTok.text, numTok.offset)));
     }
     if (t.type == TokenType::Decimal)
     {
-        std::string txt = advance().text;
-        return std::make_shared<LiteralExpr>(XdmAtomicValue(std::stod(txt), AtomicType::Decimal));
+        const Token &numTok = advance();
+        return std::make_shared<LiteralExpr>(XdmAtomicValue(parseDoubleChecked(numTok.text, numTok.offset), AtomicType::Decimal));
     }
     if (t.type == TokenType::Double)
     {
-        std::string txt = advance().text;
-        return std::make_shared<LiteralExpr>(XdmAtomicValue(std::stod(txt), AtomicType::Double));
+        const Token &numTok = advance();
+        return std::make_shared<LiteralExpr>(XdmAtomicValue(parseDoubleChecked(numTok.text, numTok.offset), AtomicType::Double));
+    }
+    if (t.type == TokenType::Question)
+    {
+        return parseUnaryLookupExpr();
     }
     if (t.type == TokenType::VarName)
     {
@@ -1030,16 +1321,14 @@ XPathExprPtr XPathParser::parseInlineFunction()
             params.push_back(p.text);
             if (matchKeyword("as"))
             {
-                bool allowEmpty = false;
-                (void)parseSequenceType(allowEmpty);
+                (void)parseSequenceType();
             }
         } while (match(TokenType::Comma));
         expect(TokenType::CloseParen, "Expected ')' after parameter list");
     }
     if (matchKeyword("as"))
     {
-        bool allowEmpty = false;
-        (void)parseSequenceType(allowEmpty);
+        (void)parseSequenceType();
     }
     expect(TokenType::OpenBrace, "Expected '{' before function body");
     XPathExprPtr body;
@@ -1055,6 +1344,33 @@ XPathExprPtr XPathParser::parseInlineFunction()
     return std::make_shared<InlineFunctionExpr>(std::move(params), std::move(body));
 }
 
+XPathExprPtr XPathParser::parseUnaryLookupExpr()
+{
+    expect(TokenType::Question, "Expected '?'");
+    if (match(TokenType::Star))
+    {
+        return std::make_shared<UnaryLookupExpr>(true, false, 0, "", nullptr);
+    }
+    if (peek().type == TokenType::Integer)
+    {
+        const Token &intTok = advance();
+        int64_t idx = parseInt64Checked(intTok.text, intTok.offset);
+        return std::make_shared<UnaryLookupExpr>(false, true, idx, "", nullptr);
+    }
+    if (peek().type == TokenType::QName)
+    {
+        std::string key = advance().text;
+        return std::make_shared<UnaryLookupExpr>(false, false, 0, std::move(key), nullptr);
+    }
+    if (match(TokenType::OpenParen))
+    {
+        XPathExprPtr keyExpr = parseExpr();
+        expect(TokenType::CloseParen, "Expected ')' after unary lookup key");
+        return std::make_shared<UnaryLookupExpr>(false, false, 0, "", std::move(keyExpr));
+    }
+    throw lxml2::ParseException("Expected key specifier after '?'", peek().offset);
+}
+
 std::vector<XPathExprPtr> XPathParser::parseArgList()
 {
     expect(TokenType::OpenParen, "Expected '('");
@@ -1063,7 +1379,14 @@ std::vector<XPathExprPtr> XPathParser::parseArgList()
     {
         do
         {
-            args.push_back(parseExprSingle());
+            if (match(TokenType::Question))
+            {
+                args.push_back(std::make_shared<PlaceholderExpr>());
+            }
+            else
+            {
+                args.push_back(parseExprSingle());
+            }
         } while (match(TokenType::Comma));
         expect(TokenType::CloseParen, "Expected ')'");
     }

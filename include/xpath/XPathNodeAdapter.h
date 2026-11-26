@@ -3,6 +3,7 @@
 #include "Platform.h"
 #include "xpath/XPathTypes.h"
 
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -52,6 +53,8 @@ struct LXQ_API NodeTest
     std::string prefix;
     std::string local;
     std::string nsUri;
+    std::string typeName;
+    std::shared_ptr<const NodeTest> innerTest;
 };
 
 [[nodiscard]] LXQ_API std::vector<NodeHandle> traverseAxis(const NodeHandle &origin, Axis axis);

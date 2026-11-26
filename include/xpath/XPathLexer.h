@@ -60,6 +60,8 @@ struct LXQ_API Token
     TokenType type{TokenType::Eof};
     std::string text;
     std::size_t offset{0};
+    bool spaceBefore{false};
+    bool spaceAfter{false};
 };
 
 class LXQ_API XPathLexer

@@ -58,6 +58,7 @@ set(E2E_TEST_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/XPathE2ETier2Test.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/XPathE2ETier3Test.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/XPathE2ETier4Test.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/XPathE2ETier5Test.cpp"
 )
 
 add_executable(lxml2-query-e2e ${E2E_TEST_SOURCES})

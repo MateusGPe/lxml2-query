@@ -71,3 +71,90 @@ TEST(XPathParserTest, ParseErrorsAndSafetyLimits)
     deep.append(XPathParser::MAX_RECURSION_DEPTH + 10, ')');
     EXPECT_THROW((void)XPathParser::Create(deep), lxml2::ParseException);
 }
+
+TEST(XPathParserTest, M3LexerRulesAndErrors)
+{
+    // spaceBefore / spaceAfter tracking for map { a : b } vs a:b
+    {
+        XPathLexer lx("map { a : b }");
+        auto tokens = lx.tokenize();
+        bool foundColon = false;
+        for (const auto &tok : tokens)
+        {
+            if (tok.type == TokenType::Colon)
+            {
+                foundColon = true;
+                EXPECT_TRUE(tok.spaceBefore);
+                EXPECT_TRUE(tok.spaceAfter);
+            }
+        }
+        EXPECT_TRUE(foundColon);
+    }
+
+    // Numeric literal immediately followed by NCNameStart -> XPST0003
+    EXPECT_THROW((void)XPathLexer("1abc").tokenize(), lxml2::ParseException);
+    EXPECT_THROW((void)XPathLexer("10div").tokenize(), lxml2::ParseException);
+    EXPECT_THROW((void)XPathLexer("1.5foo").tokenize(), lxml2::ParseException);
+
+    // Malformed EQName -> XPST0003
+    EXPECT_THROW((void)XPathLexer("Q{http://example.com} local").tokenize(), lxml2::ParseException);
+    EXPECT_THROW((void)XPathLexer("Q{http://example.com}").tokenize(), lxml2::ParseException);
+
+    // Valid UTF-8 NCName
+    EXPECT_NO_THROW((void)XPathLexer("//café/naïve").tokenize());
+    // Invalid UTF-8 / punctuation in NCName (e.g. U+2013 en-dash as start)
+    EXPECT_THROW((void)XPathLexer("//\xE2\x80\x93" "foo").tokenize(), lxml2::ParseException);
+}
+
+TEST(XPathParserTest, M3TryCatchFlworLookupArrowAndPrecedence)
+{
+    // try/catch
+    EXPECT_NO_THROW((void)XPathParser::Create("try { 1 div 0 } catch err:FOAR0001 { 0 }"));
+    EXPECT_NO_THROW((void)XPathParser::Create("try { $x } catch err:XPDY0002 | err:XPTY0004 { () } catch * { 'other' }"));
+
+    // FLWOR with interleaved for/let, at $pos, as Type, and where
+    EXPECT_NO_THROW((void)XPathParser::Create(
+        "for $x as xs:integer at $i in (10, 20, 30) "
+        "let $y as xs:integer := $x * $i "
+        "where $y gt 20 "
+        "return $y"));
+
+    // Unary lookup & postfix lookup
+    EXPECT_NO_THROW((void)XPathParser::Create("?name"));
+    EXPECT_NO_THROW((void)XPathParser::Create("?1"));
+    EXPECT_NO_THROW((void)XPathParser::Create("?*"));
+    EXPECT_NO_THROW((void)XPathParser::Create("?('a', 'b')"));
+    EXPECT_NO_THROW((void)XPathParser::Create("$m?key?1?*?('x')"));
+
+    // Partial function application (?)
+    EXPECT_NO_THROW((void)XPathParser::Create("substring('hello', ?, 2)"));
+    EXPECT_NO_THROW((void)XPathParser::Create("$fn(?, 10)"));
+    EXPECT_NO_THROW((void)XPathParser::Create("'hello' => substring(?, 2)"));
+
+    // Dynamic arrow
+    EXPECT_NO_THROW((void)XPathParser::Create("'hello' => $fn(1)"));
+    EXPECT_NO_THROW((void)XPathParser::Create("'hello' => (function($s) { $s })()"));
+
+    // Precedence: -1 => abs() parses as (-1) => abs(), not -(1 => abs())
+    auto arrowAst = XPathParser::Create("-1 => abs()");
+    EXPECT_NE(arrowAst->toString().find("=>"), std::string::npos);
+
+    // canStartStep() disambiguation: leading '/' before binary operator
+    EXPECT_NO_THROW((void)XPathParser::Create("/ and true()"));
+    EXPECT_NO_THROW((void)XPathParser::Create("/ union /a"));
+
+    // Keywords used as NameTest steps (HTML tags like <map>, <for>, <if>, <array>)
+    EXPECT_NO_THROW((void)XPathParser::Create("//map/area"));
+    EXPECT_NO_THROW((void)XPathParser::Create("/for/let/if/array"));
+    EXPECT_NO_THROW((void)XPathParser::Create("child::if"));
+
+    // SequenceType parsing
+    EXPECT_NO_THROW((void)XPathParser::Create("1 instance of xs:integer+"));
+    EXPECT_NO_THROW((void)XPathParser::Create("() instance of empty-sequence()"));
+    EXPECT_NO_THROW((void)XPathParser::Create("map{'a': 1} instance of map(xs:string, xs:integer)"));
+    EXPECT_NO_THROW((void)XPathParser::Create("[1, 2] instance of array(xs:integer)"));
+    EXPECT_NO_THROW((void)XPathParser::Create("fn:abs#1 instance of function(xs:double) as xs:double"));
+
+    // Integer literal overflow -> ParseException
+    EXPECT_THROW((void)XPathParser::Create("99999999999999999999999999999"), lxml2::ParseException);
+}

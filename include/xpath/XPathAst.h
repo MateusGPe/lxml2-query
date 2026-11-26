@@ -4,7 +4,9 @@
 #include "xpath/XPathTypes.h"
 #include "xpath/XPathNodeAdapter.h"
 
+#include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -201,30 +203,59 @@ private:
     XPathExprPtr else_;
 };
 
-class LXQ_API ForExpr final : public XPathExpr
+struct LXQ_API FlworClause
+{
+    enum class Kind
+    {
+        For,
+        Let,
+        Where
+    };
+
+    Kind kind{Kind::For};
+    std::string varName;
+    std::string posVarName; // optional 'at $pos' for For
+    std::optional<SequenceType> typeDecl;
+    XPathExprPtr expr;
+};
+
+class LXQ_API FlworExpr final : public XPathExpr
 {
 public:
-    ForExpr(std::vector<VarBinding> bindings, XPathExprPtr ret)
-        : bindings_(std::move(bindings)), return_(std::move(ret)) {}
+    FlworExpr(std::vector<FlworClause> clauses, XPathExprPtr ret)
+        : clauses_(std::move(clauses)), return_(std::move(ret)) {}
     [[nodiscard]] XdmValue evaluate(XPathContext &ctx) const override;
     [[nodiscard]] std::string toString() const override;
 
 private:
-    std::vector<VarBinding> bindings_;
+    std::vector<FlworClause> clauses_;
     XPathExprPtr return_;
 };
 
-class LXQ_API LetExpr final : public XPathExpr
+struct LXQ_API CatchClause
+{
+    std::vector<NodeTest> errorTests;
+    XPathExprPtr body;
+};
+
+class LXQ_API TryCatchExpr final : public XPathExpr
 {
 public:
-    LetExpr(std::vector<VarBinding> bindings, XPathExprPtr ret)
-        : bindings_(std::move(bindings)), return_(std::move(ret)) {}
+    TryCatchExpr(XPathExprPtr tryBody, std::vector<CatchClause> catches)
+        : tryBody_(std::move(tryBody)), catches_(std::move(catches)) {}
     [[nodiscard]] XdmValue evaluate(XPathContext &ctx) const override;
     [[nodiscard]] std::string toString() const override;
 
 private:
-    std::vector<VarBinding> bindings_;
-    XPathExprPtr return_;
+    XPathExprPtr tryBody_;
+    std::vector<CatchClause> catches_;
+};
+
+class LXQ_API PlaceholderExpr final : public XPathExpr
+{
+public:
+    [[nodiscard]] XdmValue evaluate(XPathContext &ctx) const override;
+    [[nodiscard]] std::string toString() const override { return "?"; }
 };
 
 class LXQ_API QuantifiedExpr final : public XPathExpr
@@ -298,12 +329,15 @@ class LXQ_API ArrowExpr final : public XPathExpr
 public:
     ArrowExpr(XPathExprPtr lhs, std::string funcName, std::vector<XPathExprPtr> args)
         : lhs_(std::move(lhs)), funcName_(std::move(funcName)), args_(std::move(args)) {}
+    ArrowExpr(XPathExprPtr lhs, XPathExprPtr funcExpr, std::vector<XPathExprPtr> args)
+        : lhs_(std::move(lhs)), funcExpr_(std::move(funcExpr)), args_(std::move(args)) {}
     [[nodiscard]] XdmValue evaluate(XPathContext &ctx) const override;
     [[nodiscard]] std::string toString() const override;
 
 private:
     XPathExprPtr lhs_;
     std::string funcName_;
+    XPathExprPtr funcExpr_;
     std::vector<XPathExprPtr> args_;
 };
 
@@ -335,14 +369,41 @@ private:
 class LXQ_API LookupExpr final : public XPathExpr
 {
 public:
-    LookupExpr(XPathExprPtr target, bool isWildcard, std::string ncName, XPathExprPtr keyExpr)
-        : target_(std::move(target)), isWildcard_(isWildcard), ncName_(std::move(ncName)), keyExpr_(std::move(keyExpr)) {}
+    LookupExpr(XPathExprPtr target, bool isWildcard, bool isIntKey, int64_t intKey, std::string ncName, XPathExprPtr keyExpr)
+        : target_(std::move(target)),
+          isWildcard_(isWildcard),
+          isIntKey_(isIntKey),
+          intKey_(intKey),
+          ncName_(std::move(ncName)),
+          keyExpr_(std::move(keyExpr)) {}
     [[nodiscard]] XdmValue evaluate(XPathContext &ctx) const override;
     [[nodiscard]] std::string toString() const override;
 
 private:
     XPathExprPtr target_;
     bool isWildcard_{false};
+    bool isIntKey_{false};
+    int64_t intKey_{0};
+    std::string ncName_;
+    XPathExprPtr keyExpr_;
+};
+
+class LXQ_API UnaryLookupExpr final : public XPathExpr
+{
+public:
+    UnaryLookupExpr(bool isWildcard, bool isIntKey, int64_t intKey, std::string ncName, XPathExprPtr keyExpr)
+        : isWildcard_(isWildcard),
+          isIntKey_(isIntKey),
+          intKey_(intKey),
+          ncName_(std::move(ncName)),
+          keyExpr_(std::move(keyExpr)) {}
+    [[nodiscard]] XdmValue evaluate(XPathContext &ctx) const override;
+    [[nodiscard]] std::string toString() const override;
+
+private:
+    bool isWildcard_{false};
+    bool isIntKey_{false};
+    int64_t intKey_{0};
     std::string ncName_;
     XPathExprPtr keyExpr_;
 };
@@ -358,16 +419,15 @@ public:
         TreatAs
     };
 
-    TypeCheckExpr(Kind kind, XPathExprPtr expr, std::string typeName, bool allowEmpty)
-        : kind_(kind), expr_(std::move(expr)), typeName_(std::move(typeName)), allowEmpty_(allowEmpty) {}
+    TypeCheckExpr(Kind kind, XPathExprPtr expr, SequenceType targetType)
+        : kind_(kind), expr_(std::move(expr)), targetType_(std::move(targetType)) {}
     [[nodiscard]] XdmValue evaluate(XPathContext &ctx) const override;
     [[nodiscard]] std::string toString() const override;
 
 private:
     Kind kind_;
     XPathExprPtr expr_;
-    std::string typeName_;
-    bool allowEmpty_{false};
+    SequenceType targetType_;
 };
 
 } // namespace lxml2::xpath

@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include <cmath>
 #include "Document.h"
 
 using namespace lxml2::xpath;
@@ -77,4 +78,111 @@ TEST(XPathFunctionsTest, SequenceMapArrayAndHigherOrderFunctions)
     EXPECT_EQ(doc.EvaluateXPath("array:size([10, 20, 30])").atomize()[0].asInteger(), 3);
     EXPECT_EQ(doc.EvaluateXPath("array:get([10, 20, 30], 2)").atomize()[0].asInteger(), 20);
     EXPECT_EQ(doc.EvaluateXPath("count(array:flatten([[1, 2], 3]))").atomize()[0].asInteger(), 3);
+}
+
+TEST(XPathFunctionsTest, M5Utf8StringsRoundingAndAggregates)
+{
+    Document doc;
+    ASSERT_TRUE(doc.parseXmlMemory("<root/>"));
+
+    // UTF-8 codepoint indexing
+    EXPECT_EQ(doc.EvaluateXPath("string-length('café')").atomize()[0].asInteger(), 4);
+    EXPECT_EQ(doc.EvaluateXPath("substring('café', 3, 2)").stringValue(), "fé");
+    EXPECT_EQ(doc.EvaluateXPath("translate('café', 'é', 'e')").stringValue(), "cafe");
+
+    // round#1..2 & -0.0 preservation
+    EXPECT_DOUBLE_EQ(doc.EvaluateXPath("round(-0.5)")[0].asAtomic().asDouble(), 0.0);
+    EXPECT_TRUE(std::signbit(doc.EvaluateXPath("round(-0.5)")[0].asAtomic().asDouble()));
+    EXPECT_DOUBLE_EQ(doc.EvaluateXPath("round(3.14159, 2)")[0].asAtomic().asDouble(), 3.14);
+
+    // min/max NaN propagation & distinct-values NaN == NaN
+    EXPECT_TRUE(std::isnan(doc.EvaluateXPath("min((1, number('NaN'), 2))")[0].asAtomic().asDouble()));
+    EXPECT_EQ(doc.EvaluateXPath("count(distinct-values((1, number('NaN'), number('NaN'), 1)))")[0].asAtomic().asInteger(), 2);
+
+    // sum precision preservation
+    EXPECT_EQ(doc.EvaluateXPath("sum((1, 2, 3))")[0].asAtomic().type(), AtomicType::Integer);
+    EXPECT_EQ(doc.EvaluateXPath("sum((), 42)")[0].asAtomic().asInteger(), 42);
+}
+
+TEST(XPathFunctionsTest, M5RegexViaRe2)
+{
+    Document doc;
+    ASSERT_TRUE(doc.parseXmlMemory("<root/>"));
+
+    EXPECT_TRUE(doc.EvaluateXPath("matches('Hello', 'hello', 'i')").effectiveBooleanValue());
+    EXPECT_TRUE(doc.EvaluateXPath("matches('a\nb', 'a.b', 's')").effectiveBooleanValue());
+    EXPECT_TRUE(doc.EvaluateXPath("matches('foo', '\\i\\c*')").effectiveBooleanValue());
+    EXPECT_TRUE(doc.EvaluateXPath("matches('b', '[a-z-[aeiou]]')").effectiveBooleanValue());
+    EXPECT_FALSE(doc.EvaluateXPath("matches('a', '[a-z-[aeiou]]')").effectiveBooleanValue());
+
+    EXPECT_EQ(doc.EvaluateXPath("replace('foo123bar', '([a-z]+)([0-9]+)', '$2-$1')").stringValue(), "123-foobar");
+    auto toks = doc.EvaluateXPath("tokenize('a, b , c', '\\s*,\\s*')");
+    ASSERT_EQ(toks.size(), 3u);
+    EXPECT_EQ(toks[1].stringValue(), "b");
+
+    // FORX0001 invalid flags, FORX0002 invalid pattern, FORX0003 zero-length match
+    EXPECT_THROW((void)doc.EvaluateXPath("matches('a', 'a', 'z')"), lxml2::XPathException);
+    EXPECT_THROW((void)doc.EvaluateXPath("matches('a', '[unclosed')"), lxml2::XPathException);
+    EXPECT_THROW((void)doc.EvaluateXPath("replace('abc', 'a*', 'x')"), lxml2::XPathException);
+}
+
+TEST(XPathFunctionsTest, M5JsonAndUnicodeNormalization)
+{
+    Document doc;
+    ASSERT_TRUE(doc.parseXmlMemory("<root/>"));
+
+    // parse-json
+    auto j = doc.EvaluateXPath("parse-json('{\"name\":\"lxml2\",\"items\":[1,2,3],\"ok\":true}')");
+    ASSERT_EQ(j.size(), 1u);
+    EXPECT_EQ(doc.EvaluateXPath("parse-json('{\"a\":1}')?a")[0].asAtomic().asInteger(), 1);
+    EXPECT_EQ(doc.EvaluateXPath("parse-json('[10,20,30]')?2")[0].asAtomic().asInteger(), 20);
+    EXPECT_THROW((void)doc.EvaluateXPath("parse-json('{bad}')"), lxml2::XPathException);
+    EXPECT_THROW((void)doc.EvaluateXPath("parse-json('{\"a\":1,\"a\":2}')"), lxml2::XPathException);
+    EXPECT_EQ(doc.EvaluateXPath("parse-json('{\"a\":1,\"a\":2}', map{'duplicates':'use-last'})?a")[0].asAtomic().asInteger(), 2);
+
+    // xml-to-json
+    Document jsonXmlDoc;
+    ASSERT_TRUE(jsonXmlDoc.parseXmlMemory(
+        "<map xmlns='http://www.w3.org/2005/xpath-functions'>"
+        "<string key='k'>v</string><number key='n'>42</number></map>"));
+    auto xj = jsonXmlDoc.EvaluateXPath("xml-to-json(/*)");
+    EXPECT_EQ(xj.stringValue(), "{\"k\":\"v\",\"n\":42}");
+
+    // normalize-unicode & collation string functions
+    EXPECT_EQ(doc.EvaluateXPath("normalize-unicode('e\xCC\x81', 'NFC')").stringValue(), "\xC3\xA9");
+    EXPECT_EQ(doc.EvaluateXPath("compare('a', 'A', 'http://www.w3.org/2005/xpath-functions/collation/html-ascii-case-insensitive')")[0].asAtomic().asInteger(), 0);
+    EXPECT_TRUE(doc.EvaluateXPath("contains('Hello', 'ELL', 'http://www.w3.org/2005/xpath-functions/collation/html-ascii-case-insensitive')").effectiveBooleanValue());
+}
+
+TEST(XPathFunctionsTest, M5MathMapArrayHofAndQName)
+{
+    Document doc;
+    ASSERT_TRUE(doc.parseXmlMemory("<root><a id='1'/><b id='2'/></root>"));
+
+    // math:*
+    EXPECT_NEAR(doc.EvaluateXPath("math:pi()")[0].asAtomic().asDouble(), 3.14159265358979, 1e-12);
+    EXPECT_DOUBLE_EQ(doc.EvaluateXPath("math:sqrt(16)")[0].asAtomic().asDouble(), 4.0);
+    EXPECT_DOUBLE_EQ(doc.EvaluateXPath("math:pow(2, 10)")[0].asAtomic().asDouble(), 1024.0);
+    EXPECT_DOUBLE_EQ(doc.EvaluateXPath("math:log10(1000)")[0].asAtomic().asDouble(), 3.0);
+
+    // HOFs
+    auto sorted = doc.EvaluateXPath("sort((3, 1, 2))");
+    ASSERT_EQ(sorted.size(), 3u);
+    EXPECT_EQ(sorted[0].asAtomic().asInteger(), 1);
+    EXPECT_EQ(sorted[2].asAtomic().asInteger(), 3);
+
+    EXPECT_EQ(doc.EvaluateXPath("fold-right((1, 2, 3), '', function($x, $acc) { $x || $acc })").stringValue(), "123");
+    EXPECT_EQ(doc.EvaluateXPath("apply(concat#2, ['hi-', 'there'])").stringValue(), "hi-there");
+    EXPECT_TRUE(doc.EvaluateXPath("deep-equal(map{'a': [1, number('NaN')]}, map{'a': [1, number('NaN')]})").effectiveBooleanValue());
+
+    // map:* & array:*
+    EXPECT_EQ(doc.EvaluateXPath("map:get(map:merge((map{'a':1}, map{'b':2})), 'b')")[0].asAtomic().asInteger(), 2);
+    EXPECT_EQ(doc.EvaluateXPath("array:size(array:subarray([10, 20, 30, 40], 2, 2))")[0].asAtomic().asInteger(), 2);
+    EXPECT_EQ(doc.EvaluateXPath("array:get(array:reverse([1, 2, 3]), 1)")[0].asAtomic().asInteger(), 3);
+
+    // QName & xs:* constructors
+    EXPECT_EQ(doc.EvaluateXPath("local-name-from-QName(QName('http://example.com', 'ex:item'))").stringValue(), "item");
+    EXPECT_EQ(doc.EvaluateXPath("xs:integer('42') + 1")[0].asAtomic().asInteger(), 43);
+    EXPECT_EQ(doc.EvaluateXPath("xs:decimal('1.25')")[0].asAtomic().type(), AtomicType::Decimal);
+    EXPECT_FALSE(doc.EvaluateXPath("generate-id(//a)").stringValue().empty());
 }

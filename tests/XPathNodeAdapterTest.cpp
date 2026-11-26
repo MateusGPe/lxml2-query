@@ -151,3 +151,149 @@ TEST(XPathNodeAdapterTest, XdmValueAndStrictToQueryResult)
     EXPECT_FALSE(XdmValue({XdmItem(XdmAtomicValue(std::string("")))}).effectiveBooleanValue());
     EXPECT_TRUE(XdmValue({XdmItem(XdmAtomicValue(std::string("a")))}).effectiveBooleanValue());
 }
+
+TEST(XPathNodeAdapterTest, HtmlVsXmlCaseSensitivity)
+{
+    Document htmlDoc;
+    ASSERT_TRUE(htmlDoc.parseMemory("<HTML><BODY><DIV data-Id=\"42\"><SPAN>Hi</SPAN></DIV></BODY></HTML>"));
+
+    auto htmlRoot = NodeHandle::fromNode(htmlDoc.getRoot());
+    auto divRes = htmlDoc.EvaluateXPath("//DIV");
+    EXPECT_EQ(divRes.size(), 1u);
+    auto divLowerRes = htmlDoc.EvaluateXPath("//div");
+    EXPECT_EQ(divLowerRes.size(), 1u);
+    auto eqEmptyRes = htmlDoc.EvaluateXPath("//Q{}DIV");
+    EXPECT_EQ(eqEmptyRes.size(), 1u);
+    auto localWildRes = htmlDoc.EvaluateXPath("//*:SPAN");
+    EXPECT_EQ(localWildRes.size(), 1u);
+    auto elemKindRes = htmlDoc.EvaluateXPath("//element(DIV)");
+    EXPECT_EQ(elemKindRes.size(), 1u);
+    auto attrKindRes = htmlDoc.EvaluateXPath("//div/@attribute(DATA-ID)");
+    EXPECT_EQ(attrKindRes.size(), 1u);
+    EXPECT_TRUE(htmlRoot.isHtml());
+
+    Document xmlDoc;
+    ASSERT_TRUE(xmlDoc.parseXmlMemory(SAMPLE_XML));
+    EXPECT_EQ(xmlDoc.EvaluateXPath("//ITEM").size(), 0u);
+    EXPECT_EQ(xmlDoc.EvaluateXPath("//item").size(), 1u);
+    EXPECT_EQ(xmlDoc.EvaluateXPath("//element(ITEM)").size(), 0u);
+}
+
+TEST(XPathNodeAdapterTest, PrefixWildcardWithUriAndEQName)
+{
+    Document doc;
+    ASSERT_TRUE(doc.parseXmlMemory(SAMPLE_XML));
+    auto rootNode = NodeHandle::fromNode(doc.getRoot());
+    auto children = traverseAxis(rootNode, Axis::Child);
+    ASSERT_EQ(children.size(), 4u);
+
+    NodeTest prefixUriWildcard;
+    prefixUriWildcard.kind = NodeTest::Kind::PrefixWildcard;
+    prefixUriWildcard.nsUri = "http://example.com/ns";
+
+    std::unordered_map<std::string, std::string> emptyNs;
+    EXPECT_TRUE(matchesNodeTest(children[1], prefixUriWildcard, Axis::Child, emptyNs));
+    EXPECT_FALSE(matchesNodeTest(children[2], prefixUriWildcard, Axis::Child, emptyNs));
+
+    auto eqWildcardRes = doc.EvaluateXPath("//Q{http://example.com/ns}*");
+    ASSERT_EQ(eqWildcardRes.size(), 1u);
+    EXPECT_EQ(eqWildcardRes[0].asNode().localName(), "item");
+    EXPECT_EQ(eqWildcardRes[0].asNode().namespaceUri(), "http://example.com/ns");
+}
+
+TEST(XPathNodeAdapterTest, NestedDocumentNodeAndTypedKindTests)
+{
+    Document doc;
+    ASSERT_TRUE(doc.parseXmlMemory(SAMPLE_XML));
+
+    auto docRootMatch = doc.EvaluateXPath("/self::document-node(element(root))");
+    EXPECT_EQ(docRootMatch.size(), 1u);
+
+    auto docWrongRoot = doc.EvaluateXPath("/self::document-node(element(other))");
+    EXPECT_EQ(docWrongRoot.size(), 0u);
+
+    auto docElemWildcard = doc.EvaluateXPath("/self::document-node(element(*))");
+    EXPECT_EQ(docElemWildcard.size(), 1u);
+
+    auto typedElemOk = doc.EvaluateXPath("//element(item, xs:untyped)");
+    EXPECT_EQ(typedElemOk.size(), 1u);
+
+    auto typedElemFail = doc.EvaluateXPath("//element(item, xs:integer)");
+    EXPECT_EQ(typedElemFail.size(), 0u);
+
+    auto typedAttrOk = doc.EvaluateXPath("//@attribute(id, xs:untypedAtomic)");
+    EXPECT_EQ(typedAttrOk.size(), 4u);
+
+    auto typedAttrFail = doc.EvaluateXPath("//@attribute(id, xs:integer)");
+    EXPECT_EQ(typedAttrFail.size(), 0u);
+
+    auto nsElem = doc.EvaluateXPath("//element(Q{http://example.com/ns}item)");
+    ASSERT_EQ(nsElem.size(), 1u);
+    EXPECT_EQ(nsElem[0].asNode().namespaceUri(), "http://example.com/ns");
+
+    // Multi-element document (e.g. HTML fragment or XML without single root element)
+    Document emptyDoc;
+    ASSERT_TRUE(emptyDoc.parseXmlMemory("<root/>"));
+    NodeTest docTest;
+    docTest.kind = NodeTest::Kind::Document;
+    auto inner = std::make_shared<NodeTest>();
+    inner->kind = NodeTest::Kind::Element;
+    inner->local = "root";
+    docTest.innerTest = inner;
+    std::unordered_map<std::string, std::string> emptyNs;
+    EXPECT_TRUE(matchesNodeTest(NodeHandle::fromDoc(emptyDoc.getDoc()), docTest, Axis::Self, emptyNs));
+}
+
+TEST(XPathNodeAdapterTest, CrossDocumentCompareDocumentOrderStrictWeakOrdering)
+{
+    Document doc1;
+    Document doc2;
+    Document doc3;
+    ASSERT_TRUE(doc1.parseXmlMemory("<a id='1'><b/></a>"));
+    ASSERT_TRUE(doc2.parseXmlMemory("<c id='2'><d/></c>"));
+    ASSERT_TRUE(doc3.parseXmlMemory("<e id='3'><f/></e>"));
+
+    std::vector<NodeHandle> nodes;
+    for (Document *d : {&doc1, &doc2, &doc3})
+    {
+        auto root = NodeHandle::fromNode(d->getRoot());
+        nodes.push_back(NodeHandle::fromDoc(d->getDoc()));
+        nodes.push_back(root);
+        for (const auto &attr : traverseAxis(root, Axis::Attribute))
+        {
+            nodes.push_back(attr);
+        }
+        for (const auto &child : traverseAxis(root, Axis::Child))
+        {
+            nodes.push_back(child);
+        }
+    }
+
+    // Verify irreflexivity, asymmetry, and transitivity across all triples
+    for (std::size_t i = 0; i < nodes.size(); ++i)
+    {
+        EXPECT_EQ(compareDocumentOrder(nodes[i], nodes[i]), 0);
+        for (std::size_t j = 0; j < nodes.size(); ++j)
+        {
+            int cij = compareDocumentOrder(nodes[i], nodes[j]);
+            int cji = compareDocumentOrder(nodes[j], nodes[i]);
+            EXPECT_EQ(cij, -cji);
+            if (cij < 0)
+            {
+                for (std::size_t k = 0; k < nodes.size(); ++k)
+                {
+                    if (compareDocumentOrder(nodes[j], nodes[k]) < 0)
+                    {
+                        EXPECT_LT(compareDocumentOrder(nodes[i], nodes[k]), 0);
+                    }
+                }
+            }
+        }
+    }
+
+    // Duplicate + reverse-order sortAndDeduplicate across multiple documents
+    std::vector<NodeHandle> mixed(nodes.rbegin(), nodes.rend());
+    mixed.insert(mixed.end(), nodes.begin(), nodes.end());
+    sortAndDeduplicate(mixed);
+    EXPECT_EQ(mixed.size(), nodes.size());
+}

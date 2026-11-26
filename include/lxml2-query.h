@@ -19,6 +19,7 @@
 #include "xpath/XPathLexer.h"
 #include "xpath/XPathAst.h"
 #include "xpath/XPathParser.h"
+#include "xpath/XPathCollation.h"
 #include "xpath/XPathContext.h"
 #include "xpath/XPathFunctions.h"
 #endif
