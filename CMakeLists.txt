@@ -34,6 +34,7 @@ find_lto(CXX)
 
 option(LXML2_QUERY_XPATH3 "Build XPath 3.1 module" ON)
 option(LXML2_QUERY_PUBLIC_XPATH_DEPS "Link XPath third-party dependencies publicly" OFF)
+option(LXML2_QUERY_CSS_RE2 "Use RE2 instead of std::regex in CSS selectors" OFF)
 
 set(LXQ_SOURCES
   ${PROJECT_SOURCE_DIR}/Document.cpp
@@ -43,6 +44,7 @@ set(LXQ_SOURCES
   ${PROJECT_SOURCE_DIR}/css/BinarySelector.cpp
   ${PROJECT_SOURCE_DIR}/css/Lexer.cpp
   ${PROJECT_SOURCE_DIR}/css/Parser.cpp
+  ${PROJECT_SOURCE_DIR}/css/RegexEngine.cpp
   ${PROJECT_SOURCE_DIR}/css/Selector.cpp
   ${PROJECT_SOURCE_DIR}/css/TagSelector.cpp
   ${PROJECT_SOURCE_DIR}/css/TextSelector.cpp
@@ -72,6 +74,9 @@ add_library(${PROJECT_NAME} ${LXQ_SOURCES})
 
 if(LXML2_QUERY_XPATH3)
   target_compile_definitions(${PROJECT_NAME} PUBLIC LXQ_HAS_XPATH3)
+endif()
+if(LXML2_QUERY_CSS_RE2)
+  target_compile_definitions(${PROJECT_NAME} PUBLIC LXQ_CSS_USE_RE2)
 endif()
 
 target_compile_features(${PROJECT_NAME} PUBLIC cxx_std_17)
@@ -228,12 +233,12 @@ elseif(TARGET LibXml2)
   target_link_libraries(${PROJECT_NAME} PUBLIC LibXml2)
 endif()
 
-if(LXML2_QUERY_XPATH3)
+set(LXQ_XPATH_DEP_LINK PRIVATE)
+if(LXML2_QUERY_PUBLIC_XPATH_DEPS)
+  set(LXQ_XPATH_DEP_LINK PUBLIC)
+endif()
 
-  set(LXQ_XPATH_DEP_LINK PRIVATE)
-  if(LXML2_QUERY_PUBLIC_XPATH_DEPS)
-    set(LXQ_XPATH_DEP_LINK PUBLIC)
-  endif()
+if(LXML2_QUERY_XPATH3)
 
   find_package(utf8proc QUIET)
   if(NOT TARGET utf8proc)
@@ -276,7 +281,9 @@ if(LXML2_QUERY_XPATH3)
   if(TARGET jsoncons)
     target_link_libraries(${PROJECT_NAME} ${LXQ_XPATH_DEP_LINK} jsoncons)
   endif()
+endif()
 
+if(LXML2_QUERY_XPATH3 OR LXML2_QUERY_CSS_RE2)
   find_package(re2 QUIET)
   if(NOT TARGET re2::re2 AND NOT TARGET re2)
     CPMAddPackage(

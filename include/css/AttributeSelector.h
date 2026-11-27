@@ -3,8 +3,16 @@
 #include "Selector.h"
 #include "../Helpers.h"
 #include "../Exceptions.h"
+#ifdef LXQ_CSS_USE_RE2
+#include <memory>
+namespace re2
+{
+class RE2;
+}
+#else
 #include <regex>
 #include <optional>
+#endif
 #include <string_view>
 
 class LXQ_API AttributeSelector : public Selector
@@ -26,7 +34,11 @@ public:
     AttributeSelector(Operator _operator, std::string_view key, std::string_view value, bool sensitive);
     AttributeSelector(Operator _operator, std::string_view key, std::string_view value, bool sensitive, NsMode nsMode, std::string_view nsPrefix = "");
     [[nodiscard]] bool matches(xmlNodePtr node) const override;
+#ifdef LXQ_CSS_USE_RE2
+    ~AttributeSelector() override;
+#else
     ~AttributeSelector() override = default;
+#endif
 
     [[nodiscard]] std::string toString() const override;
 
@@ -44,5 +56,9 @@ private:
     bool icase_;
     NsMode nsMode_{NsMode::None};
     std::string nsPrefix_;
+#ifdef LXQ_CSS_USE_RE2
+    std::unique_ptr<re2::RE2> regex_;
+#else
     std::optional<std::regex> regex_;
+#endif
 };

@@ -269,4 +269,61 @@ namespace lxml2query
 
         freeNode(node);
     }
+
+#ifdef LXQ_CSS_USE_RE2
+    TEST(AttributeSelectorTest, Re2_DirectAndEcmascriptCompat)
+    {
+        xmlNodePtr node = createNode("<test attr='abc123' u='a' ctrl='&#9;'/>");
+
+        // Direct RE2 named group (?P<...>) and inline (?i)
+        AttributeSelector re2Direct(AttributeSelector::Operator::Regex, "attr", "(?i)^ABC(?P<num>\\d+)$", false);
+        EXPECT_TRUE(re2Direct.matches(node));
+
+        // Autodetected ECMAScript named group (?<...>)
+        AttributeSelector ecmaNamed(AttributeSelector::Operator::Regex, "attr", "^abc(?<num>\\d+)$", false);
+        EXPECT_TRUE(ecmaNamed.matches(node));
+
+        // Autodetected ECMAScript \uXXXX and \u{...}
+        AttributeSelector ecmaUnicode4(AttributeSelector::Operator::Regex, "u", "^\\u0061$", false);
+        EXPECT_TRUE(ecmaUnicode4.matches(node));
+        AttributeSelector ecmaUnicodeBrace(AttributeSelector::Operator::Regex, "u", "^\\u{61}$", false);
+        EXPECT_TRUE(ecmaUnicodeBrace.matches(node));
+
+        // Autodetected ECMAScript \cI control escape (\t)
+        AttributeSelector ecmaCtrl(AttributeSelector::Operator::Regex, "ctrl", "^\\cI$", false);
+        EXPECT_TRUE(ecmaCtrl.matches(node));
+
+        // Autodetected ECMAScript empty / negated-empty character classes [] and [^]
+        AttributeSelector ecmaEmptyClass(AttributeSelector::Operator::Regex, "u", "[]", false);
+        EXPECT_FALSE(ecmaEmptyClass.matches(node));
+        AttributeSelector ecmaNegEmptyClass(AttributeSelector::Operator::Regex, "u", "^[^]$", false);
+        EXPECT_TRUE(ecmaNegEmptyClass.matches(node));
+
+        freeNode(node);
+    }
+
+    TEST(AttributeSelectorTest, Re2_UnsupportedEcmascriptThrows)
+    {
+        // Backreferences must throw rather than being misparsed as RE2 octal
+        EXPECT_THROW(
+            AttributeSelector(AttributeSelector::Operator::Regex, "attr", "(a)\\1", false),
+            lxml2::InvalidSelectorException);
+
+        // Lookahead and lookbehind must throw
+        EXPECT_THROW(
+            AttributeSelector(AttributeSelector::Operator::Regex, "attr", "a(?=b)", false),
+            lxml2::InvalidSelectorException);
+        EXPECT_THROW(
+            AttributeSelector(AttributeSelector::Operator::Regex, "attr", "(?<=a)b", false),
+            lxml2::InvalidSelectorException);
+    }
+
+    TEST(AttributeSelectorTest, Re2_ReDoSResistance)
+    {
+        xmlNodePtr node = createNode("<test attr='aaaaaaaaaaaaaaaaaaaaaaaaaaaa!'/>");
+        AttributeSelector selector(AttributeSelector::Operator::Regex, "attr", "^(a+)+$", false);
+        EXPECT_FALSE(selector.matches(node));
+        freeNode(node);
+    }
+#endif
 }
