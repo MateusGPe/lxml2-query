@@ -1,6 +1,7 @@
 # lxml2-query: CSS Selector & XPath 3.1 Query Engine for libxml2
 
-[![CMake Multi-Platform CI](https://github.com/MateusGPe/lxml2-query/actions/workflows/cmake-single-platform.yml/badge.svg)](https://github.com/MateusGPe/lxml2-query/actions/workflows/cmake-single-platform.yml)
+[![CI](https://github.com/MateusGPe/lxml2-query/actions/workflows/ci.yml/badge.svg)](https://github.com/MateusGPe/lxml2-query/actions/workflows/ci.yml)
+[![DevSkim](https://github.com/MateusGPe/lxml2-query/actions/workflows/devskim.yml/badge.svg)](https://github.com/MateusGPe/lxml2-query/actions/workflows/devskim.yml)
 
 **lxml2-query** is a modern C++17 library that brings both **CSS Selectors** and **XPath 3.1 (HTML5 Profile)** querying to HTML and XML documents parsed by [libxml2](https://gitlab.gnome.org/GNOME/libxml2). Built upon the foundation of [Cascadia](https://github.com/andybalholm/cascadia) and inspired by [gumbo-query](https://github.com/lazytiger/gumbo-query/) for CSS selectors, and modeled after [goxpath](https://github.com/speedata/goxpath) and [helium](https://github.com/lestrrat-go/helium) for XPath 3.1, lxml2-query provides a single cohesive DOM surface (`Document`, `Node`, `QueryResult`) with UTF-8 support, intuitive DOM navigation, and strong safety bounds.
 
@@ -135,6 +136,9 @@ int main() {
 
 ## CSS Selector Reference
 
+> [!TIP]
+> For the complete CSS Selectors reference—including all pseudo-classes, namespace qualifiers, regex matching, UTF-8 escapes, resource limits, and spec gaps—see **[docs/css.md](docs/css.md)**.
+
 ### Basic Selectors
 
 | Selector | Description | Example |
@@ -210,6 +214,9 @@ int main() {
 ---
 
 ## XPath 3.1 Overview (HTML5 Profile)
+
+> [!TIP]
+> For the complete XPath 3.1 reference—including all axes, node tests, operators, `fn:*`/`math:*`/`map:*`/`array:*`/`xs:*` function signatures and arities, collations, `re2` regex caveats, limits, and spec gaps—see **[docs/xpath.md](docs/xpath.md)**.
 
 The XPath 3.1 module (`namespace lxml2::xpath`, guarded by `LXQ_HAS_XPATH3`) implements an HTML5-focused XPath 3.1 engine over `libxml2`:
 
