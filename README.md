@@ -10,7 +10,7 @@
 ## Key Features
 
 * **Dual Query Engines on One DOM:** Query `Document` and `Node` using CSS selectors (`Find`) or XPath 3.1 (`EvaluateXPath`, `FindXPath`), with clean compile-time separation (`LXML2_QUERY_XPATH3=ON/OFF`).
-* **HTML & XML Parsing:** Parse and query HTML documents (`parse`, `parseMemory`) and XML documents (`parseXml`, `parseXmlMemory`) via `libxml2`, respecting HTML ASCII case-insensitivity vs. XML case-sensitivity.
+* **HTML & XML Parsing:** Parse and query HTML documents (`parse`, `parseMemory`) and XML documents (`parseXml`, `parseXmlMemory`) via `libxml2`, respecting HTML ASCII case-insensitivity vs. XML case-sensitivity. Enable `-DLXML2_QUERY_HTML5=ON` (`LXQ_HAS_HTML5`) to use [lexbor](https://github.com/lexbor/lexbor) as a full WHATWG HTML5 parser backend for `parse`/`parseMemory` (including implied `<tbody>`/`<colgroup>`, `<head>`/`<body>`, foster-parenting, adoption agency, `<template>` fragment isolation, and SVG/MathML namespaces).
 * **Extensive CSS Selector Coverage:** Implements CSS level 1–4 selectors (plus select CSS5 draft pseudo-classes) including namespaces, universal, type, class, ID, attribute matchers, combinators, `:has()`, `:is()`, `:where()`, `:not()`, `:nth-child(... of S)`, and text regex pseudo-classes.
 * **HTML5-Profile XPath 3.1 Engine:** Supports all 13 XPath axes, `NameTest` (wildcards, prefixes, `Q{uri}local` EQNames), `KindTest`, FLWOR (`for`/`let`/`where`), `if`/`then`/`else`, `some`/`every`, `try`/`catch`, `map{}` & `array{}`/`[]`, inline functions & higher-order functions, arrow (`=>`), simple map (`!`), lookup (`?`), partial application, and `instance of`/`treat as`/`cast as`/`castable as`.
 * **Built-in XPath 3.1 Functions:** Includes `fn:*` (UTF-8 string functions, `re2`-backed `matches`/`replace`/`tokenize`, `jsoncons`-backed `parse-json`/`xml-to-json`, `utf8proc`-backed `normalize-unicode` & collations, `sort`, `fold-left`/`fold-right`, `for-each-pair`, `apply`, `deep-equal`), `math:*`, `map:*`, `array:*`, and `xs:*` constructors.
@@ -239,6 +239,8 @@ The XPath 3.1 module (`namespace lxml2::xpath`, guarded by `LXQ_HAS_XPATH3`) imp
   * [fast_float](https://github.com/fastfloat/fast_float) (v6.1.6)
   * [jsoncons](https://github.com/danielaparker/jsoncons) (v0.178.0)
   * [re2](https://github.com/google/re2) (2023-03-01)
+* **Optional HTML5 Dependency** *(only when `LXML2_QUERY_HTML5=ON`; automatically fetched via `CPM.cmake` if not already installed on the system)*:
+  * [lexbor](https://github.com/lexbor/lexbor) (v2.4.0)
 * **Test Dependency** *(automatically fetched by CMake when `LXML2_QUERY_TESTS=ON`)*:
   * [GoogleTest](https://github.com/google/googletest)
 
@@ -274,6 +276,9 @@ cd lxml2-query
 # Configure build (CSS + XPath 3.1)
 cmake -B build -DCMAKE_BUILD_TYPE=Release
 
+# Or configure with full WHATWG HTML5 parsing (lexbor -> libxml2 tree)
+# cmake -B build -DCMAKE_BUILD_TYPE=Release -DLXML2_QUERY_HTML5=ON
+
 # Or configure CSS-only build (zero extra dependencies beyond libxml2)
 # cmake -B build -DCMAKE_BUILD_TYPE=Release -DLXML2_QUERY_XPATH3=OFF
 
@@ -304,6 +309,7 @@ ctest --test-dir build --output-on-failure
 | Option | Default | Description |
 | :--- | :--- | :--- |
 | `LXML2_QUERY_XPATH3` | `ON` | Build the XPath 3.1 module (`LXQ_HAS_XPATH3`) |
+| `LXML2_QUERY_HTML5` | `OFF` | Use `lexbor` HTML5 parser backend in `Document::parse`/`parseMemory` (`LXQ_HAS_HTML5`) |
 | `LXML2_QUERY_PUBLIC_XPATH_DEPS` | `OFF` | Link XPath third-party dependencies publicly instead of privately |
 | `LXML2_QUERY_TESTS` | `OFF` | Build GoogleTest unit & E2E test suites |
 | `LXML2_QUERY_SANITIZE` | `OFF` | Enable Address and Undefined Behavior Sanitizers |
@@ -343,7 +349,7 @@ target_link_libraries(my_app PRIVATE lxml2-query::lxml2-query)
 
 ## License & Acknowledgments
 
-This project is licensed under the MIT License. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for third-party attribution and license notices.
+This project is licensed under the MIT License. All third-party dependencies use permissive, MIT-compatible licenses (`MIT`, `BSD-3-Clause`, `BSL-1.0`, and optional `Apache-2.0` for `lexbor` when `LXML2_QUERY_HTML5=ON`). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for third-party attribution, `NOTICE` text, and license compatibility details.
 
 * Built with [libxml2](https://gitlab.gnome.org/GNOME/libxml2).
 * CSS selector engine inspired by [gumbo-query](https://github.com/lazytiger/gumbo-query/) and [Cascadia](https://github.com/andybalholm/cascadia).

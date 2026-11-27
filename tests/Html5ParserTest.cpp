@@ -1,0 +1,130 @@
+#include <gtest/gtest.h>
+#include "Document.h"
+#include "Node.h"
+#include "QueryResult.h"
+#include <filesystem>
+#include <fstream>
+#include <string>
+
+namespace lxml2query
+{
+	TEST(Html5ParserTest, EmptyAndMissingFileReturnFalse)
+	{
+		Document doc;
+		EXPECT_FALSE(doc.parseMemory(""));
+		EXPECT_FALSE(doc.isValid());
+		EXPECT_FALSE(doc.parse("/nonexistent/path/html5_missing_file.html"));
+		EXPECT_FALSE(doc.isValid());
+	}
+
+	TEST(Html5ParserTest, XmlRemainsUnaffected)
+	{
+		Document doc;
+		ASSERT_TRUE(doc.parseXmlMemory("<table><tr><td>a</td></tr></table>"));
+		EXPECT_EQ(doc.Find("table > tr").size(), 1u);
+		EXPECT_EQ(doc.Find("table > tbody").size(), 0u);
+	}
+
+#ifdef LXQ_HAS_HTML5
+	TEST(Html5ParserTest, ImpliedTbodyAndColgroup)
+	{
+		Document doc;
+		ASSERT_TRUE(doc.parseMemory(
+			"<table><col span=\"1\"><col span=\"2\"><tr><td>a</td></tr><tr><td>b</td></tr></table>"));
+		EXPECT_EQ(doc.Find("table > colgroup > col").size(), 2u);
+		EXPECT_EQ(doc.Find("table > tbody").size(), 1u);
+		EXPECT_EQ(doc.Find("table > tbody > tr").size(), 2u);
+		EXPECT_EQ(doc.Find("table > tr").size(), 0u);
+	}
+
+	TEST(Html5ParserTest, ImpliedHeadAndBodyShell)
+	{
+		{
+			Document doc;
+			ASSERT_TRUE(doc.parseMemory("<p>Hello</p>"));
+			EXPECT_EQ(doc.Find("html > head").size(), 1u);
+			EXPECT_EQ(doc.Find("html > body > p").size(), 1u);
+			EXPECT_EQ(doc.Find("html > body > p").at(0)->Text(), "Hello");
+		}
+		{
+			Document doc;
+			ASSERT_TRUE(doc.parseMemory("<title>Hi</title>"));
+			EXPECT_EQ(doc.Find("html > head > title").size(), 1u);
+			EXPECT_EQ(doc.Find("html > body").size(), 1u);
+		}
+	}
+
+	TEST(Html5ParserTest, TableFosterParenting)
+	{
+		Document doc;
+		ASSERT_TRUE(doc.parseMemory("<table><div>foster</div><tr><td>1</td></tr></table>"));
+		EXPECT_EQ(doc.Find("body > div").size(), 1u);
+		EXPECT_EQ(doc.Find("body > div").at(0)->Text(), "foster");
+		EXPECT_EQ(doc.Find("table div").size(), 0u);
+		EXPECT_EQ(doc.Find("table > tbody > tr > td").size(), 1u);
+	}
+
+	TEST(Html5ParserTest, AdoptionAgencyFormatting)
+	{
+		Document doc;
+		ASSERT_TRUE(doc.parseMemory("<p><b>1<i>2</b>3</i></p>"));
+		EXPECT_EQ(doc.Find("p > b > i").size(), 1u);
+		EXPECT_EQ(doc.Find("p > i").size(), 1u);
+	}
+
+	TEST(Html5ParserTest, NonVoidSelfClosingHtmlTag)
+	{
+		Document doc;
+		ASSERT_TRUE(doc.parseMemory("<div><span/><b>bold</b></div>"));
+		EXPECT_EQ(doc.Find("div > span > b").size(), 1u);
+		EXPECT_EQ(doc.Find("div > span > b").at(0)->Text(), "bold");
+	}
+
+	TEST(Html5ParserTest, TemplateContentIsInertToQueries)
+	{
+		Document doc;
+		ASSERT_TRUE(doc.parseMemory(
+			"<template><div class=\"inside\">hidden</div></template><div class=\"outside\">visible</div>"));
+		EXPECT_EQ(doc.Find("template").size(), 1u);
+		EXPECT_TRUE(doc.Find("div.inside").empty());
+		EXPECT_EQ(doc.Find("div.outside").size(), 1u);
+		EXPECT_EQ(doc.Find("div.outside").at(0)->Text(), "visible");
+	}
+
+	TEST(Html5ParserTest, FileParsingWorks)
+	{
+		const auto tmpPath = std::filesystem::temp_directory_path() / "lxml2_query_html5_test.html";
+		{
+			std::ofstream out(tmpPath, std::ios::binary);
+			ASSERT_TRUE(out.is_open());
+			out << "<!DOCTYPE html><table><tr><td>cell</td></tr></table>";
+		}
+
+		Document doc;
+		const bool ok = doc.parse(tmpPath.string());
+		std::error_code ec;
+		std::filesystem::remove(tmpPath, ec);
+
+		ASSERT_TRUE(ok);
+		EXPECT_EQ(doc.Find("table > tbody > tr > td").size(), 1u);
+		EXPECT_EQ(doc.Find("table > tbody > tr > td").at(0)->Text(), "cell");
+	}
+
+#ifdef LXQ_HAS_XPATH3
+	TEST(Html5ParserTest, XPathForeignNamespacesAndTableTbody)
+	{
+		Document doc;
+		ASSERT_TRUE(doc.parseMemory(
+			"<table><tr><td>val</td></tr></table>"
+			"<svg><circle cx=\"1\"/></svg>"
+			"<math><mi>x</mi></math>"));
+
+		EXPECT_EQ(doc.FindXPath("//table/tbody/tr/td").size(), 1u);
+		EXPECT_EQ(doc.EvaluateXPath("string(namespace-uri(//*:svg))").stringValue(), "http://www.w3.org/2000/svg");
+		EXPECT_EQ(doc.EvaluateXPath("string(namespace-uri(//*:math))").stringValue(), "http://www.w3.org/1998/Math/MathML");
+		EXPECT_EQ(doc.FindXPath("//Q{http://www.w3.org/2000/svg}circle").size(), 1u);
+		EXPECT_EQ(doc.FindXPath("//Q{http://www.w3.org/1998/Math/MathML}mi").size(), 1u);
+	}
+#endif
+#endif
+} // namespace lxml2query

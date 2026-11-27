@@ -1,5 +1,8 @@
 #include "Document.h"
 #include "Exceptions.h"
+#ifdef LXQ_HAS_HTML5
+#include "Html5Parser.h"
+#endif
 #ifdef LXQ_HAS_XPATH3
 #include "xpath/XPathParser.h"
 #endif
@@ -28,10 +31,14 @@ bool finalizeDocument(DocPtr &htmldoc, xmlNodePtr &root, xmlDocPtr rawDoc) noexc
 
 bool Document::parse(std::string_view input)
 {
+#ifdef LXQ_HAS_HTML5
+	return finalizeDocument(htmldoc_, root_, lxml2::parseHtml5FileToXmlDoc(input));
+#else
 	std::string filename(input);
 	return finalizeDocument(htmldoc_, root_,
 							htmlReadFile(filename.c_str(), "UTF-8",
 										 HTML_PARSE_NOBLANKS | HTML_PARSE_COMPACT | HTML_PARSE_NOERROR | HTML_PARSE_NOWARNING | HTML_PARSE_NONET));
+#endif
 }
 
 bool Document::parseMemory(std::string_view input)
@@ -41,9 +48,13 @@ bool Document::parseMemory(std::string_view input)
 		return false;
 	}
 
+#ifdef LXQ_HAS_HTML5
+	return finalizeDocument(htmldoc_, root_, lxml2::parseHtml5MemoryToXmlDoc(input));
+#else
 	return finalizeDocument(htmldoc_, root_,
 							htmlReadMemory(input.data(), static_cast<int>(input.length()), nullptr, "UTF-8",
 										   HTML_PARSE_NOBLANKS | HTML_PARSE_COMPACT | HTML_PARSE_NOERROR | HTML_PARSE_NOWARNING | HTML_PARSE_NONET));
+#endif
 }
 
 bool Document::parseXml(std::string_view input)

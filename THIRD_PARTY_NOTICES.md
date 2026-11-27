@@ -58,3 +58,44 @@ SOFTWARE.
 
 - CSS selector engine semantics and test vectors are derived in part from `andybalholm/cascadia` (BSD-3-Clause).
 - Underlying XML/HTML DOM parsing and tree structures are provided by `libxml2` (MIT License).
+
+---
+
+## 4. `lexbor/lexbor` (Apache-2.0)
+
+- Optional WHATWG HTML5 parsing backend when built with `-DLXML2_QUERY_HTML5=ON` (`LXQ_HAS_HTML5`) is provided by `lexbor` (Apache License 2.0). When distributing binaries built with `LXML2_QUERY_HTML5=ON`, retain the `NOTICE` below per Apache-2.0 §4:
+
+```text
+   Lexbor.
+
+   Copyright 2018-2020 Alexander Borisov
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+```
+
+---
+
+## 5. Summary of Build Dependency Licenses
+
+All dependencies are permissively licensed and compatible with `lxml2-query` (MIT):
+
+| Dependency | License | Enabled When |
+| :--- | :--- | :--- |
+| `libxml2` | MIT | Always |
+| `utf8proc` | MIT | `LXML2_QUERY_XPATH3=ON` (default) |
+| `fast_float` | Apache-2.0 / MIT / BSL-1.0 | `LXML2_QUERY_XPATH3=ON` (default) |
+| `jsoncons` | Boost Software License 1.0 | `LXML2_QUERY_XPATH3=ON` (default) |
+| `re2` | BSD-3-Clause | `LXML2_QUERY_XPATH3=ON` or `LXML2_QUERY_CSS_RE2=ON` |
+| `lexbor` | Apache-2.0 | `LXML2_QUERY_HTML5=ON` (default `OFF`) |
+
+> **Note on Apache-2.0:** Apache-2.0 is compatible with MIT and GPLv3, but not GPLv2-only downstream projects. Keeping `LXML2_QUERY_HTML5=OFF` by default avoids pulling Apache-2.0 into builds that do not opt in.
