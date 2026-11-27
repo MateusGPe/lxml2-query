@@ -1,26 +1,23 @@
 #include "css/TextSelector.h"
+#include "RegexEngine.h"
 #include "Node.h"
 #include "Exceptions.h"
+#ifdef LXQ_CSS_USE_RE2
+#include <re2/re2.h>
+#endif
 
 TextSelector::TextSelector(Operator _operator, std::string_view value)
 	: value_(value), operator_(_operator)
 {
 	if (operator_ == Operator::Matches || operator_ == Operator::MatchesOwn)
 	{
-		if (value.length() > 512)
-		{
-			throw lxml2::InvalidSelectorException("Regex pattern exceeds maximum allowed length of 512 characters");
-		}
-		try
-		{
-			regex_ = std::regex(std::string(value), std::regex::ECMAScript);
-		}
-		catch (const std::regex_error &e)
-		{
-			throw lxml2::InvalidSelectorException(std::string("Invalid regular expression '") + std::string(value) + "': " + e.what());
-		}
+		regex_ = lxml2::css::compileRegex(value, false);
 	}
 }
+
+#ifdef LXQ_CSS_USE_RE2
+TextSelector::~TextSelector() = default;
+#endif
 
 bool TextSelector::matches(xmlNodePtr node) const
 {
@@ -41,19 +38,33 @@ bool TextSelector::matches(xmlNodePtr node) const
 	case Operator::Matches:
 	{
 		text = NodeText(node);
+#ifdef LXQ_CSS_USE_RE2
+		if (regex_)
+		{
+			return lxml2::css::matchRegex(*regex_, text);
+		}
+#else
 		if (regex_.has_value())
 		{
-			return std::regex_search(text, *regex_);
+			return lxml2::css::matchRegex(*regex_, text);
 		}
+#endif
 		return false;
 	}
 	case Operator::MatchesOwn:
 	{
 		text = NodeOwnText(node);
+#ifdef LXQ_CSS_USE_RE2
+		if (regex_)
+		{
+			return lxml2::css::matchRegex(*regex_, text);
+		}
+#else
 		if (regex_.has_value())
 		{
-			return std::regex_search(text, *regex_);
+			return lxml2::css::matchRegex(*regex_, text);
 		}
+#endif
 		return false;
 	}
 	default:

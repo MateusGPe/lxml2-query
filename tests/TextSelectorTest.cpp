@@ -104,4 +104,23 @@ namespace lxml2query
         TextSelector selector(TextSelector::Operator::Contains, "test");
         EXPECT_FALSE(selector.matches(nullptr));
     }
+
+#ifdef LXQ_CSS_USE_RE2
+    TEST(TextSelectorTest, Re2_MatchesAndEcmascriptCompat)
+    {
+        xmlNodePtr node = createNode("<div>hello <span>42</span></div>");
+
+        TextSelector direct(TextSelector::Operator::Matches, "(?i)HELLO\\s+(?P<n>\\d+)");
+        EXPECT_TRUE(direct.matches(node));
+
+        TextSelector ecmaNamed(TextSelector::Operator::MatchesOwn, "^\\u0068ello(?<sp>[^])$");
+        EXPECT_TRUE(ecmaNamed.matches(node));
+
+        EXPECT_THROW(
+            TextSelector(TextSelector::Operator::Matches, "(a)\\1"),
+            lxml2::InvalidSelectorException);
+
+        freeNode(node);
+    }
+#endif
 }

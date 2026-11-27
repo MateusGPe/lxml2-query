@@ -1,6 +1,10 @@
 #include "css/AttributeSelector.h"
+#include "RegexEngine.h"
 #include "Node.h"
 #include "Exceptions.h"
+#ifdef LXQ_CSS_USE_RE2
+#include <re2/re2.h>
+#endif
 #include <iomanip>
 #include <sstream>
 
@@ -19,25 +23,13 @@ AttributeSelector::AttributeSelector(Operator _operator, std::string_view key, s
 {
     if (operator_ == Operator::Regex)
     {
-        if (value.length() > 512)
-        {
-            throw lxml2::InvalidSelectorException("Regex pattern exceeds maximum allowed length of 512 characters");
-        }
-        try
-        {
-            auto flags = std::regex::ECMAScript;
-            if (icase_)
-            {
-                flags |= std::regex::icase;
-            }
-            regex_ = std::regex(std::string(value), flags);
-        }
-        catch (const std::regex_error &e)
-        {
-            throw lxml2::InvalidSelectorException(std::string("Invalid regular expression '") + std::string(value) + "': " + e.what());
-        }
+        regex_ = lxml2::css::compileRegex(value, icase_);
     }
 }
+
+#ifdef LXQ_CSS_USE_RE2
+AttributeSelector::~AttributeSelector() = default;
+#endif
 
 bool AttributeSelector::matches(xmlNodePtr node) const
 {
@@ -104,10 +96,17 @@ bool AttributeSelector::matches(xmlNodePtr node) const
         case Operator::SubString:
             return value.find(value_) != std::string::npos;
         case Operator::Regex:
+#ifdef LXQ_CSS_USE_RE2
+            if (regex_)
+            {
+                return lxml2::css::matchRegex(*regex_, value);
+            }
+#else
             if (regex_.has_value())
             {
-                return std::regex_search(value, *regex_);
+                return lxml2::css::matchRegex(*regex_, value);
             }
+#endif
             return false;
         default:
             return false;

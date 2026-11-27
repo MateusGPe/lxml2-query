@@ -33,7 +33,7 @@
 ### Error Handling
 
 * **`lxml2::ParseException`**: Thrown on invalid selector syntax, unsupported pseudo-classes, empty selectors, or exceeding `MAX_SELECTOR_LENGTH` / `MAX_RECURSION_DEPTH`. Exposes `offset()` (0-based byte offset in the selector string).
-* **`lxml2::InvalidSelectorException`**: Thrown when an attribute or text regex pattern exceeds `MAX_REGEX_LENGTH` or fails `std::regex` compilation (`std::regex_error`).
+* **`lxml2::InvalidSelectorException`**: Thrown when an attribute or text regex pattern exceeds `MAX_REGEX_LENGTH`, fails regex compilation (`std::regex_error` or RE2 error), or uses unsupported ECMAScript constructs (backreferences, lookarounds) when `LXQ_CSS_USE_RE2` is enabled.
 * **`lxml2::DocumentException`**: Thrown when calling `Document::Find` on an uninitialized/invalid `Document`.
 
 ---
@@ -174,7 +174,12 @@ Defined in [Parser.h](file:///c:/Users/gu255518/lxml2-query/include/css/Parser.h
 ## Caveats & Behavioral Notes
 
 1. **Tag and attribute names are always matched ASCII case-insensitively**, even when the document was parsed with `Document::parseXml` / `Document::parseXmlMemory`. If you need strict XML case-sensitivity for tag or attribute names, use XPath (`EvaluateXPath` / `FindXPath`).
-2. **Regex engine (`std::regex`)**: CSS regex selectors (`[attr#=/regex/]`, `:matches()`, `:matches-own()`) use C++ `std::regex` with `std::regex::ECMAScript`, whereas XPath uses Google `re2`. Avoid catastrophic backtracking patterns in untrusted CSS regexes.
+2. **Regex engine (`std::regex` / optional `re2`)**: By default, CSS regex selectors (`[attr#=/regex/]`, `:matches()`, `:matches-own()`) use C++ `std::regex` with `std::regex::ECMAScript` (avoid catastrophic backtracking patterns in untrusted CSS regexes). Configuring CMake with `-DLXML2_QUERY_CSS_RE2=ON` (defining `LXQ_CSS_USE_RE2`) switches CSS regexes to Google `re2` for guaranteed linear-time matching:
+   * **Autodetected ECMAScript translations**: Exclusive ECMAScript syntax (`\uXXXX`, `\u{...}`, `\cX`, `(?<name>...)`, `[]`, `[^]`) is automatically translated to RE2 syntax; patterns without these constructs are passed directly to RE2.
+   * **Unsupported RE2 constructs & workarounds**: Because RE2 uses a finite-automata engine (no backtracking), **backreferences** (`\1`–`\9`), **lookahead/lookbehind assertions** (`(?=...)`, `(?!...)`, `(?<=...)`, `(?<!...)`), and **possessive quantifiers** (`*+`, `++`, `?+`) are not supported and throw `lxml2::InvalidSelectorException` (and counted repetitions `{n,m}` are capped at `1000` by RE2).
+     * *Lookaround workarounds*: Combine multiple CSS selectors or `:not(...)` instead of a single regex lookaround — for example, `[attr#=/^foo/]:not([attr#=/foobar/])` instead of `^foo(?!bar)`, or `[attr#=/a/][attr#=/b/]` instead of `(?=.*a)(?=.*b)`.
+     * *Backreference workarounds*: Match the outer structure with RE2 (e.g. `[attr#=/^(\w+)-(\w+)$/]`) and check equality of captured values in C++ on the returned `QueryResult`.
+     * *Possessive quantifier workarounds*: Replace `x*+`, `x++`, `x?+` with standard `x*`, `x+`, `x?` (RE2 already executes in linear time without backtracking).
 3. **Document order & deduplication**: `Document::Find`, `Node::Find`, and `QueryResult::Find` return `QueryResult` with deduplicated elements in traversal order.
 4. **`:has()` scoping**: Relative selectors inside `:has(...)` (such as `:has(> li)` or `:has(+ p)`) are evaluated relative to the candidate element, while `:scope` inside `:has(...)` still refers to the outer query's scope node.
 
