@@ -35,6 +35,7 @@ find_lto(CXX)
 option(LXML2_QUERY_XPATH3 "Build XPath 3.1 module" ON)
 option(LXML2_QUERY_PUBLIC_XPATH_DEPS "Link XPath third-party dependencies publicly" OFF)
 option(LXML2_QUERY_CSS_RE2 "Use RE2 instead of std::regex in CSS selectors" OFF)
+option(LXML2_QUERY_HTML5 "Use lexbor HTML5 parser backend in Document::parse/parseMemory" OFF)
 
 set(LXQ_SOURCES
   ${PROJECT_SOURCE_DIR}/Document.cpp
@@ -70,6 +71,11 @@ if(LXML2_QUERY_XPATH3)
     ${PROJECT_SOURCE_DIR}/xpath/XPathFunctionsCollections.cpp)
 endif()
 
+if(LXML2_QUERY_HTML5)
+  list(APPEND LXQ_SOURCES
+    ${PROJECT_SOURCE_DIR}/Html5Parser.cpp)
+endif()
+
 add_library(${PROJECT_NAME} ${LXQ_SOURCES})
 
 if(LXML2_QUERY_XPATH3)
@@ -77,6 +83,9 @@ if(LXML2_QUERY_XPATH3)
 endif()
 if(LXML2_QUERY_CSS_RE2)
   target_compile_definitions(${PROJECT_NAME} PUBLIC LXQ_CSS_USE_RE2)
+endif()
+if(LXML2_QUERY_HTML5)
+  target_compile_definitions(${PROJECT_NAME} PUBLIC LXQ_HAS_HTML5)
 endif()
 
 target_compile_features(${PROJECT_NAME} PUBLIC cxx_std_17)
@@ -297,6 +306,32 @@ if(LXML2_QUERY_XPATH3 OR LXML2_QUERY_CSS_RE2)
     target_link_libraries(${PROJECT_NAME} ${LXQ_XPATH_DEP_LINK} re2::re2)
   elseif(TARGET re2)
     target_link_libraries(${PROJECT_NAME} ${LXQ_XPATH_DEP_LINK} re2)
+  endif()
+endif()
+
+if(LXML2_QUERY_HTML5)
+  find_package(lexbor QUIET)
+  if(NOT TARGET lexbor::lexbor_static AND NOT TARGET lexbor_static AND NOT TARGET lexbor)
+    CPMAddPackage(
+      NAME lexbor
+      GITHUB_REPOSITORY lexbor/lexbor
+      GIT_TAG v2.4.0
+      GIT_SHALLOW TRUE
+      OPTIONS
+        "LEXBOR_BUILD_SHARED OFF"
+        "LEXBOR_BUILD_STATIC ON"
+        "LEXBOR_BUILD_TESTS OFF"
+        "LEXBOR_BUILD_EXAMPLES OFF"
+    )
+  endif()
+  if(TARGET lexbor_static)
+    target_link_libraries(${PROJECT_NAME} PRIVATE lexbor_static)
+    target_compile_definitions(${PROJECT_NAME} PRIVATE LEXBOR_STATIC)
+  elseif(TARGET lexbor::lexbor_static)
+    target_link_libraries(${PROJECT_NAME} PRIVATE lexbor::lexbor_static)
+    target_compile_definitions(${PROJECT_NAME} PRIVATE LEXBOR_STATIC)
+  elseif(TARGET lexbor)
+    target_link_libraries(${PROJECT_NAME} PRIVATE lexbor)
   endif()
 endif()
 
