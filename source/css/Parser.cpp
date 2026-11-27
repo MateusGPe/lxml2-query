@@ -377,8 +377,6 @@ SelectorPtr SelectorParser::ParseRelativeSelectorList()
     std::string_view raw = ReadParenthesizedContent();
     auto parts = splitTopLevelCommas(raw);
     std::vector<UnarySelector::HasBranch> branches;
-    bool allSimpleDescendant = true;
-    SelectorPtr simpleCombined = nullptr;
 
     for (std::string_view part : parts)
     {
@@ -397,38 +395,19 @@ SelectorPtr SelectorParser::ParseRelativeSelectorList()
             comb = sub.lx_.CurrentChar();
             sub.lx_.ConsumeChar();
             sub.lx_.SkipSpaceCmts();
-            allSimpleDescendant = false;
         }
 
-        SelectorPtr first = sub.ParseSimpleSelectorSequence();
-        SelectorPtr full = sub.ParseSelectorChain(first);
+        SelectorPtr scopeSel = std::make_shared<TagSelector>(TagSelector::Operator::Scope);
+        SelectorPtr anchorFirst = sub.ParseSimpleSelectorSequence();
+        SelectorPtr anchoredRoot = makeCombinatorSelector(comb, scopeSel, anchorFirst, lx_.GetOffset());
+        SelectorPtr anchoredFull = sub.ParseSelectorChain(anchoredRoot);
         sub.lx_.SkipSpaceCmts();
         if (sub.lx_.HasRemaining())
         {
             throw lxml2::ParseException("Unexpected trailing tokens in :has() selector", lx_.GetOffset());
         }
 
-        SelectorPtr scopeSel = std::make_shared<TagSelector>(TagSelector::Operator::Scope);
-        SelectorParser anchorSub(trimmed, depth_);
-        anchorSub.lx_.SkipSpaceCmts();
-        if (anchorSub.lx_.IsAnyOf('>', '+', '~'))
-        {
-            anchorSub.lx_.ConsumeChar();
-            anchorSub.lx_.SkipSpaceCmts();
-        }
-        SelectorPtr anchorFirst = anchorSub.ParseSimpleSelectorSequence();
-        SelectorPtr anchoredRoot = makeCombinatorSelector(comb, scopeSel, anchorFirst, lx_.GetOffset());
-        SelectorPtr anchoredFull = anchorSub.ParseSelectorChain(anchoredRoot);
-
-        branches.push_back(UnarySelector::HasBranch{comb, anchoredFull, std::string(trimmed)});
-        simpleCombined = simpleCombined
-                             ? std::make_shared<BinarySelector>(BinarySelector::Operator::Union, simpleCombined, full)
-                             : full;
-    }
-
-    if (allSimpleDescendant && branches.size() == 1 && branches[0].selector)
-    {
-        return std::make_shared<UnarySelector>(std::move(branches));
+        branches.push_back(UnarySelector::HasBranch{comb, std::move(anchoredFull), std::string(trimmed)});
     }
 
     return std::make_shared<UnarySelector>(std::move(branches));

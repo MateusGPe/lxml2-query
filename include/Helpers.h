@@ -182,15 +182,13 @@
 
 [[nodiscard]] inline bool IsEqualElement(xmlNodePtr node1, xmlNodePtr node2)
 {
-    if (!node1 || !node2)
+    if (!node1 || !node2 || node1->name == nullptr || node2->name == nullptr)
     {
         return false;
     }
-    if (node1->name == nullptr || node2->name == nullptr)
-    {
-        return false;
-    }
-    return getLowerElementName(node1) == getLowerElementName(node2);
+    return asciiEqualCaseInsensitive(
+        reinterpret_cast<const char *>(node1->name),
+        reinterpret_cast<const char *>(node2->name));
 }
 
 [[nodiscard]] inline bool IsEqualElement(xmlNodePtr node1, std::string_view name)
@@ -199,7 +197,7 @@
     {
         return false;
     }
-    return toLower(normalizeHtmlText(reinterpret_cast<const char *>(node1->name))) == name;
+    return asciiEqualCaseInsensitive(reinterpret_cast<const char *>(node1->name), name);
 }
 
 [[nodiscard]] inline bool NodeIsOnlyChild(xmlNodePtr node, bool ofType)

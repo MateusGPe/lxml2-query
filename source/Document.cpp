@@ -6,23 +6,32 @@
 #include <climits>
 #include <limits>
 
-bool Document::parse(std::string_view input)
+namespace
 {
-	std::string filename(input);
-	htmldoc_.reset(htmlReadFile(filename.c_str(), "UTF-8",
-								HTML_PARSE_NOBLANKS | HTML_PARSE_COMPACT | HTML_PARSE_NOERROR | HTML_PARSE_NOWARNING | HTML_PARSE_NONET));
-
-	if (htmldoc_)
+template <typename DocPtr>
+bool finalizeDocument(DocPtr &htmldoc, xmlNodePtr &root, xmlDocPtr rawDoc) noexcept
+{
+	htmldoc.reset(rawDoc);
+	if (htmldoc)
 	{
-		root_ = xmlDocGetRootElement(htmldoc_.get());
-		if (root_)
+		root = xmlDocGetRootElement(htmldoc.get());
+		if (root)
 		{
 			return true;
 		}
-		htmldoc_.reset();
+		htmldoc.reset();
 	}
-	root_ = nullptr;
+	root = nullptr;
 	return false;
+}
+} // namespace
+
+bool Document::parse(std::string_view input)
+{
+	std::string filename(input);
+	return finalizeDocument(htmldoc_, root_,
+							htmlReadFile(filename.c_str(), "UTF-8",
+										 HTML_PARSE_NOBLANKS | HTML_PARSE_COMPACT | HTML_PARSE_NOERROR | HTML_PARSE_NOWARNING | HTML_PARSE_NONET));
 }
 
 bool Document::parseMemory(std::string_view input)
@@ -32,39 +41,17 @@ bool Document::parseMemory(std::string_view input)
 		return false;
 	}
 
-	htmldoc_.reset(htmlReadMemory(input.data(), static_cast<int>(input.length()), nullptr, "UTF-8",
-								  HTML_PARSE_NOBLANKS | HTML_PARSE_COMPACT | HTML_PARSE_NOERROR | HTML_PARSE_NOWARNING | HTML_PARSE_NONET));
-
-	if (htmldoc_)
-	{
-		root_ = xmlDocGetRootElement(htmldoc_.get());
-		if (root_)
-		{
-			return true;
-		}
-		htmldoc_.reset();
-	}
-	root_ = nullptr;
-	return false;
+	return finalizeDocument(htmldoc_, root_,
+							htmlReadMemory(input.data(), static_cast<int>(input.length()), nullptr, "UTF-8",
+										   HTML_PARSE_NOBLANKS | HTML_PARSE_COMPACT | HTML_PARSE_NOERROR | HTML_PARSE_NOWARNING | HTML_PARSE_NONET));
 }
 
 bool Document::parseXml(std::string_view input)
 {
 	std::string filename(input);
-	htmldoc_.reset(xmlReadFile(filename.c_str(), "UTF-8",
-							   XML_PARSE_NOBLANKS | XML_PARSE_COMPACT | XML_PARSE_NOERROR | XML_PARSE_NOWARNING | XML_PARSE_NONET | XML_PARSE_NODICT));
-
-	if (htmldoc_)
-	{
-		root_ = xmlDocGetRootElement(htmldoc_.get());
-		if (root_)
-		{
-			return true;
-		}
-		htmldoc_.reset();
-	}
-	root_ = nullptr;
-	return false;
+	return finalizeDocument(htmldoc_, root_,
+							xmlReadFile(filename.c_str(), "UTF-8",
+										XML_PARSE_NOBLANKS | XML_PARSE_COMPACT | XML_PARSE_NOERROR | XML_PARSE_NOWARNING | XML_PARSE_NONET | XML_PARSE_NODICT));
 }
 
 bool Document::parseXmlMemory(std::string_view input)
@@ -74,20 +61,9 @@ bool Document::parseXmlMemory(std::string_view input)
 		return false;
 	}
 
-	htmldoc_.reset(xmlReadMemory(input.data(), static_cast<int>(input.length()), nullptr, "UTF-8",
-								 XML_PARSE_NOBLANKS | XML_PARSE_COMPACT | XML_PARSE_NOERROR | XML_PARSE_NOWARNING | XML_PARSE_NONET | XML_PARSE_NODICT));
-
-	if (htmldoc_)
-	{
-		root_ = xmlDocGetRootElement(htmldoc_.get());
-		if (root_)
-		{
-			return true;
-		}
-		htmldoc_.reset();
-	}
-	root_ = nullptr;
-	return false;
+	return finalizeDocument(htmldoc_, root_,
+							xmlReadMemory(input.data(), static_cast<int>(input.length()), nullptr, "UTF-8",
+										  XML_PARSE_NOBLANKS | XML_PARSE_COMPACT | XML_PARSE_NOERROR | XML_PARSE_NOWARNING | XML_PARSE_NONET | XML_PARSE_NODICT));
 }
 
 QueryResult Document::Find(std::string_view strsel) const
@@ -119,6 +95,10 @@ lxml2::xpath::XdmValue Document::EvaluateXPath(const lxml2::xpath::XPathExprPtr 
 	if (!htmldoc_ || !root_)
 	{
 		throw lxml2::DocumentException("Document not initialized");
+	}
+	if (!expr)
+	{
+		throw lxml2::XPathException("XPath expression is null", "XPTY0004");
 	}
 	lxml2::xpath::XPathContext ctx(lxml2::xpath::NodeHandle::fromDoc(htmldoc_.get()));
 	return expr->evaluate(ctx);

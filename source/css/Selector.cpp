@@ -38,28 +38,28 @@ Selector::NodeList Selector::MatchAllOrdered(xmlNodePtr node) const
 	return result;
 }
 
-void Selector::matchAllInto(xmlNodePtr node, NodeList &nodes, std::unordered_set<xmlNodePtr> &seen) const
+namespace
 {
-	if (node == nullptr)
+template <typename Visitor>
+void traverseElements(xmlNodePtr root, const Selector &sel, Visitor &&visit)
+{
+	if (root == nullptr)
 	{
 		return;
 	}
 
 	std::vector<xmlNodePtr> stack;
 	stack.reserve(256);
-	stack.push_back(node);
+	stack.push_back(root);
 
 	while (!stack.empty())
 	{
 		xmlNodePtr current = stack.back();
 		stack.pop_back();
 
-		if (matches(current, node))
+		if (sel.matches(current, root))
 		{
-			if (seen.insert(current).second)
-			{
-				nodes.push_back(current);
-			}
+			visit(current);
 		}
 
 		if (current->type == XML_ELEMENT_NODE)
@@ -79,37 +79,21 @@ void Selector::matchAllInto(xmlNodePtr node, NodeList &nodes, std::unordered_set
 		}
 	}
 }
+} // namespace
+
+void Selector::matchAllInto(xmlNodePtr node, NodeList &nodes, std::unordered_set<xmlNodePtr> &seen) const
+{
+	traverseElements(node, *this, [&](xmlNodePtr current) {
+		if (seen.insert(current).second)
+		{
+			nodes.push_back(current);
+		}
+	});
+}
 
 void Selector::matchAllInto(xmlNodePtr node, NodeSet &nodes) const
 {
-	if (node == nullptr)
-	{
-		return;
-	}
-
-	std::vector<xmlNodePtr> stack;
-	stack.reserve(256);
-	stack.push_back(node);
-
-	while (!stack.empty())
-	{
-		xmlNodePtr current = stack.back();
-		stack.pop_back();
-
-		if (matches(current, node))
-		{
-			nodes.insert(current);
-		}
-
-		if (current->type == XML_ELEMENT_NODE)
-		{
-			for (xmlNodePtr child = current->children; child != nullptr; child = child->next)
-			{
-				if (child->type == XML_ELEMENT_NODE)
-				{
-					stack.push_back(child);
-				}
-			}
-		}
-	}
+	traverseElements(node, *this, [&](xmlNodePtr current) {
+		nodes.insert(current);
+	});
 }

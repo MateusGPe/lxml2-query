@@ -29,6 +29,12 @@ CompiledRegex compileRegex(std::string_view pattern, bool icase);
 
 /** Returns true if @p text partially matches @p regex. */
 bool matchRegex(const re2::RE2 &regex, std::string_view text);
+
+template <typename RegexHolder>
+inline bool matchOptionalRegex(const RegexHolder &regex, std::string_view text)
+{
+    return regex ? matchRegex(*regex, text) : false;
+}
 #else
 using CompiledRegex = std::regex;
 
@@ -37,6 +43,12 @@ CompiledRegex compileRegex(std::string_view pattern, bool icase);
 
 /** Returns true if @p text partially matches @p regex. */
 bool matchRegex(const std::regex &regex, std::string_view text);
+
+template <typename RegexHolder>
+inline bool matchOptionalRegex(const RegexHolder &regex, std::string_view text)
+{
+    return regex.has_value() ? matchRegex(*regex, text) : false;
+}
 #endif
 
 } // namespace lxml2::css

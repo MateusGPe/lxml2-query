@@ -1,5 +1,6 @@
 #include "RegexEngine.h"
 #include "Exceptions.h"
+#include "Helpers.h"
 
 #ifdef LXQ_CSS_USE_RE2
 #include <re2/re2.h>
@@ -18,14 +19,9 @@ bool isHexDigit(char c) noexcept
     return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
 }
 
-bool isAsciiAlpha(char c) noexcept
-{
-    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
-}
-
 bool isIdentChar(char c) noexcept
 {
-    return isAsciiAlpha(c) || (c >= '0' && c <= '9') || c == '_';
+    return isAsciiAlnum(c) || c == '_';
 }
 
 bool hasExclusiveEcmascriptFeatures(std::string_view pattern)
