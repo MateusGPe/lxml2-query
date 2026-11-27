@@ -266,6 +266,10 @@ namespace lxml2query
 		auto val = doc.EvaluateXPath("xs:integer(//item) + $offset", ctx);
 		ASSERT_EQ(val.size(), 1u);
 		EXPECT_EQ(val[0].asAtomic().asInteger(), 50);
+
+		lxml2::xpath::XPathExprPtr nullExpr;
+		EXPECT_THROW((void)doc.EvaluateXPath(nullExpr), lxml2::XPathException);
+		EXPECT_THROW((void)doc.FindXPath(nullExpr), lxml2::XPathException);
 	}
 #endif
 } // namespace lxml2query

@@ -25,33 +25,69 @@ const xmlNs &getImplicitXmlNs() noexcept
 
 void collectDescendants(xmlNodePtr parent, std::vector<NodeHandle> &out)
 {
-    for (xmlNodePtr child = parent->children; child != nullptr; child = child->next)
+    if (parent == nullptr)
     {
-        NodeHandle h = NodeHandle::fromNode(child);
+        return;
+    }
+    std::vector<xmlNodePtr> stack;
+    for (xmlNodePtr child = parent->last; child != nullptr; child = child->prev)
+    {
+        stack.push_back(child);
+    }
+    while (!stack.empty())
+    {
+        xmlNodePtr cur = stack.back();
+        stack.pop_back();
+        NodeHandle h = NodeHandle::fromNode(cur);
         if (h.isValid())
         {
             out.push_back(h);
         }
-        if (child->type == XML_ELEMENT_NODE)
+        if (cur->type == XML_ELEMENT_NODE)
         {
-            collectDescendants(child, out);
+            for (xmlNodePtr child = cur->last; child != nullptr; child = child->prev)
+            {
+                stack.push_back(child);
+            }
         }
     }
 }
 
 void collectDescendantsReverse(xmlNodePtr parent, std::vector<NodeHandle> &out)
 {
-    xmlNodePtr last = parent->last;
-    for (xmlNodePtr child = last; child != nullptr; child = child->prev)
+    if (parent == nullptr)
     {
-        if (child->type == XML_ELEMENT_NODE)
+        return;
+    }
+    struct Frame
+    {
+        xmlNodePtr node;
+        bool expanded;
+    };
+    std::vector<Frame> stack;
+    for (xmlNodePtr child = parent->children; child != nullptr; child = child->next)
+    {
+        stack.push_back({child, false});
+    }
+    while (!stack.empty())
+    {
+        Frame frame = stack.back();
+        stack.pop_back();
+        if (frame.expanded || frame.node->type != XML_ELEMENT_NODE)
         {
-            collectDescendantsReverse(child, out);
+            NodeHandle h = NodeHandle::fromNode(frame.node);
+            if (h.isValid())
+            {
+                out.push_back(h);
+            }
         }
-        NodeHandle h = NodeHandle::fromNode(child);
-        if (h.isValid())
+        else
         {
-            out.push_back(h);
+            stack.push_back({frame.node, true});
+            for (xmlNodePtr child = frame.node->children; child != nullptr; child = child->next)
+            {
+                stack.push_back({child, false});
+            }
         }
     }
 }

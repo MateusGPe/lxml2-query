@@ -36,37 +36,9 @@ bool TextSelector::matches(xmlNodePtr node) const
 		text = normalizeHtmlText(NodeOwnText(node));
 		break;
 	case Operator::Matches:
-	{
-		text = NodeText(node);
-#ifdef LXQ_CSS_USE_RE2
-		if (regex_)
-		{
-			return lxml2::css::matchRegex(*regex_, text);
-		}
-#else
-		if (regex_.has_value())
-		{
-			return lxml2::css::matchRegex(*regex_, text);
-		}
-#endif
-		return false;
-	}
+		return lxml2::css::matchOptionalRegex(regex_, NodeText(node));
 	case Operator::MatchesOwn:
-	{
-		text = NodeOwnText(node);
-#ifdef LXQ_CSS_USE_RE2
-		if (regex_)
-		{
-			return lxml2::css::matchRegex(*regex_, text);
-		}
-#else
-		if (regex_.has_value())
-		{
-			return lxml2::css::matchRegex(*regex_, text);
-		}
-#endif
-		return false;
-	}
+		return lxml2::css::matchOptionalRegex(regex_, NodeOwnText(node));
 	default:
 		return false;
 	}

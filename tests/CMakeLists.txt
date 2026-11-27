@@ -35,9 +35,11 @@ if(LXML2_QUERY_TESTS)
 
   if(WIN32 AND CMAKE_VERSION VERSION_GREATER_EQUAL "3.21")
     add_custom_command(TARGET lxml2-query-test POST_BUILD
-      COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        $<TARGET_RUNTIME_DLLS:lxml2-query-test>
-        $<TARGET_FILE_DIR:lxml2-query-test>
+      COMMAND $<$<BOOL:$<TARGET_RUNTIME_DLLS:lxml2-query-test>>:${CMAKE_COMMAND}>
+              $<$<BOOL:$<TARGET_RUNTIME_DLLS:lxml2-query-test>>:-E>
+              $<$<BOOL:$<TARGET_RUNTIME_DLLS:lxml2-query-test>>:copy_if_different>
+              $<TARGET_RUNTIME_DLLS:lxml2-query-test>
+              $<$<BOOL:$<TARGET_RUNTIME_DLLS:lxml2-query-test>>:$<TARGET_FILE_DIR:lxml2-query-test>>
       COMMAND_EXPAND_LISTS)
   endif()
 

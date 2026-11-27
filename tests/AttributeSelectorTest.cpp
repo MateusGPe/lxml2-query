@@ -270,6 +270,24 @@ namespace lxml2query
         freeNode(node);
     }
 
+    TEST(AttributeSelectorTest, ToStringPreservesFlagsAndNamespacesOnIdAndClass)
+    {
+        AttributeSelector idPlain(AttributeSelector::Operator::Equals, "id", "foo", false);
+        EXPECT_EQ(idPlain.toString(), "#foo");
+
+        AttributeSelector idIcase(AttributeSelector::Operator::Equals, "id", "Foo", true);
+        EXPECT_EQ(idIcase.toString(), "[id=\"foo\" i]");
+
+        AttributeSelector idNs(AttributeSelector::Operator::Equals, "id", "foo", false, Selector::NsMode::Prefix, "ns");
+        EXPECT_EQ(idNs.toString(), "[ns|id=\"foo\"]");
+
+        AttributeSelector classPlain(AttributeSelector::Operator::Includes, "class", "bar", false);
+        EXPECT_EQ(classPlain.toString(), ".bar");
+
+        AttributeSelector classIcase(AttributeSelector::Operator::Includes, "class", "Bar", true);
+        EXPECT_EQ(classIcase.toString(), "[class~=\"bar\" i]");
+    }
+
 #ifdef LXQ_CSS_USE_RE2
     TEST(AttributeSelectorTest, Re2_DirectAndEcmascriptCompat)
     {

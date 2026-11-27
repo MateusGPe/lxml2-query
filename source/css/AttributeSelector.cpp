@@ -71,43 +71,33 @@ bool AttributeSelector::matches(xmlNodePtr node) const
             value = toLower(value);
         }
 
+        const std::string_view sv(value);
+        const std::string_view target(value_);
+
         switch (operator_)
         {
-        case Operator::Exists:
-            return true;
         case Operator::Equals:
-            return value_ == value;
+            return target == sv;
         case Operator::Includes:
-            return Includes(value, value_);
+            return Includes(sv, target);
         case Operator::DashMatch:
-            if (value_ == value)
+            if (target == sv)
             {
                 return true;
             }
-            if (value.size() < value_.size())
+            if (sv.size() <= target.size())
             {
                 return false;
             }
-            return value.substr(0, value_.size()) == value_ && value[value_.size()] == '-';
+            return sv.substr(0, target.size()) == target && sv[target.size()] == '-';
         case Operator::Prefix:
-            return value.size() >= value_.size() && value.substr(0, value_.size()) == value_;
+            return sv.size() >= target.size() && sv.substr(0, target.size()) == target;
         case Operator::Suffix:
-            return value.size() >= value_.size() && value.substr(value.size() - value_.size()) == value_;
+            return sv.size() >= target.size() && sv.substr(sv.size() - target.size()) == target;
         case Operator::SubString:
-            return value.find(value_) != std::string::npos;
+            return sv.find(target) != std::string_view::npos;
         case Operator::Regex:
-#ifdef LXQ_CSS_USE_RE2
-            if (regex_)
-            {
-                return lxml2::css::matchRegex(*regex_, value);
-            }
-#else
-            if (regex_.has_value())
-            {
-                return lxml2::css::matchRegex(*regex_, value);
-            }
-#endif
-            return false;
+            return lxml2::css::matchOptionalRegex(regex_, sv);
         default:
             return false;
         }
@@ -134,14 +124,14 @@ std::string AttributeSelector::toString() const
     case Operator::Exists:
         return ss.str() + "]";
     case Operator::Equals:
-        if (key_ == "id")
+        if (key_ == "id" && !icase_ && nsMode_ == NsMode::None)
         {
             return "#" + value_;
         }
         ss << "=";
         break;
     case Operator::Includes:
-        if (key_ == "class")
+        if (key_ == "class" && !icase_ && nsMode_ == NsMode::None)
         {
             return "." + value_;
         }

@@ -419,4 +419,37 @@ namespace lxml2query
         EXPECT_THROW((void)SelectorParser::Create("div[attr='unterminated]"), lxml2::ParseException);
         EXPECT_THROW((void)SelectorParser::Create("div:nth-child(abc)"), lxml2::ParseException);
     }
+
+#ifdef LXQ_HAS_XPATH3
+    TEST(SecurityAndStabilityTest, XPathDeeplyNestedTreeNoStackOverflow)
+    {
+        constexpr int depth = 3000;
+        xmlDocPtr rawDoc = xmlNewDoc(BAD_CAST "1.0");
+        ASSERT_NE(rawDoc, nullptr);
+        xmlNodePtr root = xmlNewNode(nullptr, BAD_CAST "root");
+        xmlDocSetRootElement(rawDoc, root);
+
+        xmlNodePtr cur = root;
+        for (int i = 0; i < depth; ++i)
+        {
+            xmlNodePtr child = xmlNewNode(nullptr, BAD_CAST "n");
+            xmlAddChild(cur, child);
+            cur = child;
+        }
+        xmlNodePtr leaf = xmlNewNode(nullptr, BAD_CAST "leaf");
+        xmlNodeSetContent(leaf, BAD_CAST "ok");
+        xmlAddChild(cur, leaf);
+
+        Node rootNode(root);
+        auto res = rootNode.EvaluateXPath("//leaf");
+        ASSERT_EQ(res.size(), 1u);
+        EXPECT_EQ(res[0].asNode().stringValue(), "ok");
+
+        auto prec = rootNode.EvaluateXPath("count(//leaf/preceding::*)");
+        ASSERT_EQ(prec.size(), 1u);
+        EXPECT_EQ(prec[0].asAtomic().asInteger(), 0);
+
+        xmlFreeDoc(rawDoc);
+    }
+#endif
 } // namespace lxml2query

@@ -333,4 +333,154 @@ namespace lxml2query
         EXPECT_EQ(sum[0].asAtomic().asInteger(), 12);
     }
 #endif
+
+    TEST(NodeTest, NodeTypesAndRawNodeNavigation)
+    {
+        Document doc;
+        ASSERT_TRUE(doc.parseXmlMemory("<root>hello<!-- note --><item id='i1'>world</item><![CDATA[raw]]></root>"));
+
+        Node root(doc.getRoot());
+        ASSERT_TRUE(root.valid());
+        EXPECT_EQ(root.NodeType(), XML_ELEMENT_NODE);
+        EXPECT_TRUE(root.IsElement());
+        EXPECT_FALSE(root.IsText());
+        EXPECT_FALSE(root.IsComment());
+        EXPECT_FALSE(root.IsCData());
+        EXPECT_FALSE(root.IsDocument());
+        EXPECT_FALSE(root.IsEmpty());
+
+        auto docParent = root.Parent();
+        ASSERT_TRUE(docParent.has_value());
+        EXPECT_TRUE(docParent->IsDocument());
+        EXPECT_FALSE(root.ParentElement().has_value());
+
+        auto childNodes = root.ChildNodes();
+        ASSERT_EQ(childNodes.size(), 4u);
+
+        Node textNode = *childNodes[0];
+        EXPECT_TRUE(textNode.IsText());
+        EXPECT_EQ(textNode.Content(), "hello");
+        EXPECT_EQ(textNode.ParentElement(), root);
+
+        Node commentNode = *childNodes[1];
+        EXPECT_TRUE(commentNode.IsComment());
+        EXPECT_EQ(commentNode.Content(), " note ");
+
+        Node itemNode = *childNodes[2];
+        EXPECT_TRUE(itemNode.IsElement());
+        EXPECT_EQ(itemNode.Id(), "i1");
+
+        Node cdataNode = *childNodes[3];
+        EXPECT_TRUE(cdataNode.IsCData());
+        EXPECT_EQ(cdataNode.Content(), "raw");
+
+        EXPECT_EQ(root.FirstChild(), textNode);
+        EXPECT_EQ(root.LastChild(), cdataNode);
+        EXPECT_EQ(textNode.NextNode(), commentNode);
+        EXPECT_EQ(commentNode.PrevNode(), textNode);
+        EXPECT_FALSE(textNode.PrevNode().has_value());
+        EXPECT_FALSE(cdataNode.NextNode().has_value());
+    }
+
+    TEST(NodeTest, TreeTraversalAncestorsDescendantsRoot)
+    {
+        Document doc;
+        ASSERT_TRUE(doc.parseMemory("<html><body><section id='s'><div id='d'><p id='p1'>A</p><span id='sp'>B</span></div></section></body></html>"));
+
+        auto pOpt = doc.Find("p#p1")[0];
+        ASSERT_TRUE(pOpt.has_value());
+        Node p = *pOpt;
+
+        auto root = p.Root();
+        ASSERT_TRUE(root.has_value());
+        EXPECT_EQ(root->TagName(), "html");
+
+        auto parentElem = p.ParentElement();
+        ASSERT_TRUE(parentElem.has_value());
+        EXPECT_EQ(parentElem->Id(), "d");
+
+        auto ancestors = p.Ancestors();
+        ASSERT_EQ(ancestors.size(), 4u);
+        EXPECT_EQ(ancestors[0]->TagName(), "div");
+        EXPECT_EQ(ancestors[1]->TagName(), "section");
+        EXPECT_EQ(ancestors[2]->TagName(), "body");
+        EXPECT_EQ(ancestors[3]->TagName(), "html");
+
+        auto secOpt = doc.Find("section#s")[0];
+        ASSERT_TRUE(secOpt.has_value());
+        auto desc = secOpt->Descendants();
+        ASSERT_EQ(desc.size(), 3u);
+        EXPECT_EQ(desc[0]->Id(), "d");
+        EXPECT_EQ(desc[1]->Id(), "p1");
+        EXPECT_EQ(desc[2]->Id(), "sp");
+    }
+
+    TEST(NodeTest, NamespacesAndSerialization)
+    {
+        Document xmlDoc;
+        ASSERT_TRUE(xmlDoc.parseXmlMemory("<ns:root xmlns:ns='urn:example'><ns:item>val</ns:item><empty/></ns:root>"));
+        Node xmlRoot(xmlDoc.getRoot());
+
+        EXPECT_EQ(xmlRoot.LocalName(), "root");
+        EXPECT_EQ(xmlRoot.Prefix(), "ns");
+        EXPECT_EQ(xmlRoot.NamespaceUri(), "urn:example");
+
+        auto emptyOpt = xmlRoot.LastElementChild();
+        ASSERT_TRUE(emptyOpt.has_value());
+        EXPECT_TRUE(emptyOpt->IsEmpty());
+        EXPECT_FALSE(emptyOpt->Prefix().has_value());
+        EXPECT_FALSE(emptyOpt->NamespaceUri().has_value());
+
+        EXPECT_EQ(xmlRoot.OuterHtml(), "<ns:root xmlns:ns=\"urn:example\"><ns:item>val</ns:item><empty/></ns:root>");
+        EXPECT_EQ(xmlRoot.InnerHtml(), "<ns:item>val</ns:item><empty/>");
+
+        Document htmlDoc;
+        ASSERT_TRUE(htmlDoc.parseMemory("<div id='box'><span>Hi</span><!--c--></div>"));
+        auto boxOpt = htmlDoc.Find("div#box")[0];
+        ASSERT_TRUE(boxOpt.has_value());
+        EXPECT_EQ(boxOpt->OuterHtml(), "<div id=\"box\"><span>Hi</span><!--c--></div>");
+        EXPECT_EQ(boxOpt->InnerHtml(), "<span>Hi</span><!--c-->");
+    }
+
+    TEST(NodeTest, NullSafetyForNewMethods)
+    {
+        Node nil(nullptr);
+        Node nil2(nullptr);
+
+        EXPECT_TRUE(nil == nil2);
+        EXPECT_FALSE(nil != nil2);
+        EXPECT_FALSE(nil.NodeType().has_value());
+        EXPECT_FALSE(nil.IsElement());
+        EXPECT_FALSE(nil.IsText());
+        EXPECT_FALSE(nil.IsComment());
+        EXPECT_FALSE(nil.IsCData());
+        EXPECT_FALSE(nil.IsDocument());
+        EXPECT_TRUE(nil.IsEmpty());
+        EXPECT_FALSE(nil.Content().has_value());
+        EXPECT_FALSE(nil.ParentElement().has_value());
+        EXPECT_FALSE(nil.Root().has_value());
+        EXPECT_FALSE(nil.FirstChild().has_value());
+        EXPECT_FALSE(nil.LastChild().has_value());
+        EXPECT_FALSE(nil.NextNode().has_value());
+        EXPECT_FALSE(nil.PrevNode().has_value());
+        EXPECT_TRUE(nil.ChildNodes().empty());
+        EXPECT_TRUE(nil.Ancestors().empty());
+        EXPECT_TRUE(nil.Descendants().empty());
+        EXPECT_FALSE(nil.LocalName().has_value());
+        EXPECT_FALSE(nil.Prefix().has_value());
+        EXPECT_FALSE(nil.NamespaceUri().has_value());
+        EXPECT_FALSE(nil.Id().has_value());
+        EXPECT_FALSE(nil.OuterHtml().has_value());
+        EXPECT_FALSE(nil.InnerHtml().has_value());
+
+#ifdef LXQ_HAS_XPATH3
+        Document doc;
+        ASSERT_TRUE(doc.parseXmlMemory("<root><item>1</item></root>"));
+        auto boxOpt = doc.Find("item").front();
+        ASSERT_TRUE(boxOpt.has_value());
+        lxml2::xpath::XPathExprPtr nullExpr;
+        EXPECT_THROW((void)boxOpt->EvaluateXPath(nullExpr), lxml2::XPathException);
+        EXPECT_THROW((void)boxOpt->FindXPath(nullExpr), lxml2::XPathException);
+#endif
+    }
 }

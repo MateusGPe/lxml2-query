@@ -164,4 +164,22 @@ namespace lxml2query
         EXPECT_EQ(xmlDoc.Find("item[code='abc' i]").size(), 1u);
         EXPECT_EQ(xmlDoc.Find("item[code='abc' s]").size(), 0u);
     }
+
+    TEST(CssEdgeCasesTest, HasRelativeSiblingCombinators)
+    {
+        Document doc;
+        ASSERT_TRUE(doc.parseMemory(
+            "<div>"
+            "  <h1 id='h1'>Title</h1>"
+            "  <a id='a1'>Link</a>"
+            "  <b id='b1'>Bold</b>"
+            "  <p id='p1'><span>Nested</span></p>"
+            "</div>"));
+
+        EXPECT_EQ(doc.Find("h1:has(+ a)").size(), 1u);
+        EXPECT_EQ(doc.Find("h1:has(+ b)").size(), 0u);
+        EXPECT_EQ(doc.Find("h1:has(+ a + b)").size(), 1u);
+        EXPECT_EQ(doc.Find("h1:has(~ p span)").size(), 1u);
+        EXPECT_EQ(doc.Find("b:has(+ p span)").size(), 1u);
+    }
 } // namespace lxml2query
