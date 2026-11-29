@@ -74,33 +74,46 @@ bool AttributeSelector::matches(xmlNodePtr node) const
         const std::string_view sv(value);
         const std::string_view target(value_);
 
+        bool matched = false;
         switch (operator_)
         {
         case Operator::Equals:
-            return target == sv;
+            matched = (target == sv);
+            break;
         case Operator::Includes:
-            return Includes(sv, target);
+            matched = Includes(sv, target);
+            break;
         case Operator::DashMatch:
             if (target == sv)
             {
-                return true;
+                matched = true;
             }
-            if (sv.size() <= target.size())
+            else if (sv.size() > target.size())
             {
-                return false;
+                matched = (sv.substr(0, target.size()) == target && sv[target.size()] == '-');
             }
-            return sv.substr(0, target.size()) == target && sv[target.size()] == '-';
+            break;
         case Operator::Prefix:
-            return sv.size() >= target.size() && sv.substr(0, target.size()) == target;
+            matched = (sv.size() >= target.size() && sv.substr(0, target.size()) == target);
+            break;
         case Operator::Suffix:
-            return sv.size() >= target.size() && sv.substr(sv.size() - target.size()) == target;
+            matched = (sv.size() >= target.size() && sv.substr(sv.size() - target.size()) == target);
+            break;
         case Operator::SubString:
-            return sv.find(target) != std::string_view::npos;
+            matched = (sv.find(target) != std::string_view::npos);
+            break;
         case Operator::Regex:
-            return lxml2::css::matchOptionalRegex(regex_, sv);
+            matched = lxml2::css::matchOptionalRegex(regex_, sv);
+            break;
         default:
-            return false;
+            matched = false;
+            break;
         }
+        if (matched)
+        {
+            return true;
+        }
+        attr = attr->next;
     }
     return false;
 }

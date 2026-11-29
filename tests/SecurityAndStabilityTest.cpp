@@ -61,7 +61,9 @@ namespace lxml2query
         {
             safeNested += ")";
         }
-        EXPECT_NO_THROW((void)SelectorParser::Create(safeNested));
+        auto safeSel = SelectorParser::Create(safeNested);
+        ASSERT_NE(safeSel, nullptr);
+        EXPECT_EQ(safeSel->toString().substr(0, 5), ":not(");
 
         // Nesting exceeding MAX_RECURSION_DEPTH (64) must throw lxml2::ParseException
         std::string dangerousNested;
@@ -412,7 +414,9 @@ namespace lxml2query
         deepIs += "div";
         for (int i = 0; i < 100; ++i)
             deepIs += ")";
-        EXPECT_NO_THROW((void)SelectorParser::Create(deepIs));
+        auto deepIsSel = SelectorParser::Create(deepIs);
+        ASSERT_NE(deepIsSel, nullptr);
+        EXPECT_TRUE(deepIsSel->toString().find(":is(") != std::string::npos);
 
         // Malformed pseudo-classes and attribute selectors
         EXPECT_THROW((void)SelectorParser::Create("div:unknown-pseudo"), lxml2::ParseException);

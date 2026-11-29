@@ -43,7 +43,15 @@ namespace lxml2query
 
     TEST_F(SelectorParserTest, Create_EmptyInput)
     {
-        EXPECT_THROW(Parse(""), std::runtime_error);
+        try
+        {
+            Parse("");
+            FAIL() << "Expected ParseException for empty input";
+        }
+        catch (const lxml2::ParseException &e)
+        {
+            EXPECT_EQ(e.offset(), 0u);
+        }
     }
 
     TEST_F(SelectorParserTest, ParseTypeSelector_Valid)
@@ -311,28 +319,42 @@ namespace lxml2query
 
     TEST_F(SelectorParserTest, ParseInvalidSelectors_ThrowsException)
     {
-        EXPECT_NO_THROW(Parse("div[attr='value']"));
-        EXPECT_THROW(Parse("div#"), std::runtime_error);
-        EXPECT_THROW(Parse("div."), std::runtime_error);
-        EXPECT_THROW(Parse("div["), std::runtime_error);
-        EXPECT_THROW(Parse("div:"), std::runtime_error);
-        EXPECT_THROW(Parse("div>"), std::runtime_error);
-        EXPECT_THROW(Parse("div+"), std::runtime_error);
-        EXPECT_THROW(Parse("div~"), std::runtime_error);
-        EXPECT_THROW(Parse("div[attr=\"value]"), std::runtime_error);
-        EXPECT_THROW(Parse("div:nth-child(abc)"), std::runtime_error);
-        EXPECT_THROW(Parse("div:nth-child()"), std::runtime_error);
-        EXPECT_THROW(Parse("div:nth-child(n+)"), std::runtime_error);
-        EXPECT_THROW(Parse("div:nth-child(n-)"), std::runtime_error);
-        EXPECT_THROW(Parse("div:nth-child(n-a)"), std::runtime_error);
-        EXPECT_THROW(Parse("div:nth-child(an+)"), std::runtime_error);
-        EXPECT_THROW(Parse("div:nth-child(an-)"), std::runtime_error);
-        EXPECT_THROW(Parse("div:nth-child(an-b)"), std::runtime_error);
-        EXPECT_THROW(Parse("div:nth-child(an+b)"), std::runtime_error);
-        EXPECT_THROW(Parse("div:nth-child(an-b)"), std::runtime_error);
-        EXPECT_THROW(Parse("div:nth-child(a+b)"), std::runtime_error);
-        EXPECT_THROW(Parse("div:nth-child(2n 3)"), std::runtime_error);
-        EXPECT_THROW(Parse("div:nth-child(2n+3n)"), std::runtime_error);
+        auto validSel = Parse("div[attr='value']");
+        ASSERT_NE(validSel, nullptr);
+        EXPECT_EQ(validSel->toString(), "div [attr=\"value\"]");
+
+        auto expectParseErr = [this](const std::string &sel, std::size_t minOffset) {
+            try
+            {
+                (void)Parse(sel);
+                FAIL() << "Expected ParseException for: " << sel;
+            }
+            catch (const lxml2::ParseException &e)
+            {
+                EXPECT_GE(e.offset(), minOffset) << "Selector: " << sel;
+            }
+        };
+
+        expectParseErr("div#", 4);
+        expectParseErr("div.", 4);
+        expectParseErr("div[", 4);
+        expectParseErr("div:", 4);
+        expectParseErr("div>", 4);
+        expectParseErr("div+", 4);
+        expectParseErr("div~", 4);
+        expectParseErr("div[attr=\"value]", 9);
+        expectParseErr("div:nth-child(abc)", 14);
+        expectParseErr("div:nth-child()", 14);
+        expectParseErr("div:nth-child(n+)", 14);
+        expectParseErr("div:nth-child(n-)", 14);
+        expectParseErr("div:nth-child(n-a)", 14);
+        expectParseErr("div:nth-child(an+)", 14);
+        expectParseErr("div:nth-child(an-)", 14);
+        expectParseErr("div:nth-child(an-b)", 14);
+        expectParseErr("div:nth-child(an+b)", 14);
+        expectParseErr("div:nth-child(a+b)", 14);
+        expectParseErr("div:nth-child(2n 3)", 14);
+        expectParseErr("div:nth-child(2n+3n)", 14);
     }
 
     TEST_F(SelectorParserTest, DetailedExceptions)

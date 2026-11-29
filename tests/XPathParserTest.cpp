@@ -37,39 +37,60 @@ TEST(XPathParserTest, LexerEQNameAndOperators)
 
 TEST(XPathParserTest, ParseValidXPath31Expressions)
 {
-    EXPECT_NO_THROW((void)XPathParser::Create("//div[@class = 'main']/p[1]/text()"));
-    EXPECT_NO_THROW((void)XPathParser::Create("for $x in 1 to 5 return $x * 2"));
-    EXPECT_NO_THROW((void)XPathParser::Create("let $a := 10, $b := 20 return $a + $b"));
-    EXPECT_NO_THROW((void)XPathParser::Create("if (count(//p) gt 0) then 'yes' else 'no'"));
-    EXPECT_NO_THROW((void)XPathParser::Create("some $x in //item satisfies $x/@id = '1'"));
-    EXPECT_NO_THROW((void)XPathParser::Create("every $x in (1, 2, 3) satisfies $x gt 0"));
-    EXPECT_NO_THROW((void)XPathParser::Create("map { 'a': 1, 'b': [2, 3] }"));
-    EXPECT_NO_THROW((void)XPathParser::Create("array { 1, 2, 3 }"));
-    EXPECT_NO_THROW((void)XPathParser::Create("function($x) { $x + 1 }(5)"));
-    EXPECT_NO_THROW((void)XPathParser::Create("'hello' => upper-case() => substring(1, 3)"));
-    EXPECT_NO_THROW((void)XPathParser::Create("(1, 2, 3) ! (. * 10)"));
+    auto checkAst = [](const std::string &expr, const std::string &expectedSubstr) {
+        auto ast = XPathParser::Create(expr);
+        ASSERT_NE(ast, nullptr) << expr;
+        auto s = ast->toString();
+        EXPECT_FALSE(s.empty()) << expr;
+        if (!expectedSubstr.empty())
+            EXPECT_NE(s.find(expectedSubstr), std::string::npos) << expr << " -> " << s;
+    };
+
+    checkAst("//div[@class = 'main']/p[1]/text()", "/div/p/");
+    checkAst("for $x in 1 to 5 return $x * 2", "flwor");
+    checkAst("let $a := 10, $b := 20 return $a + $b", "flwor");
+    checkAst("if (count(//p) gt 0) then 'yes' else 'no'", "if");
+    checkAst("some $x in //item satisfies $x/@id = '1'", "some");
+    checkAst("every $x in (1, 2, 3) satisfies $x gt 0", "every");
+    checkAst("map { 'a': 1, 'b': [2, 3] }", "map");
+    checkAst("array { 1, 2, 3 }", "array");
+    checkAst("function($x) { $x + 1 }(5)", "function");
+    checkAst("'hello' => upper-case() => substring(1, 3)", "=>");
+    checkAst("(1, 2, 3) ! (. * 10)", "op");
 }
 
 TEST(XPathParserTest, ParseErrorsAndSafetyLimits)
 {
+    auto expectParseErr = [](const std::string &expr, std::size_t minOffset) {
+        try
+        {
+            (void)XPathParser::Create(expr);
+            FAIL() << "Expected ParseException for: " << expr.substr(0, 64);
+        }
+        catch (const lxml2::ParseException &e)
+        {
+            EXPECT_GE(e.offset(), minOffset) << expr.substr(0, 64);
+        }
+    };
+
     // Unterminated string
-    EXPECT_THROW((void)XPathParser::Create("'unterminated"), lxml2::ParseException);
+    expectParseErr("'unterminated", 0);
     // Unterminated comment
-    EXPECT_THROW((void)XPathParser::Create("(: unterminated"), lxml2::ParseException);
+    expectParseErr("(: unterminated", 0);
     // Trailing garbage
-    EXPECT_THROW((void)XPathParser::Create("1 + 2 )"), lxml2::ParseException);
+    expectParseErr("1 + 2 )", 6);
     // Empty expression
-    EXPECT_THROW((void)XPathParser::Create("   "), lxml2::ParseException);
+    expectParseErr("   ", 0);
 
     // Exceeding MAX_XPATH_LENGTH
     std::string tooLong(XPathParser::MAX_XPATH_LENGTH + 1, 'a');
-    EXPECT_THROW((void)XPathParser::Create(tooLong), lxml2::ParseException);
+    expectParseErr(tooLong, 0);
 
-    // Exceeding MAX_RECURSION_DEPTH
+    // Exceeding MAX_RECURSION_DEPTH (each '(' enters 2 parser frames)
     std::string deep(XPathParser::MAX_RECURSION_DEPTH + 10, '(');
     deep += "1";
     deep.append(XPathParser::MAX_RECURSION_DEPTH + 10, ')');
-    EXPECT_THROW((void)XPathParser::Create(deep), lxml2::ParseException);
+    expectParseErr(deep, XPathParser::MAX_RECURSION_DEPTH / 2);
 }
 
 TEST(XPathParserTest, M3LexerRulesAndErrors)
@@ -108,73 +129,106 @@ TEST(XPathParserTest, M3LexerRulesAndErrors)
 
 TEST(XPathParserTest, M3TryCatchFlworLookupArrowAndPrecedence)
 {
+    auto checkAst = [](const std::string &expr) {
+        auto ast = XPathParser::Create(expr);
+        EXPECT_NE(ast, nullptr) << expr;
+        if (ast)
+        {
+            EXPECT_FALSE(ast->toString().empty()) << expr;
+        }
+        return ast;
+    };
+
     // try/catch
-    EXPECT_NO_THROW((void)XPathParser::Create("try { 1 div 0 } catch err:FOAR0001 { 0 }"));
-    EXPECT_NO_THROW((void)XPathParser::Create("try { $x } catch err:XPDY0002 | err:XPTY0004 { () } catch * { 'other' }"));
+    checkAst("try { 1 div 0 } catch err:FOAR0001 { 0 }");
+    checkAst("try { $x } catch err:XPDY0002 | err:XPTY0004 { () } catch * { 'other' }");
 
     // FLWOR with interleaved for/let, at $pos, as Type, and where
-    EXPECT_NO_THROW((void)XPathParser::Create(
+    checkAst(
         "for $x as xs:integer at $i in (10, 20, 30) "
         "let $y as xs:integer := $x * $i "
         "where $y gt 20 "
-        "return $y"));
+        "return $y");
 
     // Unary lookup & postfix lookup
-    EXPECT_NO_THROW((void)XPathParser::Create("?name"));
-    EXPECT_NO_THROW((void)XPathParser::Create("?1"));
-    EXPECT_NO_THROW((void)XPathParser::Create("?*"));
-    EXPECT_NO_THROW((void)XPathParser::Create("?('a', 'b')"));
-    EXPECT_NO_THROW((void)XPathParser::Create("$m?key?1?*?('x')"));
+    checkAst("?name");
+    checkAst("?1");
+    checkAst("?*");
+    checkAst("?('a', 'b')");
+    checkAst("$m?key?1?*?('x')");
 
     // Partial function application (?)
-    EXPECT_NO_THROW((void)XPathParser::Create("substring('hello', ?, 2)"));
-    EXPECT_NO_THROW((void)XPathParser::Create("$fn(?, 10)"));
-    EXPECT_NO_THROW((void)XPathParser::Create("'hello' => substring(?, 2)"));
+    checkAst("substring('hello', ?, 2)");
+    checkAst("$fn(?, 10)");
+    checkAst("'hello' => substring(?, 2)");
 
     // Dynamic arrow
-    EXPECT_NO_THROW((void)XPathParser::Create("'hello' => $fn(1)"));
-    EXPECT_NO_THROW((void)XPathParser::Create("'hello' => (function($s) { $s })()"));
+    checkAst("'hello' => $fn(1)");
+    checkAst("'hello' => (function($s) { $s })()");
 
     // Precedence: -1 => abs() parses as (-1) => abs(), not -(1 => abs())
-    auto arrowAst = XPathParser::Create("-1 => abs()");
+    auto arrowAst = checkAst("-1 => abs()");
     EXPECT_NE(arrowAst->toString().find("=>"), std::string::npos);
 
     // canStartStep() disambiguation: leading '/' before binary operator
-    EXPECT_NO_THROW((void)XPathParser::Create("/ and true()"));
-    EXPECT_NO_THROW((void)XPathParser::Create("/ union /a"));
+    checkAst("/ and true()");
+    checkAst("/ union /a");
 
     // Keywords used as NameTest steps (HTML tags like <map>, <for>, <if>, <array>)
-    EXPECT_NO_THROW((void)XPathParser::Create("//map/area"));
-    EXPECT_NO_THROW((void)XPathParser::Create("/for/let/if/array"));
-    EXPECT_NO_THROW((void)XPathParser::Create("child::if"));
+    checkAst("//map/area");
+    checkAst("/for/let/if/array");
+    checkAst("child::if");
 
     // SequenceType parsing
-    EXPECT_NO_THROW((void)XPathParser::Create("1 instance of xs:integer+"));
-    EXPECT_NO_THROW((void)XPathParser::Create("() instance of empty-sequence()"));
-    EXPECT_NO_THROW((void)XPathParser::Create("map{'a': 1} instance of map(xs:string, xs:integer)"));
-    EXPECT_NO_THROW((void)XPathParser::Create("[1, 2] instance of array(xs:integer)"));
-    EXPECT_NO_THROW((void)XPathParser::Create("fn:abs#1 instance of function(xs:double) as xs:double"));
+    checkAst("1 instance of xs:integer+");
+    checkAst("() instance of empty-sequence()");
+    checkAst("map{'a': 1} instance of map(xs:string, xs:integer)");
+    checkAst("[1, 2] instance of array(xs:integer)");
+    checkAst("fn:abs#1 instance of function(xs:double) as xs:double");
 
-    // Integer literal overflow -> ParseException
-    EXPECT_THROW((void)XPathParser::Create("99999999999999999999999999999"), lxml2::ParseException);
+    // Integer literal overflow -> ParseException with offset
+    try
+    {
+        (void)XPathParser::Create("99999999999999999999999999999");
+        FAIL() << "Expected ParseException for integer overflow";
+    }
+    catch (const lxml2::ParseException &e)
+    {
+        EXPECT_EQ(e.offset(), 0u);
+    }
 }
 
 TEST(XPathParserTest, PrecedenceEmptyLiteralsAndNamedRefs)
 {
-    EXPECT_NO_THROW((void)XPathParser::Create("map {}"));
-    EXPECT_NO_THROW((void)XPathParser::Create("array {}"));
-    EXPECT_NO_THROW((void)XPathParser::Create("[]"));
-    EXPECT_NO_THROW((void)XPathParser::Create("fn:concat#3"));
-    EXPECT_NO_THROW((void)XPathParser::Create("1 instance of item()?"));
-    EXPECT_NO_THROW((void)XPathParser::Create("() instance of node()*"));
-    EXPECT_NO_THROW((void)XPathParser::Create("'a' castable as xs:string?"));
+    auto checkAst = [](const std::string &expr, const std::string &substr) {
+        auto ast = XPathParser::Create(expr);
+        ASSERT_NE(ast, nullptr) << expr;
+        EXPECT_NE(ast->toString().find(substr), std::string::npos) << expr << " -> " << ast->toString();
+    };
+
+    checkAst("map {}", "map");
+    checkAst("array {}", "array");
+    checkAst("[]", "[...]");
+    checkAst("fn:concat#3", "concat");
+    checkAst("1 instance of item()?", "type");
+    checkAst("() instance of node()*", "type");
+    checkAst("'a' castable as xs:string?", "type xs:string");
 
     auto ast = XPathParser::Create("for $x in 1 to 3 return $x + 1");
     ASSERT_NE(ast, nullptr);
-    EXPECT_FALSE(ast->toString().empty());
+    EXPECT_NE(ast->toString().find("flwor"), std::string::npos);
 
-    // Malformed constructs
-    EXPECT_THROW((void)XPathParser::Create("if (1) then 2"), lxml2::ParseException);
-    EXPECT_THROW((void)XPathParser::Create("for $x in 1 return"), lxml2::ParseException);
-    EXPECT_THROW((void)XPathParser::Create("map { 'a' 1 }"), lxml2::ParseException);
+    // Malformed constructs with byte offset checks
+    for (const char *bad : {"if (1) then 2", "for $x in 1 return", "map { 'a' 1 }"})
+    {
+        try
+        {
+            (void)XPathParser::Create(bad);
+            FAIL() << "Expected ParseException for: " << bad;
+        }
+        catch (const lxml2::ParseException &e)
+        {
+            EXPECT_GT(e.offset(), 0u) << bad;
+        }
+    }
 }

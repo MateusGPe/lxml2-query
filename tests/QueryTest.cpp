@@ -30,10 +30,11 @@ namespace lxml2query
         }
         ss << std::endl;
 
-        EXPECT_NO_THROW((void)doc_.Find(testCase.selector)) << ss.str();
-
         SelectorPtr selector = SelectorParser::Create(testCase.selector);
+        ASSERT_NE(selector, nullptr) << ss.str();
         auto res = doc_.Find(selector);
+        auto resFromStr = doc_.Find(testCase.selector);
+        EXPECT_EQ(res.size(), resFromStr.size()) << ss.str();
 
         ss << "  Actual Selector: " << selector->toString() << std::endl;
         ss << "  Actual Matches (" << res.size() << "): ";

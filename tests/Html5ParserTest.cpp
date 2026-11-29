@@ -25,6 +25,33 @@ namespace lxml2query
 		EXPECT_EQ(doc.Find("table > tbody").size(), 0u);
 	}
 
+	TEST(Html5ParserTest, BackendCrossCheckSharedAndDivergentQueries)
+	{
+		// Both backends must parse well-formed HTML5 documents and match identical queries
+		{
+			Document doc;
+			ASSERT_TRUE(doc.parseMemory("<!DOCTYPE html><html><head><title>T</title></head><body><div id='a' class='x y'><p>Hello</p></div></body></html>"));
+			auto p = doc.Find("html > body > div#a.x > p");
+			ASSERT_EQ(p.size(), 1u);
+			EXPECT_EQ(p.at(0)->Text(), "Hello");
+		}
+		// Implicit tbody differs by backend: lexbor inserts <tbody>, libxml2 HTML4 does not
+		{
+			Document doc;
+			ASSERT_TRUE(doc.parseMemory("<table><tr><td>a</td></tr></table>"));
+			auto td = doc.Find("table td");
+			ASSERT_EQ(td.size(), 1u);
+			EXPECT_EQ(td.at(0)->Text(), "a");
+#ifdef LXQ_HAS_HTML5
+			EXPECT_EQ(doc.Find("table > tbody > tr > td").size(), 1u);
+			EXPECT_EQ(doc.Find("table > tr").size(), 0u);
+#else
+			EXPECT_EQ(doc.Find("table > tbody").size(), 0u);
+			EXPECT_EQ(doc.Find("table > tr > td").size(), 1u);
+#endif
+		}
+	}
+
 #ifdef LXQ_HAS_HTML5
 	TEST(Html5ParserTest, ImpliedTbodyAndColgroup)
 	{

@@ -556,6 +556,14 @@ void SelectorParser::ParseNth(int &a, int &b)
         return;
     }
 
+    // CSS4 :nth-child(An of S) / :nth-last-child(An of S) has no +B term before 'of'
+    auto rem = lx_.PeekSubstring(2);
+    if (rem.size() == 2 && asciiToLower(rem[0]) == 'o' && asciiToLower(rem[1]) == 'f')
+    {
+        b = 0;
+        return;
+    }
+
     char signChar = lx_.CurrentChar();
     if (signChar == '+' || signChar == '-')
     {

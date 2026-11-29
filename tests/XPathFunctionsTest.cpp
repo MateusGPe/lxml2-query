@@ -120,10 +120,22 @@ TEST(XPathFunctionsTest, M5RegexViaRe2)
     ASSERT_EQ(toks.size(), 3u);
     EXPECT_EQ(toks[1].stringValue(), "b");
 
+    auto expectErrCode = [&doc](const std::string &expr, const std::string &expectedCode) {
+        try
+        {
+            (void)doc.EvaluateXPath(expr);
+            FAIL() << "Expected XPathException(" << expectedCode << ") for: " << expr;
+        }
+        catch (const lxml2::XPathException &e)
+        {
+            EXPECT_EQ(e.code(), expectedCode) << "Expression: " << expr << " | what: " << e.what();
+        }
+    };
+
     // FORX0001 invalid flags, FORX0002 invalid pattern, FORX0003 zero-length match
-    EXPECT_THROW((void)doc.EvaluateXPath("matches('a', 'a', 'z')"), lxml2::XPathException);
-    EXPECT_THROW((void)doc.EvaluateXPath("matches('a', '[unclosed')"), lxml2::XPathException);
-    EXPECT_THROW((void)doc.EvaluateXPath("replace('abc', 'a*', 'x')"), lxml2::XPathException);
+    expectErrCode("matches('a', 'a', 'z')", "FORX0001");
+    expectErrCode("matches('a', '[unclosed')", "FORX0002");
+    expectErrCode("replace('abc', 'a*', 'x')", "FORX0003");
 }
 
 TEST(XPathFunctionsTest, M5JsonAndUnicodeNormalization)
@@ -136,8 +148,24 @@ TEST(XPathFunctionsTest, M5JsonAndUnicodeNormalization)
     ASSERT_EQ(j.size(), 1u);
     EXPECT_EQ(doc.EvaluateXPath("parse-json('{\"a\":1}')?a")[0].asAtomic().asInteger(), 1);
     EXPECT_EQ(doc.EvaluateXPath("parse-json('[10,20,30]')?2")[0].asAtomic().asInteger(), 20);
-    EXPECT_THROW((void)doc.EvaluateXPath("parse-json('{bad}')"), lxml2::XPathException);
-    EXPECT_THROW((void)doc.EvaluateXPath("parse-json('{\"a\":1,\"a\":2}')"), lxml2::XPathException);
+    try
+    {
+        (void)doc.EvaluateXPath("parse-json('{bad}')");
+        FAIL() << "Expected FOJS0001";
+    }
+    catch (const lxml2::XPathException &e)
+    {
+        EXPECT_EQ(e.code(), "FOJS0001");
+    }
+    try
+    {
+        (void)doc.EvaluateXPath("parse-json('{\"a\":1,\"a\":2}')");
+        FAIL() << "Expected FOJS0003";
+    }
+    catch (const lxml2::XPathException &e)
+    {
+        EXPECT_EQ(e.code(), "FOJS0003");
+    }
     EXPECT_EQ(doc.EvaluateXPath("parse-json('{\"a\":1,\"a\":2}', map{'duplicates':'use-last'})?a")[0].asAtomic().asInteger(), 2);
 
     // xml-to-json
@@ -184,7 +212,11 @@ TEST(XPathFunctionsTest, M5MathMapArrayHofAndQName)
     EXPECT_EQ(doc.EvaluateXPath("local-name-from-QName(QName('http://example.com', 'ex:item'))").stringValue(), "item");
     EXPECT_EQ(doc.EvaluateXPath("xs:integer('42') + 1")[0].asAtomic().asInteger(), 43);
     EXPECT_EQ(doc.EvaluateXPath("xs:decimal('1.25')")[0].asAtomic().type(), AtomicType::Decimal);
-    EXPECT_FALSE(doc.EvaluateXPath("generate-id(//a)").stringValue().empty());
+    auto idA = doc.EvaluateXPath("generate-id(//a)").stringValue();
+    auto idB = doc.EvaluateXPath("generate-id(//b)").stringValue();
+    EXPECT_FALSE(idA.empty());
+    EXPECT_NE(idA, idB);
+    EXPECT_EQ(idA, doc.EvaluateXPath("generate-id(//a)").stringValue());
 }
 
 TEST(XPathFunctionsTest, NormalizeUnicodeAndSubstringEdgeCases)
@@ -235,8 +267,20 @@ TEST(XPathFunctionsTest, XmlToJsonAndParseJsonOptions)
     ASSERT_TRUE(doc.parseXmlMemory("<root/>"));
 
     // Invalid option types / mutually exclusive options -> FOJS0005
-    EXPECT_THROW((void)doc.EvaluateXPath("parse-json('{\"a\":1}', map{'liberal': 'bad'})"), lxml2::XPathException);
-    EXPECT_THROW((void)doc.EvaluateXPath("parse-json('{\"a\":1}', map{'escape': true(), 'fallback': function($s){$s}})"), lxml2::XPathException);
+    for (const char *badOptExpr : {
+             "parse-json('{\"a\":1}', map{'liberal': 'bad'})",
+             "parse-json('{\"a\":1}', map{'escape': true(), 'fallback': function($s){$s}})"})
+    {
+        try
+        {
+            (void)doc.EvaluateXPath(badOptExpr);
+            FAIL() << "Expected FOJS0005 for: " << badOptExpr;
+        }
+        catch (const lxml2::XPathException &e)
+        {
+            EXPECT_EQ(e.code(), "FOJS0005") << badOptExpr;
+        }
+    }
 
     Document xmlJson;
     ASSERT_TRUE(xmlJson.parseXmlMemory(
@@ -245,5 +289,13 @@ TEST(XPathFunctionsTest, XmlToJsonAndParseJsonOptions)
         "</map>"));
     EXPECT_EQ(xmlJson.EvaluateXPath("xml-to-json(/*)").stringValue(), "{\"arr\":[true,null,3.5]}");
     EXPECT_NE(xmlJson.EvaluateXPath("xml-to-json(/*, map{'indent': true()})").stringValue().find('\n'), std::string::npos);
-    EXPECT_THROW((void)xmlJson.EvaluateXPath("xml-to-json(/*, map{'indent': 'yes'})"), lxml2::XPathException);
+    try
+    {
+        (void)xmlJson.EvaluateXPath("xml-to-json(/*, map{'indent': 'yes'})");
+        FAIL() << "Expected FOJS0005";
+    }
+    catch (const lxml2::XPathException &e)
+    {
+        EXPECT_EQ(e.code(), "FOJS0005");
+    }
 }

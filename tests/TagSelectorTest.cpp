@@ -156,9 +156,10 @@ namespace lxml2query
         // p1 is 1st child of div1: diff = 1 - 3 = -2; -2 % -1 == 0 && -2 / -1 == 2 >= 0 -> true
         EXPECT_TRUE(selNegA.matches(p1));
 
-        // Extreme bounds should not cause SIGFPE / integer overflow
+        // Extreme bounds should not cause SIGFPE / integer overflow and must evaluate deterministically
+        // -1*n + INT_MAX = 1 has n = INT_MAX - 1 >= 0, so 1st child matches
         TagSelector selExtreme(-1, std::numeric_limits<int>::max(), false, false);
-        EXPECT_NO_THROW((void)selExtreme.matches(p1));
+        EXPECT_TRUE(selExtreme.matches(p1));
 
         TagSelector selZeroA(0, 1, false, false);
         EXPECT_TRUE(selZeroA.matches(p1));

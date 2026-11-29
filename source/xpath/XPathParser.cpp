@@ -557,7 +557,7 @@ XPathExprPtr XPathParser::parseCastableExpr()
     {
         advance();
         advance();
-        return std::make_shared<TypeCheckExpr>(TypeCheckExpr::Kind::CastableAs, std::move(expr), parseSequenceType());
+        return std::make_shared<TypeCheckExpr>(TypeCheckExpr::Kind::CastableAs, std::move(expr), parseSequenceType(false));
     }
     return expr;
 }
@@ -569,15 +569,15 @@ XPathExprPtr XPathParser::parseCastExpr()
     {
         advance();
         advance();
-        expr = std::make_shared<TypeCheckExpr>(TypeCheckExpr::Kind::CastAs, std::move(expr), parseSequenceType());
+        expr = std::make_shared<TypeCheckExpr>(TypeCheckExpr::Kind::CastAs, std::move(expr), parseSequenceType(false));
     }
     return expr;
 }
 
-SequenceType XPathParser::parseSequenceType()
+SequenceType XPathParser::parseSequenceType(bool allowMultiOccurrence)
 {
     ParserDepthGuard guard(depth_, peek().offset);
-    if (matchKeyword("empty-sequence"))
+    if (allowMultiOccurrence && matchKeyword("empty-sequence"))
     {
         expect(TokenType::OpenParen, "Expected '(' after empty-sequence");
         expect(TokenType::CloseParen, "Expected ')' after empty-sequence(");
@@ -592,11 +592,11 @@ SequenceType XPathParser::parseSequenceType()
     {
         st.occurrence = Occurrence::ZeroOrOne;
     }
-    else if (match(TokenType::Star))
+    else if (allowMultiOccurrence && match(TokenType::Star))
     {
         st.occurrence = Occurrence::ZeroOrMore;
     }
-    else if (match(TokenType::Plus))
+    else if (allowMultiOccurrence && match(TokenType::Plus))
     {
         st.occurrence = Occurrence::OneOrMore;
     }

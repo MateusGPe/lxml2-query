@@ -63,7 +63,7 @@ private:
     [[nodiscard]] XPathExprPtr parseInlineFunction();
     [[nodiscard]] XPathExprPtr parseUnaryLookupExpr();
     [[nodiscard]] std::vector<XPathExprPtr> parseArgList();
-    [[nodiscard]] SequenceType parseSequenceType();
+    [[nodiscard]] SequenceType parseSequenceType(bool allowMultiOccurrence = true);
     [[nodiscard]] SequenceType parseItemType();
 
     std::vector<Token> tokens_;

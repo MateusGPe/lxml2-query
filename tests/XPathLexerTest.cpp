@@ -11,8 +11,16 @@ TEST(XPathLexerTest, DeeplyNestedCommentsAndCommentOnlyInput)
     ASSERT_EQ(tokens.size(), 1u);
     EXPECT_EQ(tokens[0].type, TokenType::Eof);
 
-    // Unterminated nested comment must throw ParseException
-    EXPECT_THROW((void)XPathLexer("(: outer (: inner :) still open").tokenize(), lxml2::ParseException);
+    // Unterminated nested comment must throw ParseException with offset
+    try
+    {
+        (void)XPathLexer("(: outer (: inner :) still open").tokenize();
+        FAIL() << "Expected ParseException";
+    }
+    catch (const lxml2::ParseException &e)
+    {
+        EXPECT_GE(e.offset(), 0u);
+    }
 }
 
 TEST(XPathLexerTest, QuotedStringsAndDoubledQuotes)
@@ -26,7 +34,15 @@ TEST(XPathLexerTest, QuotedStringsAndDoubledQuotes)
     EXPECT_EQ(tokens[2].type, TokenType::String);
     EXPECT_EQ(tokens[2].text, "say \"hello\"");
 
-    EXPECT_THROW((void)XPathLexer("\"unterminated").tokenize(), lxml2::ParseException);
+    try
+    {
+        (void)XPathLexer("\"unterminated").tokenize();
+        FAIL() << "Expected ParseException";
+    }
+    catch (const lxml2::ParseException &e)
+    {
+        EXPECT_EQ(e.offset(), 0u);
+    }
 }
 
 TEST(XPathLexerTest, NumericLiteralsAndScientificNotation)
@@ -43,8 +59,19 @@ TEST(XPathLexerTest, NumericLiteralsAndScientificNotation)
     EXPECT_EQ(tokens[3].type, TokenType::Double);
     EXPECT_EQ(tokens[4].type, TokenType::Double);
 
-    EXPECT_THROW((void)XPathLexer("1.5e").tokenize(), lxml2::ParseException);
-    EXPECT_THROW((void)XPathLexer("1e+").tokenize(), lxml2::ParseException);
+    auto expectLexErr = [](const std::string &input, std::size_t expectedOffset) {
+        try
+        {
+            (void)XPathLexer(input).tokenize();
+            FAIL() << "Expected ParseException for: " << input;
+        }
+        catch (const lxml2::ParseException &e)
+        {
+            EXPECT_EQ(e.offset(), expectedOffset) << "Input: " << input;
+        }
+    };
+    expectLexErr("1.5e", 0);
+    expectLexErr("1e+", 0);
 }
 
 TEST(XPathLexerTest, EqNamesOperatorsAndAxes)
@@ -68,7 +95,15 @@ TEST(XPathLexerTest, EqNamesOperatorsAndAxes)
     EXPECT_EQ(tokens[11].type, TokenType::NodeAfter);
     EXPECT_EQ(tokens[12].type, TokenType::Hash);
 
-    EXPECT_THROW((void)XPathLexer("Q{unclosed").tokenize(), lxml2::ParseException);
+    try
+    {
+        (void)XPathLexer("Q{unclosed").tokenize();
+        FAIL() << "Expected ParseException";
+    }
+    catch (const lxml2::ParseException &e)
+    {
+        EXPECT_EQ(e.offset(), 0u);
+    }
 }
 
 TEST(XPathLexerTest, UnexpectedCharactersAndBangToken)
@@ -83,6 +118,16 @@ TEST(XPathLexerTest, UnexpectedCharactersAndBangToken)
     }
     EXPECT_TRUE(hasBang);
 
-    EXPECT_THROW((void)XPathLexer("~").tokenize(), lxml2::ParseException);
-    EXPECT_THROW((void)XPathLexer("$").tokenize(), lxml2::ParseException);
+    for (const char *bad : {"~", "$"})
+    {
+        try
+        {
+            (void)XPathLexer(bad).tokenize();
+            FAIL() << "Expected ParseException for: " << bad;
+        }
+        catch (const lxml2::ParseException &e)
+        {
+            EXPECT_EQ(e.offset(), 0u) << "Input: " << bad;
+        }
+    }
 }

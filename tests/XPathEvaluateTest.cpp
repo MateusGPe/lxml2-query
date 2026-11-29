@@ -258,9 +258,22 @@ TEST(XPathEvaluateTest, M4CollationSupport)
     EXPECT_TRUE(uniCi.contains("Café", "CAFÉ"));
 
     // UCA with fallback=yes falls back to codepoint; unknown / UCA without fallback throws FOCH0002
-    EXPECT_NO_THROW((void)XPathCollation::fromUri("http://www.w3.org/2013/collation/UCA?lang=en;fallback=yes"));
-    EXPECT_THROW((void)XPathCollation::fromUri("http://www.w3.org/2013/collation/UCA?lang=en"), lxml2::XPathException);
-    EXPECT_THROW((void)XPathCollation::fromUri("http://example.com/unknown-collation"), lxml2::XPathException);
+    auto ucaFallback = XPathCollation::fromUri("http://www.w3.org/2013/collation/UCA?lang=en;fallback=yes");
+    EXPECT_LT(ucaFallback.compare("A", "a"), 0);
+    for (const char *badCol : {
+             "http://www.w3.org/2013/collation/UCA?lang=en",
+             "http://example.com/unknown-collation"})
+    {
+        try
+        {
+            (void)XPathCollation::fromUri(badCol);
+            FAIL() << "Expected FOCH0002 for: " << badCol;
+        }
+        catch (const lxml2::XPathException &e)
+        {
+            EXPECT_EQ(e.code(), "FOCH0002") << badCol;
+        }
+    }
 }
 
 TEST(XPathEvaluateTest, IEEE754SpecialsAndTemporalEdgeCases)
@@ -280,7 +293,15 @@ TEST(XPathEvaluateTest, IEEE754SpecialsAndTemporalEdgeCases)
 
     // Temporal types, leap years, timezones, and durations
     EXPECT_TRUE(doc.EvaluateXPath("xs:date('2024-02-29') gt xs:date('2024-02-28')").effectiveBooleanValue());
-    EXPECT_THROW((void)doc.EvaluateXPath("xs:date('2023-02-29')"), lxml2::XPathException);
+    try
+    {
+        (void)doc.EvaluateXPath("xs:date('2023-02-29')");
+        FAIL() << "Expected FORG0001 for invalid leap day";
+    }
+    catch (const lxml2::XPathException &e)
+    {
+        EXPECT_EQ(e.code(), "FORG0001");
+    }
     EXPECT_TRUE(doc.EvaluateXPath("xs:time('14:30:05Z') lt xs:time('15:00:00Z')").effectiveBooleanValue());
     EXPECT_TRUE(doc.EvaluateXPath("xs:dateTime('2024-05-01T08:45:00+02:00') eq xs:dateTime('2024-05-01T06:45:00Z')").effectiveBooleanValue());
     EXPECT_TRUE(doc.EvaluateXPath("xs:dayTimeDuration('P3DT4H') gt xs:dayTimeDuration('P3D')").effectiveBooleanValue());

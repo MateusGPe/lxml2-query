@@ -4,6 +4,8 @@
 #include "css/Parser.h"
 #include "Document.h"
 #include "Exceptions.h"
+#include "Node.h"
+#include "QueryResult.h"
 #ifdef LXQ_HAS_XPATH3
 #include "xpath/XPathParser.h"
 #include "xpath/XPathContext.h"
@@ -18,25 +20,33 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 
     std::string_view input(reinterpret_cast<const char *>(data), size);
 
-    // Fuzz CSS Selector Parser
+    // 1. Fuzz CSS Selector Parser + evaluation against sample DOM
     try
     {
         SelectorPtr sel = SelectorParser::Create(input);
         if (sel)
         {
             (void)sel->toString();
+            Document sampleDoc;
+            if (sampleDoc.parseMemory("<div id='a' class='x y'><p data-k='v'>hi</p><span>2</span></div>"))
+            {
+                auto res = sampleDoc.Find(sel);
+                if (!res.empty())
+                {
+                    (void)res[0]->Closest("div");
+                    (void)res.Find("span");
+                }
+            }
         }
     }
     catch (const lxml2::Exception &)
     {
-        // Expected on invalid syntax
     }
     catch (const std::exception &)
     {
-        // Caught standard exceptions
     }
 
-    // Fuzz HTML / XML parsing with sample query
+    // 2. Fuzz HTML/HTML5 parsing + CSS/DOM navigation + XPath
     try
     {
         Document doc;
@@ -44,7 +54,38 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         {
             try
             {
-                (void)doc.Find("div, p, [class], :first-child");
+                auto res = doc.Find("div, p, [class], :first-child, :has(> span)");
+                if (!res.empty())
+                {
+                    (void)res[0]->Find(":scope > *");
+                    (void)res[0]->Closest("body, div");
+                    (void)res.Find("a, span");
+                }
+#ifdef LXQ_HAS_XPATH3
+                (void)doc.EvaluateXPath("//*[1]/@* | //text()");
+#endif
+            }
+            catch (const std::exception &)
+            {
+            }
+        }
+    }
+    catch (const std::exception &)
+    {
+    }
+
+    // 3. Fuzz XML parsing + CSS/DOM navigation
+    try
+    {
+        Document xmlDoc;
+        if (xmlDoc.parseXmlMemory(input))
+        {
+            try
+            {
+                (void)xmlDoc.Find("*|*, :root");
+#ifdef LXQ_HAS_XPATH3
+                (void)xmlDoc.EvaluateXPath("//node()");
+#endif
             }
             catch (const std::exception &)
             {
@@ -56,7 +97,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     }
 
 #ifdef LXQ_HAS_XPATH3
-    // Fuzz XPath 3.1 Parser and Evaluator
+    // 4. Fuzz XPath 3.1 Parser and Evaluator
     try
     {
         auto xp = lxml2::xpath::XPathParser::Create(input);
@@ -72,7 +113,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     try
     {
         Document doc;
-        if (doc.parseXmlMemory("<root id='1'><a b='2'>text</a></root>"))
+        if (doc.parseXmlMemory("<root id='1'><a b='2'>text</a><!--c--><?pi x?></root>"))
         {
             lxml2::xpath::XPathContext ctx(lxml2::xpath::NodeHandle::fromDoc(doc.getDoc()));
             (void)doc.EvaluateXPath(input, ctx);

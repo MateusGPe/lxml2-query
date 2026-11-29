@@ -85,9 +85,19 @@ namespace lxml2query
         EXPECT_EQ(SelectorParser::Create(":has(> p, + span)")->toString(), ":has(> p, + span)");
         EXPECT_EQ(SelectorParser::Create(":has-child(p)")->toString(), ":has-child(p)");
 
-        // Empty :has() must throw ParseException
-        EXPECT_THROW((void)SelectorParser::Create("div:has()"), lxml2::ParseException);
-        EXPECT_THROW((void)SelectorParser::Create("div:has(>)"), lxml2::ParseException);
+        // Empty :has() must throw ParseException with offset
+        for (const char *badHas : {"div:has()", "div:has(>)"})
+        {
+            try
+            {
+                (void)SelectorParser::Create(badHas);
+                FAIL() << "Expected ParseException for: " << badHas;
+            }
+            catch (const lxml2::ParseException &e)
+            {
+                EXPECT_GT(e.offset(), 0u) << badHas;
+            }
+        }
     }
 
     TEST(CssEdgeCasesTest, FormStateLangDirHeadingAndStructuralPseudos)
@@ -144,9 +154,19 @@ namespace lxml2query
             EXPECT_FALSE(parsed->toString().empty()) << sel;
         }
 
-        // Invalid :dir(...)
-        EXPECT_THROW((void)SelectorParser::Create(":dir(auto)"), lxml2::ParseException);
-        EXPECT_THROW((void)SelectorParser::Create(":lang()"), lxml2::ParseException);
+        // Invalid :dir(...) and :lang()
+        for (const char *badPseudo : {":dir(auto)", ":lang()"})
+        {
+            try
+            {
+                (void)SelectorParser::Create(badPseudo);
+                FAIL() << "Expected ParseException for: " << badPseudo;
+            }
+            catch (const lxml2::ParseException &e)
+            {
+                EXPECT_GE(e.offset(), 5u) << badPseudo;
+            }
+        }
     }
 
     TEST(CssEdgeCasesTest, HtmlVsXmlCaseSensitivityAndAttrFlags)
