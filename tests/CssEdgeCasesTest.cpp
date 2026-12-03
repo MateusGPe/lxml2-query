@@ -204,4 +204,38 @@ namespace lxml2query
         EXPECT_EQ(doc.Find("h1:has(~ p span)").size(), 1u);
         EXPECT_EQ(doc.Find("b:has(+ p span)").size(), 1u);
     }
+
+    TEST(CssEdgeCasesTest, RootScopeEscapesAndNestedFunctionalPseudos)
+    {
+        Document doc;
+        ASSERT_TRUE(doc.parseMemory(
+            "<html><body>"
+            "<div id='scope-root'>"
+            "  <p id='a:1' class='x.y item' data-lang='en-US' data-tags='alpha beta'>One</p>"
+            "  <p id='p2' class='item skip' data-lang='en'>Two</p>"
+            "  <span class='item'>Three</span>"
+            "  <p id='p4' class='item' data-prefix='pre-mid-suf'>Four</p>"
+            "</div>"
+            "<p class='item'>Outside</p>"
+            "</body></html>"));
+
+        // :root matches <html>; :scope on Document::Find matches root, on Node::Find matches the node
+        EXPECT_EQ(doc.Find(":root").size(), 1u);
+        EXPECT_EQ(doc.Find(":root")[0]->TagName(), "html");
+        auto scopeRoot = doc.Find("#scope-root")[0];
+        ASSERT_TRUE(scopeRoot.has_value());
+        EXPECT_EQ(scopeRoot->Find(":scope > p.item").size(), 3u);
+        EXPECT_EQ(scopeRoot->Find(":scope > :is(p, span):not(.skip)").size(), 3u);
+        EXPECT_EQ(scopeRoot->Find(":scope > :where(p, span):has(~ span)").size(), 2u);
+
+        // Escaped special characters in ID and class selectors
+        EXPECT_EQ(doc.Find("#a\\:1").size(), 1u);
+        EXPECT_EQ(doc.Find(".x\\.y").size(), 1u);
+
+        // Attribute operators edge cases
+        EXPECT_EQ(doc.Find("p[data-lang|='en']").size(), 2u);
+        EXPECT_EQ(doc.Find("p[data-tags~='beta']").size(), 1u);
+        EXPECT_EQ(doc.Find("p[data-tags~='']").size(), 0u);
+        EXPECT_EQ(doc.Find("p[data-prefix^='pre-'][data-prefix$='-suf'][data-prefix*='-mid-']").size(), 1u);
+    }
 } // namespace lxml2query

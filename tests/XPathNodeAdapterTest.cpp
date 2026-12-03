@@ -351,3 +351,37 @@ TEST(XPathNodeAdapterTest, All13AxesAndNameTestsXmlVsHtml)
     ASSERT_TRUE(htmlDoc.parseMemory("<DIV><SPAN>ok</SPAN></DIV>"));
     EXPECT_EQ(htmlDoc.EvaluateXPath("count(//span)")[0].asAtomic().asInteger(), 1);
 }
+
+TEST(XPathNodeAdapterTest, HtmlAllAxesDocumentStringValueAndTextAttrParents)
+{
+    Document doc;
+    ASSERT_TRUE(doc.parseMemory(
+        "<html><body>"
+        "<div id='wrap' data-role='main'><!--c--><a id='a1'>one</a>txt<b id='b1'>two</b></div>"
+        "<p id='p1'>end</p>"
+        "</body></html>"));
+
+    // Document string-value includes all descendant text, excludes comments
+    auto docStr = doc.EvaluateXPath("string(/)");
+    ASSERT_EQ(docStr.size(), 1u);
+    EXPECT_EQ(docStr[0].asAtomic().asString(), "onetxttwoend");
+
+    auto aNode = doc.EvaluateXPath("//a")[0].asNode();
+    EXPECT_EQ(traverseAxis(aNode, Axis::Self).size(), 1u);
+    EXPECT_EQ(traverseAxis(aNode, Axis::Parent).size(), 1u);
+    EXPECT_EQ(traverseAxis(aNode, Axis::Ancestor).size(), 4u); // div, body, html, doc
+    EXPECT_EQ(traverseAxis(aNode, Axis::AncestorOrSelf).size(), 5u);
+    EXPECT_EQ(traverseAxis(aNode, Axis::FollowingSibling).size(), 2u); // txt, b
+    EXPECT_EQ(traverseAxis(aNode, Axis::PrecedingSibling).size(), 1u); // <!--c-->
+    EXPECT_EQ(traverseAxis(aNode, Axis::Following).size(), 5u); // txt, b, 'two', p, 'end'
+    EXPECT_GE(traverseAxis(aNode, Axis::Preceding).size(), 1u); // <!--c--> (plus implicit <head> on HTML5)
+
+    // Parent axis from attribute and text nodes
+    auto attrParent = doc.EvaluateXPath("local-name(//div/@data-role/parent::*)");
+    ASSERT_EQ(attrParent.size(), 1u);
+    EXPECT_EQ(attrParent[0].asAtomic().asString(), "div");
+
+    auto textParent = doc.EvaluateXPath("string(//a/text()/parent::*/@id)");
+    ASSERT_EQ(textParent.size(), 1u);
+    EXPECT_EQ(textParent[0].asAtomic().asString(), "a1");
+}

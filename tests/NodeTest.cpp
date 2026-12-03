@@ -500,4 +500,46 @@ namespace lxml2query
         EXPECT_THROW((void)boxOpt->FindXPath(nullExpr), lxml2::XPathException);
 #endif
     }
+
+    TEST(NodeTest, ClosestSelfMatchAndSiblingsAcrossTextAndComments)
+    {
+        Document doc;
+        ASSERT_TRUE(doc.parseMemory(
+            "<section class='outer'>"
+            "  <div id='a' class='card'>A</div>"
+            "  <!-- separator -->"
+            "  some text"
+            "  <div id='b' class='card'>B</div>"
+            "  <span id='c'>C</span>"
+            "</section>"));
+
+        auto b = doc.Find("#b")[0];
+        ASSERT_TRUE(b.has_value());
+
+        // Closest matches self when selector matches current element
+        auto selfCard = b->Closest(".card");
+        ASSERT_TRUE(selfCard.has_value());
+        EXPECT_EQ(selfCard->Id(), "b");
+
+        // Closest climbs to ancestor
+        auto outer = b->Closest("section.outer");
+        ASSERT_TRUE(outer.has_value());
+        EXPECT_EQ(outer->TagName(), "section");
+
+        // Closest returns nullopt when nothing matches
+        EXPECT_FALSE(b->Closest(".does-not-exist").has_value());
+
+        // Element siblings skip interleaved text and comments
+        auto prevEl = b->PrevSibling();
+        ASSERT_TRUE(prevEl.has_value());
+        EXPECT_EQ(prevEl->Id(), "a");
+
+        auto nextEl = b->NextSibling();
+        ASSERT_TRUE(nextEl.has_value());
+        EXPECT_EQ(nextEl->Id(), "c");
+
+        // PrevSiblings / NextSiblings collect only element siblings
+        EXPECT_EQ(b->PrevSiblings().size(), 1u);
+        EXPECT_EQ(b->NextSiblings().size(), 1u);
+    }
 }

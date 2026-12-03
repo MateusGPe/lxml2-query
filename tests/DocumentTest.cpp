@@ -286,4 +286,32 @@ namespace lxml2query
 		EXPECT_THROW((void)doc.FindXPath(nullExpr), lxml2::XPathException);
 	}
 #endif
+
+	TEST(DocumentTest, ParseEdgeCasesBomZeroByteFileAndMalformedHtml)
+	{
+		// UTF-8 BOM + malformed unclosed tags recovery
+		Document bomDoc;
+		const std::string htmlWithBom = "\xEF\xBB\xBF<div><p>First<p>Second<span>Nested</div>";
+		ASSERT_TRUE(bomDoc.parseMemory(htmlWithBom));
+		EXPECT_TRUE(bomDoc.isValid());
+		EXPECT_EQ(bomDoc.Find("div p").size(), 2u);
+
+		// 0-byte file should fail cleanly without crashing
+		const auto emptyPath = std::filesystem::temp_directory_path() / "lxml2_query_empty_edge.html";
+		{
+			std::ofstream out(emptyPath, std::ios::binary | std::ios::trunc);
+			ASSERT_TRUE(out.is_open());
+		}
+		Document emptyFileDoc;
+		EXPECT_FALSE(emptyFileDoc.parse(emptyPath.string()));
+		EXPECT_FALSE(emptyFileDoc.isValid());
+		std::error_code ec;
+		std::filesystem::remove(emptyPath, ec);
+
+		// Null-byte-containing string_view is safely bounded by size
+		const std::string withEmbeddedNul = std::string("<div id='a'>hi</div>", 20);
+		Document boundedDoc;
+		ASSERT_TRUE(boundedDoc.parseMemory(withEmbeddedNul));
+		EXPECT_EQ(boundedDoc.Find("#a").size(), 1u);
+	}
 } // namespace lxml2query

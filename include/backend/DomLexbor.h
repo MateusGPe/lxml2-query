@@ -108,11 +108,15 @@ inline void freeDoc(NativeDocPtr doc) noexcept
 
 [[nodiscard]] inline NativeDocPtr ownerDoc(NativeNodePtr node) noexcept
 {
-	if (node == nullptr || node->owner_document == nullptr)
+	if (node == nullptr)
 	{
 		return nullptr;
 	}
-	return reinterpret_cast<NativeDocPtr>(node->owner_document);
+	if (node->type == LXB_DOM_NODE_TYPE_DOCUMENT)
+	{
+		return reinterpret_cast<NativeDocPtr>(node);
+	}
+	return node->owner_document != nullptr ? reinterpret_cast<NativeDocPtr>(node->owner_document) : nullptr;
 }
 
 [[nodiscard]] inline NodeType nodeType(NativeNodePtr node) noexcept
@@ -292,6 +296,26 @@ inline void freeDoc(NativeDocPtr doc) noexcept
 	{
 		return {};
 	}
+	if (node->type == LXB_DOM_NODE_TYPE_DOCUMENT)
+	{
+		std::string out;
+		for (NativeNodePtr child = firstChild(node); child != nullptr; child = nextSibling(child))
+		{
+			if (child->type == LXB_DOM_NODE_TYPE_ELEMENT)
+			{
+				out.append(nodeContent(child));
+			}
+			else if (child->type == LXB_DOM_NODE_TYPE_TEXT || child->type == LXB_DOM_NODE_TYPE_CDATA_SECTION)
+			{
+				out.append(textData(child));
+			}
+		}
+		return out;
+	}
+	if (node->type == LXB_DOM_NODE_TYPE_CDATA_SECTION)
+	{
+		return std::string(textData(node));
+	}
 	size_t len = 0;
 	lxb_char_t *txt = lxb_dom_node_text_content(node, &len);
 	if (txt == nullptr)
@@ -309,17 +333,17 @@ inline void freeDoc(NativeDocPtr doc) noexcept
 	{
 		return std::nullopt;
 	}
-	size_t valLen = 0;
-	const lxb_char_t *val = lxb_dom_element_get_attribute(
+	lxb_dom_attr_t *attr = lxb_dom_element_attr_by_name(
 		lxb_dom_interface_element(node),
 		reinterpret_cast<const lxb_char_t *>(key.data()),
-		key.size(),
-		&valLen);
-	if (val != nullptr)
+		key.size());
+	if (attr == nullptr)
 	{
-		return std::string(reinterpret_cast<const char *>(val), valLen);
+		return std::nullopt;
 	}
-	return std::nullopt;
+	size_t valLen = 0;
+	const lxb_char_t *val = lxb_dom_attr_value(attr, &valLen);
+	return (val != nullptr && valLen > 0) ? std::string(reinterpret_cast<const char *>(val), valLen) : std::string{};
 }
 
 [[nodiscard]] inline bool hasAttribute(NativeNodePtr node, std::string_view key) noexcept

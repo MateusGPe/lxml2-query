@@ -157,5 +157,30 @@ namespace lxml2query
 		EXPECT_EQ(doc.FindXPath("//Q{http://www.w3.org/1998/Math/MathML}mi").size(), 1u);
 	}
 #endif
+
+	TEST(Html5ParserTest, RcdataRawtextAndForeignSvgCamelCase)
+	{
+		Document doc;
+		ASSERT_TRUE(doc.parseMemory(
+			"<title><b>not-a-tag</b></title>"
+			"<textarea><i>raw</i></textarea>"
+			"<script>const x = '<div>ignored</div>';</script>"
+			"<svg viewBox=\"0 0 10 10\"><linearGradient id=\"g1\"/></svg>"
+			"<!-- comment ending --!><p id='after'>ok</p>"));
+
+		EXPECT_TRUE(doc.Find("title b").empty());
+		EXPECT_TRUE(doc.Find("textarea i").empty());
+		EXPECT_TRUE(doc.Find("script div").empty());
+		EXPECT_EQ(doc.Find("title").at(0)->Text(), "<b>not-a-tag</b>");
+		EXPECT_EQ(doc.Find("textarea").at(0)->Text(), "<i>raw</i>");
+		EXPECT_EQ(doc.Find("#after").size(), 1u);
+
+		auto grad = doc.Find("#g1").at(0);
+		ASSERT_TRUE(grad.has_value());
+		EXPECT_EQ(grad->NamespaceUri(), "http://www.w3.org/2000/svg");
+		EXPECT_EQ(grad->TagName(), "lineargradient");
+		EXPECT_TRUE(grad->ParentElement().has_value());
+		EXPECT_EQ(grad->ParentElement()->Attribute("viewBox"), "0 0 10 10");
+	}
 #endif
 } // namespace lxml2query

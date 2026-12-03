@@ -110,4 +110,41 @@ TEST(XPathE2ETier5Test, CrossDocumentSortAndDeduplicateMaintainsStrictWeakOrder)
         8);
 }
 
+TEST(XPathE2ETier5Test, HtmlDocumentStringValueAndFindXPathStrictnessOnBothBackends)
+{
+    Document doc = parseHtmlDoc(
+        "<html><body>"
+        "<div id='x' data-v='1'><!--c-->Hello <b>World</b> &amp; All</div>"
+        "</body></html>");
+
+    expectString(doc, "string(/)", "Hello World & All");
+    expectString(doc, "normalize-space(/)", "Hello World & All");
+
+    expectFindXPathTypeError(doc, "/");
+    expectFindXPathTypeError(doc, "//div/@data-v");
+    expectFindXPathTypeError(doc, "//div/text()");
+    expectFindXPathTypeError(doc, "//div/comment()");
+    expectFindXPathTypeError(doc, "1");
+    expectFindXPathTypeError(doc, "map{'a': 1}");
+    expectFindXPathTypeError(doc, "[1, 2]");
+    expectFindXPathTypeError(doc, "function($x){ $x }");
+    expectFindXPathTypeError(doc, "(//div, 42)");
+}
+
+TEST(XPathE2ETier5Test, HtmlCrossDocumentSortDeduplicateAndNodeOrderOperators)
+{
+    Document d1 = parseHtmlDoc("<div><a id='1'/><b id='2'/></div>");
+    Document d2 = parseHtmlDoc("<div><c id='3'/><d id='4'/></div>");
+
+    lxml2::xpath::XPathContext ctx(lxml2::xpath::NodeHandle::fromNativeDoc(d1.getNativeDoc()));
+    ctx.setVariable("d1", lxml2::xpath::XdmValue::fromNode(lxml2::xpath::NodeHandle::fromNativeDoc(d1.getNativeDoc())));
+    ctx.setVariable("d2", lxml2::xpath::XdmValue::fromNode(lxml2::xpath::NodeHandle::fromNativeDoc(d2.getNativeDoc())));
+
+    expectInteger(d1, "count(($d1//body/* | $d2//body/* | $d1//body/* | $d2//body/*))", ctx, 2);
+    expectInteger(d1, "count(($d1//body//* | $d2//body//* | $d1//body//* | $d2//body//*))", ctx, 6);
+    expectTrue(d1, "($d1//a)[1] is ($d1//div/a)[1]", ctx);
+    expectTrue(d1, "($d1//a)[1] << ($d1//b)[1]", ctx);
+    expectTrue(d1, "($d1//b)[1] >> ($d1//a)[1]", ctx);
+}
+
 } // namespace

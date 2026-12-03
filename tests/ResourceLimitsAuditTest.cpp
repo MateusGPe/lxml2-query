@@ -163,6 +163,20 @@ TEST(ResourceLimitsAuditTest, DeepDomTreeDepthGuard)
     Document htmlDoc;
     ASSERT_TRUE(htmlDoc.parseMemory(html));
     EXPECT_EQ(htmlDoc.Find("span#hleaf").size(), 1u);
+
+    auto leaf = htmlDoc.Find("span#hleaf")[0];
+    ASSERT_TRUE(leaf.has_value());
+    EXPECT_EQ(leaf->Text(), "ok");
+    EXPECT_EQ(leaf->Ancestors().size(), static_cast<std::size_t>(htmlDepth + 2)); // divs + body + html
+    auto outer = leaf->OuterHtml();
+    ASSERT_TRUE(outer.has_value());
+    EXPECT_EQ(*outer, "<span id=\"hleaf\">ok</span>");
+
+#ifdef LXQ_HAS_XPATH3
+    auto ancCount = htmlDoc.EvaluateXPath("count(//span[@id='hleaf']/ancestor::div)");
+    ASSERT_EQ(ancCount.size(), 1u);
+    EXPECT_EQ(ancCount[0].asAtomic().asInteger(), htmlDepth);
+#endif
 }
 
 } // namespace lxml2query
