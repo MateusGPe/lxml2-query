@@ -1,15 +1,15 @@
 #include "css/BinarySelector.h"
 
-static inline bool descendant(SelectorPtr lselector_, SelectorPtr rselector_, xmlNodePtr node, xmlNodePtr scope)
+static inline bool descendant(SelectorPtr lselector_, SelectorPtr rselector_, lxq::NativeNodePtr node, lxq::NativeNodePtr scope)
 {
-	if (!lselector_ || !rselector_ || !rselector_->matches(node, scope) || node->type != XML_ELEMENT_NODE)
+	if (!lselector_ || !rselector_ || !rselector_->matches(node, scope) || lxq::dom::nodeType(node) != lxq::NodeType::Element)
 	{
 		return false;
 	}
 
-	for (xmlNodePtr parent = node->parent; parent != nullptr; parent = parent->parent)
+	for (lxq::NativeNodePtr parent = lxq::dom::parent(node); parent != nullptr; parent = lxq::dom::parent(parent))
 	{
-		if (parent->type == XML_ELEMENT_NODE && lselector_->matches(parent, scope))
+		if (lxq::dom::nodeType(parent) == lxq::NodeType::Element && lselector_->matches(parent, scope))
 		{
 			return true;
 		}
@@ -17,15 +17,15 @@ static inline bool descendant(SelectorPtr lselector_, SelectorPtr rselector_, xm
 	return false;
 }
 
-static inline bool adjacent(SelectorPtr lselector_, SelectorPtr rselector_, xmlNodePtr node, bool adjacent_, xmlNodePtr scope)
+static inline bool adjacent(SelectorPtr lselector_, SelectorPtr rselector_, lxq::NativeNodePtr node, bool adjacent_, lxq::NativeNodePtr scope)
 {
-	if (!lselector_ || !rselector_ || !rselector_->matches(node, scope) || node->type != XML_ELEMENT_NODE)
+	if (!lselector_ || !rselector_ || !rselector_->matches(node, scope) || lxq::dom::nodeType(node) != lxq::NodeType::Element)
 	{
 		return false;
 	}
-	for (xmlNodePtr sibling = node->prev; sibling; sibling = sibling->prev)
+	for (lxq::NativeNodePtr sibling = lxq::dom::prevSibling(node); sibling; sibling = lxq::dom::prevSibling(sibling))
 	{
-		if (sibling->type != XML_ELEMENT_NODE)
+		if (lxq::dom::nodeType(sibling) != lxq::NodeType::Element)
 		{
 			continue;
 		}
@@ -41,14 +41,14 @@ static inline bool adjacent(SelectorPtr lselector_, SelectorPtr rselector_, xmlN
 	return false;
 }
 
-bool BinarySelector::matches(xmlNodePtr node) const
+bool BinarySelector::matches(lxq::NativeNodePtr node) const
 {
 	return matches(node, nullptr);
 }
 
-bool BinarySelector::matches(xmlNodePtr node, xmlNodePtr scope) const
+bool BinarySelector::matches(lxq::NativeNodePtr node, lxq::NativeNodePtr scope) const
 {
-	if (!node || node->type != XML_ELEMENT_NODE)
+	if (!node || lxq::dom::nodeType(node) != lxq::NodeType::Element)
 	{
 		return false;
 	}
@@ -69,15 +69,18 @@ bool BinarySelector::matches(xmlNodePtr node, xmlNodePtr scope) const
 		}
 		return rselector_ && rselector_->matches(node, scope);
 	case Operator::Child:
-		if (!rselector_ || !rselector_->matches(node, scope) || node->parent == nullptr)
+	{
+		lxq::NativeNodePtr p = lxq::dom::parent(node);
+		if (!rselector_ || !rselector_->matches(node, scope) || p == nullptr)
 		{
 			return false;
 		}
-		if (node->parent->type != XML_ELEMENT_NODE)
+		if (lxq::dom::nodeType(p) != lxq::NodeType::Element)
 		{
 			return false;
 		}
-		return lselector_ && lselector_->matches(node->parent, scope);
+		return lselector_ && lselector_->matches(p, scope);
+	}
 	case Operator::Descendant:
 		return descendant(lselector_, rselector_, node, scope);
 	case Operator::Adjacent:

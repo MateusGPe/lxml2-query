@@ -19,19 +19,9 @@ namespace lxml2query
             return SelectorParser::Create(input);
         }
 
-        xmlNodePtr createXmlNode(const char *name, const char *content = nullptr)
+        void freeXmlNode(lxq::NativeNodePtr node)
         {
-            xmlNodePtr node = xmlNewNode(nullptr, BAD_CAST name);
-            if (content)
-            {
-                xmlNodeAddContent(node, BAD_CAST content);
-            }
-            return node;
-        }
-
-        void freeXmlNode(xmlNodePtr node)
-        {
-            xmlFreeNode(node);
+            freeNode(node);
         }
     };
 
@@ -86,8 +76,7 @@ namespace lxml2query
     {
         auto selector = Parse("[data-value=\"test\"]");
         ASSERT_NE(selector, nullptr);
-        xmlNodePtr node = createXmlNode("div");
-        xmlNewProp(node, BAD_CAST "data-value", BAD_CAST "other");
+        lxq::NativeNodePtr node = createNode("<div data-value=\"other\"></div>");
         EXPECT_FALSE(selector->matches(node));
         freeXmlNode(node);
     }

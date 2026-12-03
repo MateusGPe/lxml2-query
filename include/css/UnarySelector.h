@@ -28,8 +28,8 @@ public:
     explicit UnarySelector(std::vector<HasBranch> branches)
         : operator_(Operator::HasRelative), branches_(std::move(branches)) {}
     ~UnarySelector() override = default;
-    bool matches(xmlNodePtr node) const override;
-    bool matches(xmlNodePtr node, xmlNodePtr scope) const override;
+    bool matches(lxq::NativeNodePtr node) const override;
+    bool matches(lxq::NativeNodePtr node, lxq::NativeNodePtr scope) const override;
     std::string toString() const override;
 
 private:

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Platform.h"
+#include "DomBackend.h"
 #include "css/Selector.h"
 #include "Node.h"
 
@@ -12,14 +13,11 @@
 #include <algorithm>
 #include <vector>
 
-#include <libxml/tree.h>
-#include <libxml/HTMLparser.h>
-
 class LXQ_API QueryResult
 {
 public:
-	using NodeSet = std::set<xmlNodePtr>;
-	using NodeList = std::vector<xmlNodePtr>;
+	using NodeSet = std::set<lxq::NativeNodePtr>;
+	using NodeList = std::vector<lxq::NativeNodePtr>;
 
 	class iterator
 	{
@@ -94,7 +92,7 @@ public:
 	};
 
 	QueryResult() = default;
-	QueryResult(xmlNodePtr node);
+	QueryResult(lxq::NativeNodePtr node);
 	QueryResult(const NodeSet &nodes);
 	QueryResult(NodeSet &&nodes) noexcept;
 	QueryResult(const NodeList &nodes) : nodes_(nodes) {}
@@ -123,8 +121,8 @@ public:
 	[[nodiscard]] std::optional<Node> operator[](std::size_t index) const;
 	[[nodiscard]] QueryResult Find(std::string_view selector) const;
 	[[nodiscard]] QueryResult Find(const SelectorPtr &selector) const;
-	[[nodiscard]] static QueryResult Find(xmlNodePtr node, std::string_view selector);
-	[[nodiscard]] static QueryResult Find(xmlNodePtr node, const SelectorPtr &selector);
+	[[nodiscard]] static QueryResult Find(lxq::NativeNodePtr node, std::string_view selector);
+	[[nodiscard]] static QueryResult Find(lxq::NativeNodePtr node, const SelectorPtr &selector);
 	[[nodiscard]] std::optional<Node> at(std::size_t i) const;
 	[[nodiscard]] std::size_t size() const noexcept;
 

@@ -4,7 +4,7 @@
 Selector::NodeSet Selector::Filter(NodeSet nodes) const
 {
 	NodeSet result;
-	for (xmlNodePtr node : nodes)
+	for (lxq::NativeNodePtr node : nodes)
 	{
 		if (matches(node))
 		{
@@ -14,7 +14,7 @@ Selector::NodeSet Selector::Filter(NodeSet nodes) const
 	return result;
 }
 
-Selector::NodeSet Selector::MatchAll(xmlNodePtr node) const
+Selector::NodeSet Selector::MatchAll(lxq::NativeNodePtr node) const
 {
 	NodeSet result;
 
@@ -25,7 +25,7 @@ Selector::NodeSet Selector::MatchAll(xmlNodePtr node) const
 	return result;
 }
 
-Selector::NodeList Selector::MatchAllOrdered(xmlNodePtr node) const
+Selector::NodeList Selector::MatchAllOrdered(lxq::NativeNodePtr node) const
 {
 	NodeList result;
 	if (node == nullptr)
@@ -33,7 +33,7 @@ Selector::NodeList Selector::MatchAllOrdered(xmlNodePtr node) const
 		return result;
 	}
 
-	std::unordered_set<xmlNodePtr> seen;
+	std::unordered_set<lxq::NativeNodePtr> seen;
 	matchAllInto(node, result, seen);
 	return result;
 }
@@ -41,20 +41,20 @@ Selector::NodeList Selector::MatchAllOrdered(xmlNodePtr node) const
 namespace
 {
 template <typename Visitor>
-void traverseElements(xmlNodePtr root, const Selector &sel, Visitor &&visit)
+void traverseElements(lxq::NativeNodePtr root, const Selector &sel, Visitor &&visit)
 {
 	if (root == nullptr)
 	{
 		return;
 	}
 
-	std::vector<xmlNodePtr> stack;
+	std::vector<lxq::NativeNodePtr> stack;
 	stack.reserve(256);
 	stack.push_back(root);
 
 	while (!stack.empty())
 	{
-		xmlNodePtr current = stack.back();
+		lxq::NativeNodePtr current = stack.back();
 		stack.pop_back();
 
 		if (sel.matches(current, root))
@@ -62,28 +62,23 @@ void traverseElements(xmlNodePtr root, const Selector &sel, Visitor &&visit)
 			visit(current);
 		}
 
-		if (current->type == XML_ELEMENT_NODE)
+		if (lxq::dom::nodeType(current) == lxq::NodeType::Element)
 		{
-			std::vector<xmlNodePtr> children;
-			for (xmlNodePtr child = current->children; child != nullptr; child = child->next)
+			for (lxq::NativeNodePtr child = lxq::dom::lastChild(current); child != nullptr; child = lxq::dom::prevSibling(child))
 			{
-				if (child->type == XML_ELEMENT_NODE)
+				if (lxq::dom::nodeType(child) == lxq::NodeType::Element)
 				{
-					children.push_back(child);
+					stack.push_back(child);
 				}
-			}
-			for (auto it = children.rbegin(); it != children.rend(); ++it)
-			{
-				stack.push_back(*it);
 			}
 		}
 	}
 }
 } // namespace
 
-void Selector::matchAllInto(xmlNodePtr node, NodeList &nodes, std::unordered_set<xmlNodePtr> &seen) const
+void Selector::matchAllInto(lxq::NativeNodePtr node, NodeList &nodes, std::unordered_set<lxq::NativeNodePtr> &seen) const
 {
-	traverseElements(node, *this, [&](xmlNodePtr current) {
+	traverseElements(node, *this, [&](lxq::NativeNodePtr current) {
 		if (seen.insert(current).second)
 		{
 			nodes.push_back(current);
@@ -91,9 +86,9 @@ void Selector::matchAllInto(xmlNodePtr node, NodeList &nodes, std::unordered_set
 	});
 }
 
-void Selector::matchAllInto(xmlNodePtr node, NodeSet &nodes) const
+void Selector::matchAllInto(lxq::NativeNodePtr node, NodeSet &nodes) const
 {
-	traverseElements(node, *this, [&](xmlNodePtr current) {
+	traverseElements(node, *this, [&](lxq::NativeNodePtr current) {
 		nodes.insert(current);
 	});
 }

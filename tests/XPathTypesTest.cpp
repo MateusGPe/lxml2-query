@@ -670,9 +670,15 @@ TEST(XPathTypesTest, SequenceTypeParsingMatchingAndSubtyping)
 
     // Nested document-node(element(root))
     Document doc;
+#ifdef LXQ_BACKEND_LEXBOR
+    ASSERT_TRUE(doc.parseMemory("<root><child/></root>"));
+    XdmValue docVal(XdmItem(NodeHandle::fromNativeDoc(doc.getNativeDoc())));
+    EXPECT_TRUE(SequenceType::parse("document-node(element(html))").matches(docVal));
+#else
     ASSERT_TRUE(doc.parseXmlMemory("<root><child/></root>"));
-    XdmValue docVal(XdmItem(NodeHandle::fromDoc(doc.getDoc())));
+    XdmValue docVal(XdmItem(NodeHandle::fromNativeDoc(doc.getNativeDoc())));
     EXPECT_TRUE(SequenceType::parse("document-node(element(root))").matches(docVal));
+#endif
     EXPECT_FALSE(SequenceType::parse("document-node(element(other))").matches(docVal));
 }
 

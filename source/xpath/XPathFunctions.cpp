@@ -176,8 +176,8 @@ XdmValue fnRoot(const std::vector<XdmValue> &args, XPathContext &ctx)
     NodeHandle n = args.empty() ? contextNodeOrThrow(ctx)
                                 : (args[0].empty() ? NodeHandle{} : requireSingleNode(args[0]));
     if (!n.isValid()) return {};
-    xmlDocPtr doc = n.ownerDocument();
-    return doc ? XdmValue::fromNode(NodeHandle::fromDoc(doc)) : XdmValue::fromNode(n);
+    lxq::NativeDocPtr doc = n.ownerDocument();
+    return doc ? XdmValue::fromNode(NodeHandle::fromNativeDoc(doc)) : XdmValue::fromNode(n);
 }
 
 XdmValue fnHasChildren(const std::vector<XdmValue> &args, XPathContext &ctx)
@@ -188,7 +188,7 @@ XdmValue fnHasChildren(const std::vector<XdmValue> &args, XPathContext &ctx)
     {
         return XdmValue::fromBoolean(false);
     }
-    return XdmValue::fromBoolean(n.node != nullptr && n.node->children != nullptr);
+    return XdmValue::fromBoolean(n.node != nullptr && lxq::dom::firstChild(n.node) != nullptr);
 }
 
 XdmValue fnGenerateId(const std::vector<XdmValue> &args, XPathContext &ctx)
@@ -197,9 +197,15 @@ XdmValue fnGenerateId(const std::vector<XdmValue> &args, XPathContext &ctx)
                                 : (args[0].empty() ? NodeHandle{} : requireSingleNode(args[0]));
     if (!n.isValid()) return XdmValue::fromString("");
     char buf[64];
+#ifdef LXQ_BACKEND_LIBXML2
+    const std::uintptr_t extra = n.attr ? reinterpret_cast<std::uintptr_t>(n.attr)
+                                        : reinterpret_cast<std::uintptr_t>(n.ns);
+#else
+    const std::uintptr_t extra = reinterpret_cast<std::uintptr_t>(n.attr);
+#endif
     std::snprintf(buf, sizeof(buf), "id_%zx_%zx",
                   reinterpret_cast<std::uintptr_t>(n.node),
-                  reinterpret_cast<std::uintptr_t>(n.ns));
+                  extra);
     return XdmValue::fromString(buf);
 }
 

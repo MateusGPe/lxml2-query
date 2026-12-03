@@ -1,15 +1,12 @@
 #pragma once
 
-#include <libxml/tree.h>
-#include <libxml/HTMLparser.h>
-#include <libxml/parser.h>
-
 #include <string>
 #include <string_view>
 #include <memory>
-#include <mutex>
+#include <type_traits>
 
 #include "Platform.h"
+#include "DomBackend.h"
 #include "QueryResult.h"
 #include "Exceptions.h"
 #ifdef LXQ_HAS_XPATH3
@@ -17,21 +14,22 @@
 #include "xpath/XPathContext.h"
 #endif
 
+#ifdef LXQ_BACKEND_LIBXML2
 inline void EnsureLibXmlInit() noexcept
 {
-	static std::once_flag init_flag;
-	std::call_once(init_flag, []() {
-		xmlInitParser();
-	});
+	lxq::dom::ensureInit();
 }
+#endif
 
 class LXQ_API Document
 {
 public:
-	Document() noexcept : htmldoc_(nullptr, xmlFreeDoc), root_(nullptr)
+	Document() noexcept : htmldoc_(nullptr, &lxq::dom::freeDoc), root_(nullptr)
 	{
-		EnsureLibXmlInit();
+		lxq::dom::ensureInit();
+#ifdef LXQ_BACKEND_LIBXML2
 		LIBXML_TEST_VERSION
+#endif
 	}
 
 	Document(const Document &) = delete;
@@ -74,12 +72,17 @@ public:
 	[[nodiscard]] QueryResult FindXPath(const lxml2::xpath::XPathExprPtr &expr) const;
 #endif
 
+	[[nodiscard]] lxq::NativeNodePtr getNativeRoot() const noexcept { return root_; }
+	[[nodiscard]] lxq::NativeDocPtr getNativeDoc() const noexcept { return htmldoc_.get(); }
+
+#ifdef LXQ_BACKEND_LIBXML2
 	[[nodiscard]] xmlNodePtr getRoot() const noexcept { return root_; }
 	[[nodiscard]] xmlDocPtr getDoc() const noexcept { return htmldoc_.get(); }
+#endif
 
 	[[nodiscard]] bool isValid() const noexcept { return htmldoc_ && root_ != nullptr; }
 
 protected:
-	std::unique_ptr<xmlDoc, decltype(&xmlFreeDoc)> htmldoc_;
-	xmlNodePtr root_{nullptr};
+	std::unique_ptr<std::remove_pointer_t<lxq::NativeDocPtr>, void (*)(lxq::NativeDocPtr) noexcept> htmldoc_;
+	lxq::NativeNodePtr root_{nullptr};
 };

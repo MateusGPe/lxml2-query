@@ -5,36 +5,38 @@
 #ifdef LXQ_HAS_XPATH3
 #include "xpath/XPathParser.h"
 #endif
-#include <libxml/xmlsave.h>
 
 std::optional<Node> Node::Parent() const
 {
-	if (node_ == nullptr || node_->parent == nullptr)
+	lxq::NativeNodePtr p = lxq::dom::parent(node_);
+	if (p == nullptr)
 	{
 		return std::nullopt;
 	}
 
-	return Node(node_->parent);
+	return Node(p);
 }
 
 std::optional<Node> Node::ParentElement() const
 {
-	if (node_ == nullptr || node_->parent == nullptr || node_->parent->type != XML_ELEMENT_NODE)
+	lxq::NativeNodePtr p = lxq::dom::parent(node_);
+	if (p == nullptr || lxq::dom::nodeType(p) != lxq::NodeType::Element)
 	{
 		return std::nullopt;
 	}
 
-	return Node(node_->parent);
+	return Node(p);
 }
 
 std::optional<Node> Node::Root() const
 {
-	if (node_ == nullptr || node_->doc == nullptr)
+	lxq::NativeDocPtr doc = lxq::dom::ownerDoc(node_);
+	if (doc == nullptr)
 	{
 		return std::nullopt;
 	}
 
-	xmlNodePtr root = xmlDocGetRootElement(node_->doc);
+	lxq::NativeNodePtr root = lxq::dom::docRoot(doc);
 	if (root == nullptr)
 	{
 		return std::nullopt;
@@ -45,11 +47,11 @@ std::optional<Node> Node::Root() const
 
 namespace
 {
-std::optional<Node> findElementNode(xmlNodePtr start, bool forward)
+std::optional<Node> findElementNode(lxq::NativeNodePtr start, bool forward)
 {
-	for (xmlNodePtr cur = start; cur != nullptr; cur = forward ? cur->next : cur->prev)
+	for (lxq::NativeNodePtr cur = start; cur != nullptr; cur = forward ? lxq::dom::nextSibling(cur) : lxq::dom::prevSibling(cur))
 	{
-		if (cur->type == XML_ELEMENT_NODE)
+		if (lxq::dom::nodeType(cur) == lxq::NodeType::Element)
 		{
 			return Node(cur);
 		}
@@ -64,9 +66,8 @@ std::optional<Node> Node::NextSibling() const
 	{
 		return std::nullopt;
 	}
-	return findElementNode(node_->next, true);
+	return findElementNode(lxq::dom::nextSibling(node_), true);
 }
-
 
 std::optional<Node> Node::PrevSibling() const
 {
@@ -74,21 +75,20 @@ std::optional<Node> Node::PrevSibling() const
 	{
 		return std::nullopt;
 	}
-	return findElementNode(node_->prev, false);
+	return findElementNode(lxq::dom::prevSibling(node_), false);
 }
-
 
 std::optional<Node> Node::ChildAt(std::size_t i) const
 {
-	if (node_ == nullptr || node_->type != XML_ELEMENT_NODE)
+	if (node_ == nullptr || lxq::dom::nodeType(node_) != lxq::NodeType::Element)
 	{
 		return std::nullopt;
 	}
 
 	std::size_t count = 0;
-	for (xmlNodePtr child = node_->children; child != nullptr; child = child->next)
+	for (lxq::NativeNodePtr child = lxq::dom::firstChild(node_); child != nullptr; child = lxq::dom::nextSibling(child))
 	{
-		if (child->type != XML_ELEMENT_NODE)
+		if (lxq::dom::nodeType(child) != lxq::NodeType::Element)
 		{
 			continue;
 		}
@@ -102,20 +102,27 @@ std::optional<Node> Node::ChildAt(std::size_t i) const
 	return std::nullopt;
 }
 
-
 unsigned long Node::ChildNum() const
 {
-	if (node_ == nullptr || node_->type != XML_ELEMENT_NODE)
+	if (node_ == nullptr || lxq::dom::nodeType(node_) != lxq::NodeType::Element)
 	{
 		return 0;
 	}
 
-	return xmlChildElementCount(node_);
+	unsigned long count = 0;
+	for (lxq::NativeNodePtr child = lxq::dom::firstChild(node_); child != nullptr; child = lxq::dom::nextSibling(child))
+	{
+		if (lxq::dom::nodeType(child) == lxq::NodeType::Element)
+		{
+			++count;
+		}
+	}
+	return count;
 }
 
 std::optional<std::string> Node::Attribute(std::string_view key) const
 {
-	if (node_ == nullptr || node_->type != XML_ELEMENT_NODE)
+	if (node_ == nullptr || lxq::dom::nodeType(node_) != lxq::NodeType::Element)
 	{
 		return std::nullopt;
 	}
@@ -171,92 +178,68 @@ std::optional<std::string> Node::Content() const
 		return std::nullopt;
 	}
 
-	std::string result;
-	xmlChar *content = xmlNodeGetContent(node_);
-	if (content != nullptr)
-	{
-		result.assign(reinterpret_cast<const char *>(content));
-		xmlFree(content);
-	}
-	return result;
+	return lxq::dom::nodeContent(node_);
 }
 
 std::optional<std::string> Node::TagName() const
 {
-	if (node_ == nullptr || node_->type != XML_ELEMENT_NODE || node_->name == nullptr)
+	if (node_ == nullptr || lxq::dom::nodeType(node_) != lxq::NodeType::Element)
+	{
+		return std::nullopt;
+	}
+	const std::string_view name = lxq::dom::localName(node_);
+	if (name.empty())
 	{
 		return std::nullopt;
 	}
 
-	return toLower(normalizeHtmlText(reinterpret_cast<const char *>(node_->name)));
+	return toLower(normalizeHtmlText(name));
 }
 
 std::optional<std::string> Node::LocalName() const
 {
-	if (node_ == nullptr || node_->type != XML_ELEMENT_NODE || node_->name == nullptr)
+	if (node_ == nullptr || lxq::dom::nodeType(node_) != lxq::NodeType::Element)
+	{
+		return std::nullopt;
+	}
+	const std::string_view name = lxq::dom::localName(node_);
+	if (name.empty())
 	{
 		return std::nullopt;
 	}
 
-	return std::string(reinterpret_cast<const char *>(node_->name));
+	return std::string(name);
 }
 
 std::optional<std::string> Node::Prefix() const
 {
-	if (node_ == nullptr || node_->type != XML_ELEMENT_NODE ||
-		node_->ns == nullptr || node_->ns->prefix == nullptr)
+	if (node_ == nullptr || lxq::dom::nodeType(node_) != lxq::NodeType::Element)
+	{
+		return std::nullopt;
+	}
+	const std::string_view pfx = lxq::dom::prefix(node_);
+	if (pfx.empty())
 	{
 		return std::nullopt;
 	}
 
-	return std::string(reinterpret_cast<const char *>(node_->ns->prefix));
+	return std::string(pfx);
 }
 
 std::optional<std::string> Node::NamespaceUri() const
 {
-	if (node_ == nullptr || node_->type != XML_ELEMENT_NODE ||
-		node_->ns == nullptr || node_->ns->href == nullptr)
+	if (node_ == nullptr || lxq::dom::nodeType(node_) != lxq::NodeType::Element)
+	{
+		return std::nullopt;
+	}
+	const std::string_view uri = lxq::dom::namespaceUri(node_);
+	if (uri.empty())
 	{
 		return std::nullopt;
 	}
 
-	return std::string(reinterpret_cast<const char *>(node_->ns->href));
+	return std::string(uri);
 }
-
-namespace
-{
-std::string serializeNodes(xmlNodePtr first, bool singleOnly, bool isHtml)
-{
-	std::string out;
-	xmlBufferPtr buf = xmlBufferCreate();
-	if (buf == nullptr)
-	{
-		return out;
-	}
-
-	int options = XML_SAVE_NO_DECL;
-	if (isHtml)
-	{
-		options |= XML_SAVE_AS_HTML;
-	}
-
-	xmlSaveCtxtPtr ctxt = xmlSaveToBuffer(buf, nullptr, options);
-	if (ctxt != nullptr)
-	{
-		for (xmlNodePtr cur = first; cur != nullptr; cur = singleOnly ? nullptr : cur->next)
-		{
-			xmlSaveTree(ctxt, cur);
-		}
-		xmlSaveClose(ctxt);
-		if (const xmlChar *content = xmlBufferContent(buf))
-		{
-			out.assign(reinterpret_cast<const char *>(content), static_cast<std::size_t>(xmlBufferLength(buf)));
-		}
-	}
-	xmlBufferFree(buf);
-	return out;
-}
-} // namespace
 
 std::optional<std::string> Node::OuterHtml() const
 {
@@ -264,7 +247,7 @@ std::optional<std::string> Node::OuterHtml() const
 	{
 		return std::nullopt;
 	}
-	return serializeNodes(node_, true, isHtmlDocument(node_->doc));
+	return lxq::dom::outerHtml(node_);
 }
 
 std::optional<std::string> Node::InnerHtml() const
@@ -273,7 +256,7 @@ std::optional<std::string> Node::InnerHtml() const
 	{
 		return std::nullopt;
 	}
-	return serializeNodes(node_->children, false, isHtmlDocument(node_->doc));
+	return lxq::dom::innerHtml(node_);
 }
 
 Node::AttributeList Node::Attributes() const
@@ -285,13 +268,14 @@ Node::AttributeList Node::Attributes() const
 		return attributes;
 	}
 
-	xmlAttr *attr = node_->properties;
-
-	while (attr && attr->name && attr->children)
+	lxq::NativeDocPtr doc = lxq::dom::ownerDoc(node_);
+	for (lxq::NativeAttrPtr attr = lxq::dom::firstAttr(node_); attr != nullptr; attr = lxq::dom::nextAttr(attr))
 	{
-		std::string_view attr_name(reinterpret_cast<const char *>(attr->name));
-		attributes[toLower(attr_name)] = GetPropNodeValue(node_->doc, attr->children);
-		attr = attr->next;
+		const std::string_view attr_name = lxq::dom::attrLocalName(attr);
+		if (!attr_name.empty())
+		{
+			attributes[toLower(attr_name)] = lxq::dom::attrValue(attr, doc);
+		}
 	}
 	return attributes;
 }
@@ -305,15 +289,12 @@ QueryResult Node::NextSiblings() const
 		return nodes;
 	}
 
-	xmlNodePtr sibling = node_->next;
-
-	while (sibling != nullptr)
+	for (lxq::NativeNodePtr sibling = lxq::dom::nextSibling(node_); sibling != nullptr; sibling = lxq::dom::nextSibling(sibling))
 	{
-		if (sibling->type == XML_ELEMENT_NODE)
+		if (lxq::dom::nodeType(sibling) == lxq::NodeType::Element)
 		{
 			nodes.push_back(sibling);
 		}
-		sibling = sibling->next;
 	}
 
 	return nodes;
@@ -323,14 +304,15 @@ QueryResult Node::Siblings() const
 {
 	QueryResult::NodeList nodes;
 
-	if (node_ == nullptr || node_->parent == nullptr)
+	lxq::NativeNodePtr p = lxq::dom::parent(node_);
+	if (p == nullptr)
 	{
 		return nodes;
 	}
 
-	for (xmlNodePtr siblings = node_->parent->children; siblings != nullptr; siblings = siblings->next)
+	for (lxq::NativeNodePtr siblings = lxq::dom::firstChild(p); siblings != nullptr; siblings = lxq::dom::nextSibling(siblings))
 	{
-		if (siblings->type == XML_ELEMENT_NODE && siblings != node_)
+		if (lxq::dom::nodeType(siblings) == lxq::NodeType::Element && siblings != node_)
 		{
 			nodes.push_back(siblings);
 		}
@@ -357,14 +339,12 @@ QueryResult Node::PrevSiblings() const
 		return nodes;
 	}
 
-	xmlNodePtr sibling = node_->prev;
-	while (sibling != nullptr)
+	for (lxq::NativeNodePtr sibling = lxq::dom::prevSibling(node_); sibling != nullptr; sibling = lxq::dom::prevSibling(sibling))
 	{
-		if (sibling->type == XML_ELEMENT_NODE)
+		if (lxq::dom::nodeType(sibling) == lxq::NodeType::Element)
 		{
 			nodes.push_back(sibling);
 		}
-		sibling = sibling->prev;
 	}
 
 	return nodes;
@@ -374,14 +354,14 @@ QueryResult Node::Children() const
 {
 	QueryResult::NodeList nodes;
 
-	if (node_ == nullptr || node_->type != XML_ELEMENT_NODE)
+	if (node_ == nullptr || lxq::dom::nodeType(node_) != lxq::NodeType::Element)
 	{
 		return nodes;
 	}
 
-	for (xmlNodePtr child = node_->children; child != nullptr; child = child->next)
+	for (lxq::NativeNodePtr child = lxq::dom::firstChild(node_); child != nullptr; child = lxq::dom::nextSibling(child))
 	{
-		if (child->type == XML_ELEMENT_NODE)
+		if (lxq::dom::nodeType(child) == lxq::NodeType::Element)
 		{
 			nodes.push_back(child);
 		}
@@ -399,7 +379,7 @@ QueryResult Node::ChildNodes() const
 		return nodes;
 	}
 
-	for (xmlNodePtr child = node_->children; child != nullptr; child = child->next)
+	for (lxq::NativeNodePtr child = lxq::dom::firstChild(node_); child != nullptr; child = lxq::dom::nextSibling(child))
 	{
 		nodes.push_back(child);
 	}
@@ -416,9 +396,9 @@ QueryResult Node::Ancestors() const
 		return nodes;
 	}
 
-	for (xmlNodePtr cur = node_->parent; cur != nullptr; cur = cur->parent)
+	for (lxq::NativeNodePtr cur = lxq::dom::parent(node_); cur != nullptr; cur = lxq::dom::parent(cur))
 	{
-		if (cur->type == XML_ELEMENT_NODE)
+		if (lxq::dom::nodeType(cur) == lxq::NodeType::Element)
 		{
 			nodes.push_back(cur);
 		}
@@ -431,27 +411,27 @@ QueryResult Node::Descendants() const
 {
 	QueryResult::NodeList nodes;
 
-	if (node_ == nullptr || node_->children == nullptr)
+	if (node_ == nullptr || lxq::dom::firstChild(node_) == nullptr)
 	{
 		return nodes;
 	}
 
 	// Pre-order iterative traversal of descendants
-	std::vector<xmlNodePtr> stack;
-	for (xmlNodePtr child = node_->last; child != nullptr; child = child->prev)
+	std::vector<lxq::NativeNodePtr> stack;
+	for (lxq::NativeNodePtr child = lxq::dom::lastChild(node_); child != nullptr; child = lxq::dom::prevSibling(child))
 	{
 		stack.push_back(child);
 	}
 
 	while (!stack.empty())
 	{
-		xmlNodePtr cur = stack.back();
+		lxq::NativeNodePtr cur = stack.back();
 		stack.pop_back();
-		if (cur->type == XML_ELEMENT_NODE)
+		if (lxq::dom::nodeType(cur) == lxq::NodeType::Element)
 		{
 			nodes.push_back(cur);
 		}
-		for (xmlNodePtr child = cur->last; child != nullptr; child = child->prev)
+		for (lxq::NativeNodePtr child = lxq::dom::lastChild(cur); child != nullptr; child = lxq::dom::prevSibling(child))
 		{
 			stack.push_back(child);
 		}
@@ -462,63 +442,67 @@ QueryResult Node::Descendants() const
 
 std::optional<Node> Node::FirstElementChild() const
 {
-	if (node_ == nullptr || node_->type != XML_ELEMENT_NODE)
+	if (node_ == nullptr || lxq::dom::nodeType(node_) != lxq::NodeType::Element)
 	{
 		return std::nullopt;
 	}
-	return findElementNode(node_->children, true);
+	return findElementNode(lxq::dom::firstChild(node_), true);
 }
-
 
 std::optional<Node> Node::LastElementChild() const
 {
-	if (node_ == nullptr || node_->type != XML_ELEMENT_NODE)
+	if (node_ == nullptr || lxq::dom::nodeType(node_) != lxq::NodeType::Element)
 	{
 		return std::nullopt;
 	}
-	return findElementNode(node_->last, false);
+	return findElementNode(lxq::dom::lastChild(node_), false);
 }
 
 std::optional<Node> Node::FirstChild() const
 {
-	if (node_ == nullptr || node_->children == nullptr)
+	lxq::NativeNodePtr child = lxq::dom::firstChild(node_);
+	if (child == nullptr)
 	{
 		return std::nullopt;
 	}
 
-	return Node(node_->children);
+	return Node(child);
 }
 
 std::optional<Node> Node::LastChild() const
 {
-	if (node_ == nullptr || node_->last == nullptr)
+	lxq::NativeNodePtr child = lxq::dom::lastChild(node_);
+	if (child == nullptr)
 	{
 		return std::nullopt;
 	}
 
-	return Node(node_->last);
+	return Node(child);
 }
 
 std::optional<Node> Node::NextNode() const
 {
-	if (node_ == nullptr || node_->next == nullptr)
+	lxq::NativeNodePtr next = lxq::dom::nextSibling(node_);
+	if (next == nullptr)
 	{
 		return std::nullopt;
 	}
 
-	return Node(node_->next);
+	return Node(next);
 }
 
 std::optional<Node> Node::PrevNode() const
 {
-	if (node_ == nullptr || node_->prev == nullptr)
+	lxq::NativeNodePtr prev = lxq::dom::prevSibling(node_);
+	if (prev == nullptr)
 	{
 		return std::nullopt;
 	}
 
-	return Node(node_->prev);
+	return Node(prev);
 }
 
+#ifdef LXQ_BACKEND_LIBXML2
 std::optional<xmlElementType> Node::NodeType() const noexcept
 {
 	if (node_ == nullptr)
@@ -528,7 +512,7 @@ std::optional<xmlElementType> Node::NodeType() const noexcept
 
 	return node_->type;
 }
-
+#endif
 
 bool Node::HasAttribute(std::string_view key) const
 {
@@ -537,7 +521,7 @@ bool Node::HasAttribute(std::string_view key) const
 
 bool Node::HasClass(std::string_view className) const
 {
-	if (node_ == nullptr || node_->type != XML_ELEMENT_NODE || className.empty())
+	if (node_ == nullptr || lxq::dom::nodeType(node_) != lxq::NodeType::Element || className.empty())
 	{
 		return false;
 	}
@@ -553,7 +537,7 @@ bool Node::HasClass(std::string_view className) const
 
 std::vector<std::string> Node::Classes() const
 {
-	if (node_ == nullptr || node_->type != XML_ELEMENT_NODE)
+	if (node_ == nullptr || lxq::dom::nodeType(node_) != lxq::NodeType::Element)
 	{
 		return {};
 	}
@@ -585,14 +569,14 @@ std::optional<Node> Node::Closest(const SelectorPtr &selector) const
 		return std::nullopt;
 	}
 
-	xmlNodePtr current = node_;
+	lxq::NativeNodePtr current = node_;
 	while (current != nullptr)
 	{
-		if (current->type == XML_ELEMENT_NODE && selector->matches(current))
+		if (lxq::dom::nodeType(current) == lxq::NodeType::Element && selector->matches(current))
 		{
 			return Node(current);
 		}
-		current = current->parent;
+		current = lxq::dom::parent(current);
 	}
 
 	return std::nullopt;
@@ -614,7 +598,7 @@ lxml2::xpath::XdmValue Node::EvaluateXPath(const lxml2::xpath::XPathExprPtr &exp
 	{
 		throw lxml2::XPathException("XPath expression is null", "XPTY0004");
 	}
-	lxml2::xpath::XPathContext ctx(lxml2::xpath::NodeHandle::fromNode(node_));
+	lxml2::xpath::XPathContext ctx(lxml2::xpath::NodeHandle::fromNativeNode(node_));
 	return expr->evaluate(ctx);
 }
 

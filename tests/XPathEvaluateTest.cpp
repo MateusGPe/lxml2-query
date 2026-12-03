@@ -27,8 +27,15 @@ const char *BOOKS_XML = R"(
 
 } // namespace
 
+#ifdef LXQ_BACKEND_LEXBOR
+#define SKIP_IF_LEXBOR() GTEST_SKIP() << "XML-only test skipped on lexbor backend"
+#else
+#define SKIP_IF_LEXBOR() ((void)0)
+#endif
+
 TEST(XPathEvaluateTest, DocumentAndNodeFindXPath)
 {
+    SKIP_IF_LEXBOR();
     Document doc;
     ASSERT_TRUE(doc.parseXmlMemory(BOOKS_XML));
 
@@ -49,6 +56,7 @@ TEST(XPathEvaluateTest, DocumentAndNodeFindXPath)
 
 TEST(XPathEvaluateTest, ArithmeticComparisonsAndLogic)
 {
+    SKIP_IF_LEXBOR();
     Document doc;
     ASSERT_TRUE(doc.parseXmlMemory(BOOKS_XML));
 
@@ -71,6 +79,7 @@ TEST(XPathEvaluateTest, ArithmeticComparisonsAndLogic)
 
 TEST(XPathEvaluateTest, FlworIfQuantifiedMapsArraysClosures)
 {
+    SKIP_IF_LEXBOR();
     Document doc;
     ASSERT_TRUE(doc.parseXmlMemory(BOOKS_XML));
 
@@ -100,6 +109,7 @@ TEST(XPathEvaluateTest, FlworIfQuantifiedMapsArraysClosures)
 
 TEST(XPathEvaluateTest, PredicatesAndSetOperators)
 {
+    SKIP_IF_LEXBOR();
     Document doc;
     ASSERT_TRUE(doc.parseXmlMemory(BOOKS_XML));
 
@@ -132,6 +142,7 @@ TEST(XPathEvaluateTest, HtmlDocumentCaseInsensitivity)
 
 TEST(XPathEvaluateTest, M4TryCatchAndErrorBindings)
 {
+    SKIP_IF_LEXBOR();
     Document doc;
     ASSERT_TRUE(doc.parseXmlMemory(BOOKS_XML));
 
@@ -151,6 +162,7 @@ TEST(XPathEvaluateTest, M4TryCatchAndErrorBindings)
 
 TEST(XPathEvaluateTest, M4FlworWhereAtAndPlaceholders)
 {
+    SKIP_IF_LEXBOR();
     Document doc;
     ASSERT_TRUE(doc.parseXmlMemory(BOOKS_XML));
 
@@ -184,6 +196,7 @@ TEST(XPathEvaluateTest, M4FlworWhereAtAndPlaceholders)
 
 TEST(XPathEvaluateTest, M4NumericPrecisionUntypedAndClosures)
 {
+    SKIP_IF_LEXBOR();
     Document doc;
     ASSERT_TRUE(doc.parseXmlMemory(BOOKS_XML));
 
@@ -213,6 +226,7 @@ TEST(XPathEvaluateTest, M4NumericPrecisionUntypedAndClosures)
 
 TEST(XPathEvaluateTest, M4ReverseAxisPredicatesAndTypeOps)
 {
+    SKIP_IF_LEXBOR();
     Document doc;
     ASSERT_TRUE(doc.parseXmlMemory(BOOKS_XML));
 
@@ -279,7 +293,7 @@ TEST(XPathEvaluateTest, M4CollationSupport)
 TEST(XPathEvaluateTest, IEEE754SpecialsAndTemporalEdgeCases)
 {
     Document doc;
-    ASSERT_TRUE(doc.parseXmlMemory("<root/>"));
+    ASSERT_TRUE(doc.parseMemory("<root/>"));
 
     // IEEE-754 specials: NaN, +INF, -INF, -0.0
     EXPECT_TRUE(std::isnan(doc.EvaluateXPath("xs:double('NaN') + 1")[0].asAtomic().asDouble()));
@@ -311,6 +325,7 @@ TEST(XPathEvaluateTest, IEEE754SpecialsAndTemporalEdgeCases)
 
 TEST(XPathEvaluateTest, SequenceTypeKindTestsAndFunctionSubtypes)
 {
+    SKIP_IF_LEXBOR();
     Document doc;
     ASSERT_TRUE(doc.parseXmlMemory("<?pi val?><root attr='v'><!--c-->hello<el/></root>"));
 
@@ -333,7 +348,7 @@ TEST(XPathEvaluateTest, SequenceTypeKindTestsAndFunctionSubtypes)
 TEST(XPathEvaluateTest, NestedEnvVariableShadowing)
 {
     Document doc;
-    ASSERT_TRUE(doc.parseXmlMemory("<root/>"));
+    ASSERT_TRUE(doc.parseMemory("<root/>"));
 
     auto res = doc.EvaluateXPath(
         "let $x := 10 "

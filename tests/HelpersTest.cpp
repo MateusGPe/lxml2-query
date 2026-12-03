@@ -17,101 +17,64 @@ namespace lxml2query
 
     TEST(HtmlUtilsTest, NodeIsEmpty_EmptyNode)
     {
-        xmlDocPtr doc = htmlReadMemory("<div></div>", strlen("<div></div>\0"), "", nullptr, HTML_PARSE_NOWARNING | HTML_PARSE_NOERROR);
-        ASSERT_NE(doc, nullptr);
-
-        xmlNodePtr root = xmlDocGetRootElement(doc);
-        ASSERT_NE(root, nullptr);
-        ASSERT_TRUE(NodeIsEmpty(root->children->children));
-        xmlFreeDoc(doc);
+        Document doc;
+        ASSERT_TRUE(doc.parseMemory("<div></div>"));
+        ASSERT_TRUE(NodeIsEmpty(doc.Find("div").at(0)->getRaw()));
     }
 
     TEST(HtmlUtilsTest, NodeIsEmpty_NonEmptyNode)
     {
-        xmlDocPtr doc = htmlReadMemory("<div><p>Test</p></div>", strlen("<div><p>Test</p></div>\0"), "", nullptr, HTML_PARSE_NOWARNING | HTML_PARSE_NOERROR);
-        ASSERT_NE(doc, nullptr);
-
-        xmlNodePtr root = xmlDocGetRootElement(doc);
-        ASSERT_NE(root, nullptr);
-        ASSERT_FALSE(NodeIsEmpty(root));
-        xmlFreeDoc(doc);
+        Document doc;
+        ASSERT_TRUE(doc.parseMemory("<div><p>Test</p></div>"));
+        ASSERT_FALSE(NodeIsEmpty(doc.getNativeRoot()));
     }
 
     TEST(HtmlUtilsTest, IsEqualElement_EqualElements)
     {
-        xmlDocPtr doc = htmlReadMemory("<div><p>Test</p><p>Test</p></div>", strlen("<div><p>Test</p><p>Test</p></div>\0"), "", nullptr, HTML_PARSE_NOWARNING | HTML_PARSE_NOERROR);
-        ASSERT_NE(doc, nullptr);
-
-        xmlNodePtr root = xmlDocGetRootElement(doc);
-        ASSERT_NE(root, nullptr);
-
-        xmlNodePtr node1 = root->children->children->children;
-        xmlNodePtr node2 = node1->next;
-        ASSERT_TRUE(IsEqualElement(node1, node2));
-        xmlFreeDoc(doc);
+        Document doc;
+        ASSERT_TRUE(doc.parseMemory("<div><p>Test</p><p>Test</p></div>"));
+        auto ps = doc.Find("p");
+        ASSERT_EQ(ps.size(), 2u);
+        ASSERT_TRUE(IsEqualElement(ps.at(0)->getRaw(), ps.at(1)->getRaw()));
     }
 
     TEST(HtmlUtilsTest, IsEqualElement_DifferentElements)
     {
-        xmlDocPtr doc = htmlReadMemory("<div><p>Test</p><span>Test</span></div>", strlen("<div><p>Test</p><span>Test</span></div>\0"), "", nullptr, HTML_PARSE_NOWARNING | HTML_PARSE_NOERROR);
-        ASSERT_NE(doc, nullptr);
-
-        xmlNodePtr root = xmlDocGetRootElement(doc);
-        ASSERT_NE(root, nullptr);
-
-        xmlNodePtr node1 = root->children->children->children;
-        xmlNodePtr node2 = node1->next->next;
-        ASSERT_FALSE(IsEqualElement(node1, node2));
-        xmlFreeDoc(doc);
+        Document doc;
+        ASSERT_TRUE(doc.parseMemory("<div><p>Test</p><span>Test</span></div>"));
+        ASSERT_FALSE(IsEqualElement(doc.Find("p").at(0)->getRaw(), doc.Find("span").at(0)->getRaw()));
     }
 
     TEST(HtmlUtilsTest, NodeIsOnlyChild_OnlyChild)
     {
-        xmlDocPtr doc = htmlReadMemory("<div><p>Test</p></div>", strlen("<div><p>Test</p></div>\0"), "", nullptr, HTML_PARSE_NOWARNING | HTML_PARSE_NOERROR);
-        ASSERT_NE(doc, nullptr);
-
-        xmlNodePtr root = xmlDocGetRootElement(doc);
-        ASSERT_NE(root, nullptr);
-        ASSERT_TRUE(NodeIsOnlyChild(root->children->children->children, false));
-        xmlFreeDoc(doc);
+        Document doc;
+        ASSERT_TRUE(doc.parseMemory("<div><p>Test</p></div>"));
+        ASSERT_TRUE(NodeIsOnlyChild(doc.Find("p").at(0)->getRaw(), false));
     }
 
     TEST(HtmlUtilsTest, NodeIsOnlyChild_NotOnlyChild)
     {
-        xmlDocPtr doc = htmlReadMemory("<div><p>Test</p><p>Test2</p></div>", strlen("<div><p>Test</p><p>Test2</p></div>\0"), "", nullptr, HTML_PARSE_NOWARNING | HTML_PARSE_NOERROR);
-        ASSERT_NE(doc, nullptr);
-
-        xmlNodePtr root = xmlDocGetRootElement(doc);
-        ASSERT_NE(root, nullptr);
-        ASSERT_FALSE(NodeIsOnlyChild(root->children->children->children, false));
-        xmlFreeDoc(doc);
+        Document doc;
+        ASSERT_TRUE(doc.parseMemory("<div><p>Test</p><p>Test2</p></div>"));
+        ASSERT_FALSE(NodeIsOnlyChild(doc.Find("p").at(0)->getRaw(), false));
     }
 
     TEST(HtmlUtilsTest, NodeSiblingsCount_BasicCount)
     {
-        xmlDocPtr doc = htmlReadMemory("<div><p>Test</p><p>Test2</p><p>Test3</p></div>", strlen("<div><p>Test</p><p>Test2</p><p>Test3</p></div>\0"), "", nullptr, HTML_PARSE_NOWARNING | HTML_PARSE_NOERROR);
-        ASSERT_NE(doc, nullptr);
-
-        xmlNodePtr root = xmlDocGetRootElement(doc);
-        ASSERT_NE(root, nullptr);
-
-        std::pair<int, int> result = NodeSiblingsCount(root->children->children->children, false, true);
+        Document doc;
+        ASSERT_TRUE(doc.parseMemory("<div><p>Test</p><p>Test2</p><p>Test3</p></div>"));
+        std::pair<int, int> result = NodeSiblingsCount(doc.Find("p").at(0)->getRaw(), false, true);
         EXPECT_EQ(result.first, 3);
         EXPECT_EQ(result.second, 1);
-        xmlFreeDoc(doc);
     }
 
     TEST(HtmlUtilsTest, NodeGetAttributeValue_BasicTest)
     {
-        xmlDocPtr doc = htmlReadMemory("<a href=\"test\"></a>", strlen("<a href=\"test\"></a>\0"), "", nullptr, HTML_PARSE_NOWARNING | HTML_PARSE_NOERROR);
-        ASSERT_NE(doc, nullptr);
-
-        xmlNodePtr root = xmlDocGetRootElement(doc);
-        ASSERT_NE(root, nullptr);
-
-        std::string value = GetPropNodeValue(doc, root->children->children->properties->children);
-        EXPECT_EQ(value, "test");
-        xmlFreeDoc(doc);
+        Document doc;
+        ASSERT_TRUE(doc.parseMemory("<a href=\"test\"></a>"));
+        auto value = GetAttributeValue(doc.Find("a").at(0)->getRaw(), "href");
+        ASSERT_TRUE(value.has_value());
+        EXPECT_EQ(*value, "test");
     }
 
     TEST(HtmlUtilsTest, toLower_BasicTest)
@@ -150,24 +113,16 @@ namespace lxml2query
 
     TEST(HtmlUtilsTest, NodeText_BasicTest)
     {
-        xmlDocPtr doc = htmlReadMemory("<div>Test Content</div>", strlen("<div>Test Content</div>\0"), "", nullptr, HTML_PARSE_NOWARNING | HTML_PARSE_NOERROR);
-        ASSERT_NE(doc, nullptr);
-
-        xmlNodePtr root = xmlDocGetRootElement(doc);
-        ASSERT_NE(root, nullptr);
-        EXPECT_EQ(NodeText(root->children->children), "Test Content");
-        xmlFreeDoc(doc);
+        Document doc;
+        ASSERT_TRUE(doc.parseMemory("<div>Test Content</div>"));
+        EXPECT_EQ(NodeText(doc.Find("div").at(0)->getRaw()), "Test Content");
     }
 
     TEST(HtmlUtilsTest, NodeOwnText_BasicTest)
     {
-        xmlDocPtr doc = htmlReadMemory("<div>Own Text<p>Child Text</p></div>", strlen("<div>Own Text<p>Child Text</p></div>\0"), "", nullptr, HTML_PARSE_NOWARNING | HTML_PARSE_NOERROR);
-        ASSERT_NE(doc, nullptr);
-
-        xmlNodePtr root = xmlDocGetRootElement(doc);
-        ASSERT_NE(root, nullptr);
-        EXPECT_EQ(NodeOwnText(root->children->children), "Own Text");
-        xmlFreeDoc(doc);
+        Document doc;
+        ASSERT_TRUE(doc.parseMemory("<div>Own Text<p>Child Text</p></div>"));
+        EXPECT_EQ(NodeOwnText(doc.Find("div").at(0)->getRaw()), "Own Text");
     }
 
     TEST(HtmlUtilsTest, Includes_BasicTest)

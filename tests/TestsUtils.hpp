@@ -237,72 +237,88 @@ static inline std::string fmtSelector(const std::string &input)
     return result;
 }
 
-static inline xmlNodePtr createNode(const char *xml)
+static inline lxq::NativeNodePtr createNode(const char *xml)
 {
-    xmlDocPtr doc = xmlReadMemory(xml, strlen(xml), "test.xml", nullptr, 0);
+#ifdef LXQ_BACKEND_LIBXML2
+    lxq::NativeDocPtr doc = xmlReadMemory(xml, static_cast<int>(std::strlen(xml)), "test.xml", nullptr, 0);
     if (!doc)
         return nullptr;
-    xmlNodePtr root = xmlDocGetRootElement(doc);
+    lxq::NativeNodePtr root = xmlDocGetRootElement(doc);
     if (!root)
     {
         xmlFreeDoc(doc);
         return nullptr;
     }
     return root;
-}
-
-static inline void freeNode(xmlNodePtr node)
-{
-    if (node && node->doc)
+#else
+    lxq::NativeDocPtr doc = lxq::dom::parseHtmlMemory(xml ? std::string_view(xml) : std::string_view{});
+    if (!doc)
+        return nullptr;
+    lxq::NativeNodePtr html = lxq::dom::docRoot(doc);
+    if (!html)
     {
-        xmlFreeDoc(node->doc);
+        lxq::dom::freeDoc(doc);
+        return nullptr;
     }
-}
-
-static inline std::string GetNodeId(xmlNodePtr current)
-{
-    xmlAttr *attr = current->properties;
-
-    while (attr && attr->name && attr->children)
+    if (xml != nullptr && std::string_view(xml).find("<html") != std::string_view::npos)
     {
-        if (std::string((char *)attr->name) == "id")
+        return html;
+    }
+    for (lxq::NativeNodePtr ch = lxq::dom::firstChild(html); ch != nullptr; ch = lxq::dom::nextSibling(ch))
+    {
+        if (lxq::dom::nodeType(ch) == lxq::NodeType::Element && lxq::dom::localName(ch) == "body")
         {
-            return GetPropNodeValue(current->doc, attr->children);
+            for (lxq::NativeNodePtr bch = lxq::dom::firstChild(ch); bch != nullptr; bch = lxq::dom::nextSibling(bch))
+            {
+                if (lxq::dom::nodeType(bch) == lxq::NodeType::Element)
+                {
+                    return bch;
+                }
+            }
         }
-        attr = attr->next;
     }
-    return "";
+    return html;
+#endif
 }
 
-static inline xmlNodePtr GetElementById(xmlNodePtr node, std::string_view id)
+static inline void freeNode(lxq::NativeNodePtr node)
+{
+    if (node)
+    {
+        lxq::dom::freeDoc(lxq::dom::ownerDoc(node));
+    }
+}
+
+static inline std::string GetNodeId(lxq::NativeNodePtr current)
+{
+    return lxq::dom::getAttribute(current, "id").value_or("");
+}
+
+static inline lxq::NativeNodePtr GetElementById(lxq::NativeNodePtr node, std::string_view id)
 {
     if (node == nullptr)
     {
         return nullptr;
     }
 
-    std::vector<xmlNodePtr> stack;
+    std::vector<lxq::NativeNodePtr> stack;
     stack.reserve(128);
     stack.push_back(node);
 
     while (!stack.empty())
     {
-        xmlNodePtr current = stack.back();
+        lxq::NativeNodePtr current = stack.back();
         stack.pop_back();
 
-        if (current->type == XML_ELEMENT_NODE)
+        if (lxq::dom::nodeType(current) == lxq::NodeType::Element)
         {
             if (GetNodeId(current) == id)
             {
                 return current;
             }
-        }
-
-        if (current->type == XML_ELEMENT_NODE)
-        {
-            for (xmlNodePtr child = current->children; child != nullptr; child = child->next)
+            for (lxq::NativeNodePtr child = lxq::dom::firstChild(current); child != nullptr; child = lxq::dom::nextSibling(child))
             {
-                if (child->type == XML_ELEMENT_NODE)
+                if (lxq::dom::nodeType(child) == lxq::NodeType::Element)
                 {
                     stack.push_back(child);
                 }
@@ -321,7 +337,7 @@ static inline bool CompareVector(const std::vector<T> &vec1, const std::vector<T
     return set1 == set2;
 }
 
-static inline void printXmlNode(xmlNodePtr node, int indent = 0)
+static inline void printXmlNode(lxq::NativeNodePtr node, int indent = 0)
 {
     if (node == nullptr)
     {
@@ -333,70 +349,48 @@ static inline void printXmlNode(xmlNodePtr node, int indent = 0)
         std::cout << "  ";
     }
 
-    if (node->type == XML_ELEMENT_NODE)
+    const lxq::NodeType t = lxq::dom::nodeType(node);
+    if (t == lxq::NodeType::Element)
     {
-        std::cout << "<" << node->name << ">";
+        const std::string_view name = lxq::dom::localName(node);
+        std::cout << "<" << name << ">";
 
-        // Print attributes
-        xmlAttrPtr attr = node->properties;
-        while (attr != nullptr)
+        lxq::NativeDocPtr doc = lxq::dom::ownerDoc(node);
+        for (lxq::NativeAttrPtr attr = lxq::dom::firstAttr(node); attr != nullptr; attr = lxq::dom::nextAttr(attr))
         {
-            std::cout << " " << attr->name << "=\"";
-            xmlChar *value = xmlNodeGetContent(attr->children);
-            if (value)
-            {
-                std::cout << (char *)value;
-                xmlFree(value);
-            }
-            std::cout << "\"";
-            attr = attr->next;
+            std::cout << " " << lxq::dom::attrLocalName(attr) << "=\"" << lxq::dom::attrValue(attr, doc) << "\"";
         }
 
         std::cout << std::endl;
 
-        // Print children recursively
-        xmlNodePtr child = node->children;
-        while (child != nullptr)
+        for (lxq::NativeNodePtr child = lxq::dom::firstChild(node); child != nullptr; child = lxq::dom::nextSibling(child))
         {
             printXmlNode(child, indent + 1);
-            child = child->next;
         }
 
         for (int i = 0; i < indent; ++i)
         {
             std::cout << "  ";
         }
-        std::cout << "</" << node->name << ">" << std::endl;
+        std::cout << "</" << name << ">" << std::endl;
     }
-    else if (node->type == XML_TEXT_NODE)
+    else if (t == lxq::NodeType::Text)
     {
-        xmlChar *content = xmlNodeGetContent(node);
-        if (content != nullptr && !xmlIsBlankNode(node))
-        { // Avoid printing whitespace-only text nodes
-            std::cout << (char *)content << std::endl;
-        }
-        xmlFree(content);
-    }
-    else if (node->type == XML_COMMENT_NODE)
-    {
-        xmlChar *content = xmlNodeGetContent(node);
-        if (content)
+        if (!lxq::dom::isBlankNode(node))
         {
-            std::cout << "" << std::endl;
-            xmlFree(content);
+            std::cout << lxq::dom::textData(node) << std::endl;
         }
     }
-    else if (node->type == XML_PI_NODE)
-    { // Processing instruction
-        std::cout << "<?" << node->name << " " << xmlNodeGetContent(node) << "?>" << std::endl;
-    }
-    else if (node->type == XML_CDATA_SECTION_NODE)
+    else if (t == lxq::NodeType::Comment)
     {
-        xmlChar *content = xmlNodeGetContent(node);
-        if (content)
-        {
-            std::cout << "<![CDATA[" << (char *)content << "]]>" << std::endl;
-            xmlFree(content);
-        }
+        std::cout << "" << std::endl;
+    }
+    else if (t == lxq::NodeType::ProcessingInstruction)
+    {
+        std::cout << "<?" << lxq::dom::localName(node) << " " << lxq::dom::textData(node) << "?>" << std::endl;
+    }
+    else if (t == lxq::NodeType::CData)
+    {
+        std::cout << "<![CDATA[" << lxq::dom::textData(node) << "]]>" << std::endl;
     }
 }

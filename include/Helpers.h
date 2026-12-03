@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Platform.h"
+#include "DomBackend.h"
 #include "Exceptions.h"
 #include <string>
 #include <string_view>
@@ -14,8 +15,6 @@
 #include <vector>
 
 #include <cstring>
-#include <libxml/tree.h>
-#include <libxml/HTMLparser.h>
 
 [[nodiscard]] constexpr char asciiToLower(char c) noexcept
 {
@@ -148,19 +147,20 @@
     return normalized;
 }
 
-[[nodiscard]] inline bool NodeIsEmpty(xmlNodePtr node)
+[[nodiscard]] inline bool NodeIsEmpty(lxq::NativeNodePtr node)
 {
     if (node == nullptr)
     {
         return true;
     }
-    if (node->type != XML_ELEMENT_NODE)
+    if (lxq::dom::nodeType(node) != lxq::NodeType::Element)
     {
         return false;
     }
-    for (xmlNodePtr child = node->children; child != nullptr; child = child->next)
+    for (lxq::NativeNodePtr child = lxq::dom::firstChild(node); child != nullptr; child = lxq::dom::nextSibling(child))
     {
-        if (child->type == XML_ELEMENT_NODE || (!xmlIsBlankNode(child) && child->type != XML_COMMENT_NODE))
+        const lxq::NodeType ct = lxq::dom::nodeType(child);
+        if (ct == lxq::NodeType::Element || (!lxq::dom::isBlankNode(child) && ct != lxq::NodeType::Comment))
         {
             return false;
         }
@@ -168,46 +168,48 @@
     return true;
 }
 
-[[nodiscard]] inline std::string getLowerElementName(xmlNodePtr node)
+[[nodiscard]] inline std::string getLowerElementName(lxq::NativeNodePtr node)
 {
-    if (node == nullptr || node->name == nullptr)
+    const std::string_view name = lxq::dom::localName(node);
+    if (name.empty())
     {
         return "";
     }
-    std::string nodeName(reinterpret_cast<const char *>(node->name));
+    std::string nodeName(name);
     std::transform(nodeName.begin(), nodeName.end(), nodeName.begin(), [](char c) -> char
                    { return asciiToLower(c); });
     return nodeName;
 }
 
-[[nodiscard]] inline bool IsEqualElement(xmlNodePtr node1, xmlNodePtr node2)
+[[nodiscard]] inline bool IsEqualElement(lxq::NativeNodePtr node1, lxq::NativeNodePtr node2)
 {
-    if (!node1 || !node2 || node1->name == nullptr || node2->name == nullptr)
+    const std::string_view n1 = lxq::dom::localName(node1);
+    const std::string_view n2 = lxq::dom::localName(node2);
+    if (n1.empty() || n2.empty())
     {
         return false;
     }
-    return asciiEqualCaseInsensitive(
-        reinterpret_cast<const char *>(node1->name),
-        reinterpret_cast<const char *>(node2->name));
+    return asciiEqualCaseInsensitive(n1, n2);
 }
 
-[[nodiscard]] inline bool IsEqualElement(xmlNodePtr node1, std::string_view name)
+[[nodiscard]] inline bool IsEqualElement(lxq::NativeNodePtr node1, std::string_view name)
 {
-    if (!node1 || node1->name == nullptr)
+    const std::string_view n1 = lxq::dom::localName(node1);
+    if (n1.empty())
     {
         return false;
     }
-    return asciiEqualCaseInsensitive(reinterpret_cast<const char *>(node1->name), name);
+    return asciiEqualCaseInsensitive(n1, name);
 }
 
-[[nodiscard]] inline bool NodeIsOnlyChild(xmlNodePtr node, bool ofType)
+[[nodiscard]] inline bool NodeIsOnlyChild(lxq::NativeNodePtr node, bool ofType)
 {
-    if (node == nullptr || node->type != XML_ELEMENT_NODE)
+    if (node == nullptr || lxq::dom::nodeType(node) != lxq::NodeType::Element)
     {
         return false;
     }
 
-    xmlNodePtr parent = node->parent;
+    lxq::NativeNodePtr parent = lxq::dom::parent(node);
     if (parent == nullptr)
     {
         return true;
@@ -215,9 +217,9 @@
 
     unsigned int count = 0;
 
-    for (xmlNodePtr child = parent->children; child != nullptr; child = child->next)
+    for (lxq::NativeNodePtr child = lxq::dom::firstChild(parent); child != nullptr; child = lxq::dom::nextSibling(child))
     {
-        if ((child->type != XML_ELEMENT_NODE) ||
+        if ((lxq::dom::nodeType(child) != lxq::NodeType::Element) ||
             (ofType && !IsEqualElement(node, child)))
         {
             continue;
@@ -234,14 +236,14 @@
     return true;
 }
 
-[[nodiscard]] inline std::pair<int, int> NodeSiblingsCount(xmlNodePtr node, bool ofType, bool last)
+[[nodiscard]] inline std::pair<int, int> NodeSiblingsCount(lxq::NativeNodePtr node, bool ofType, bool last)
 {
-    if (node == nullptr || node->type != XML_ELEMENT_NODE)
+    if (node == nullptr || lxq::dom::nodeType(node) != lxq::NodeType::Element)
     {
         return std::make_pair(0, 0);
     }
 
-    xmlNodePtr parent = node->parent;
+    lxq::NativeNodePtr parent = lxq::dom::parent(node);
     if (parent == nullptr)
     {
         return std::make_pair(0, 0);
@@ -250,9 +252,9 @@
     int npos = -1;
     int count = 0;
 
-    for (xmlNodePtr child = parent->children; child != nullptr; child = child->next)
+    for (lxq::NativeNodePtr child = lxq::dom::firstChild(parent); child != nullptr; child = lxq::dom::nextSibling(child))
     {
-        if (child->type != XML_ELEMENT_NODE)
+        if (lxq::dom::nodeType(child) != lxq::NodeType::Element)
         {
             continue;
         }
@@ -275,6 +277,7 @@
     return std::make_pair(count, npos);
 }
 
+#ifdef LXQ_BACKEND_LIBXML2
 [[nodiscard]] inline std::string GetPropNodeValue(xmlDocPtr doc, xmlNodePtr node)
 {
     std::string value;
@@ -291,44 +294,23 @@
     }
     return value;
 }
+#endif
 
-[[nodiscard]] inline std::optional<std::string> GetAttributeValue(xmlNodePtr node, std::string_view key)
+[[nodiscard]] inline std::optional<std::string> GetAttributeValue(lxq::NativeNodePtr node, std::string_view key)
 {
-    if (node == nullptr)
-    {
-        return std::nullopt;
-    }
-
-    std::string key_str(key);
-    xmlChar *txt = xmlGetProp(node, reinterpret_cast<const xmlChar *>(key_str.c_str()));
-    if (txt != nullptr)
-    {
-        std::string value(reinterpret_cast<const char *>(txt));
-        xmlFree(txt);
-        return value;
-    }
-    return std::nullopt;
+    return lxq::dom::getAttribute(node, key);
 }
 
-[[nodiscard]] inline std::string NodeText(xmlNodePtr node)
+[[nodiscard]] inline std::string NodeText(lxq::NativeNodePtr node)
 {
-    std::string text;
-    if (node == nullptr || node->type != XML_ELEMENT_NODE)
+    if (node == nullptr || lxq::dom::nodeType(node) != lxq::NodeType::Element)
     {
-        return text;
+        return {};
     }
-    xmlChar *content = xmlNodeGetContent(node);
-
-    if (content != nullptr)
-    {
-        text.assign(reinterpret_cast<const char *>(content));
-        xmlFree(content);
-    }
-
-    return text;
+    return lxq::dom::nodeContent(node);
 }
 
-[[nodiscard]] inline std::string NodeOwnText(xmlNodePtr node)
+[[nodiscard]] inline std::string NodeOwnText(lxq::NativeNodePtr node)
 {
     std::string text;
     if (node == nullptr)
@@ -336,35 +318,25 @@
         return text;
     }
 
-    for (xmlNodePtr child = node->children; child != nullptr; child = child->next)
+    for (lxq::NativeNodePtr child = lxq::dom::firstChild(node); child != nullptr; child = lxq::dom::nextSibling(child))
     {
-        if (child->type == XML_TEXT_NODE)
+        if (lxq::dom::nodeType(child) == lxq::NodeType::Text)
         {
-            xmlChar *content = xmlNodeGetContent(child);
-            if (content != nullptr)
-            {
-                text.append(reinterpret_cast<const char *>(content));
-                xmlFree(content);
-            }
+            text.append(lxq::dom::textData(child));
         }
     }
 
     return text;
 }
 
-[[nodiscard]] inline bool isHtmlDocument(xmlDocPtr doc) noexcept
+[[nodiscard]] inline bool isHtmlDocument(lxq::NativeDocPtr doc) noexcept
 {
-    return doc != nullptr && doc->type == XML_HTML_DOCUMENT_NODE;
+    return lxq::dom::isHtmlDoc(doc);
 }
 
-[[nodiscard]] inline bool hasAttribute(xmlNodePtr node, std::string_view name) noexcept
+[[nodiscard]] inline bool hasAttribute(lxq::NativeNodePtr node, std::string_view name) noexcept
 {
-    if (node == nullptr || node->type != XML_ELEMENT_NODE)
-    {
-        return false;
-    }
-    std::string key(name);
-    return xmlHasProp(node, reinterpret_cast<const xmlChar *>(key.c_str())) != nullptr;
+    return lxq::dom::hasAttribute(node, name);
 }
 
 template <typename Fn>

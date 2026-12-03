@@ -90,11 +90,16 @@ namespace lxml2query
 	{
 		const std::string input_xml = "<catalog><book id='bk101'><title>XML Developer's Guide</title></book></catalog>";
 		Document doc;
+#ifdef LXQ_BACKEND_LEXBOR
+		EXPECT_FALSE(doc.parseXmlMemory(input_xml));
+		EXPECT_FALSE(doc.isValid());
+#else
 		ASSERT_TRUE(doc.parseXmlMemory(input_xml));
 		ASSERT_TRUE(doc.isValid());
 		QueryResult res = doc.Find("book#bk101 title");
 		EXPECT_EQ(res.size(), 1);
 		EXPECT_EQ(res.at(0)->Text(), "XML Developer's Guide");
+#endif
 	}
 
 	TEST(DocumentTest, UninitializedThrowsDocumentException)
@@ -186,6 +191,9 @@ namespace lxml2query
 		)";
 
 		Document doc;
+#ifdef LXQ_BACKEND_LEXBOR
+		GTEST_SKIP() << "XML-only test skipped on lexbor backend";
+#else
 		ASSERT_TRUE(doc.parseXmlMemory(xml));
 		ASSERT_TRUE(doc.isValid());
 
@@ -196,6 +204,7 @@ namespace lxml2query
 		auto res2 = doc.Find("produto[categoria='móveis'] nome");
 		EXPECT_EQ(res2.size(), 1);
 		EXPECT_EQ(res2.at(0)->Text(), "Sofá Retrátil");
+#endif
 	}
 
 	TEST(DocumentTest, ParseFilesAndInvalidXml)
@@ -220,9 +229,14 @@ namespace lxml2query
 		EXPECT_EQ(htmlDoc.Find("#f").at(0)->Text(), "From File");
 
 		Document xmlDoc;
+#ifdef LXQ_BACKEND_LEXBOR
+		EXPECT_FALSE(xmlDoc.parseXml(xmlPath.string()));
+		EXPECT_FALSE(xmlDoc.isValid());
+#else
 		EXPECT_TRUE(xmlDoc.parseXml(xmlPath.string()));
 		EXPECT_TRUE(xmlDoc.isValid());
 		EXPECT_EQ(xmlDoc.Find("item[key='v']").at(0)->Text(), "XML File");
+#endif
 
 		std::remove(htmlPath.string().c_str());
 		std::remove(xmlPath.string().c_str());
@@ -239,8 +253,8 @@ namespace lxml2query
 		EXPECT_FALSE(badXml.isValid());
 
 		// Find(SelectorPtr) on valid and uninitialized documents
-		auto sel = SelectorParser::Create("item");
-		EXPECT_EQ(xmlDoc.Find(sel).size(), 1u);
+		auto sel = SelectorParser::Create("p");
+		EXPECT_EQ(htmlDoc.Find(sel).size(), 1u);
 		EXPECT_THROW((void)missing.Find(sel), lxml2::DocumentException);
 	}
 
@@ -258,10 +272,10 @@ namespace lxml2query
 		EXPECT_THROW((void)uninit.EvaluateXPath("$x", emptyCtx), lxml2::DocumentException);
 
 		Document doc;
-		ASSERT_TRUE(doc.parseXmlMemory("<root><item>42</item></root>"));
+		ASSERT_TRUE(doc.parseMemory("<root><item>42</item></root>"));
 		EXPECT_EQ(doc.FindXPath(compiled).size(), 1u);
 
-		lxml2::xpath::XPathContext ctx(lxml2::xpath::NodeHandle::fromDoc(doc.getDoc()));
+		lxml2::xpath::XPathContext ctx(lxml2::xpath::NodeHandle::fromNativeDoc(doc.getNativeDoc()));
 		ctx.setVariable("offset", lxml2::xpath::XdmValue::fromInteger(8));
 		auto val = doc.EvaluateXPath("xs:integer(//item) + $offset", ctx);
 		ASSERT_EQ(val.size(), 1u);

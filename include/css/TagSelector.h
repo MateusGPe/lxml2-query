@@ -47,8 +47,8 @@ public:
     TagSelector(std::string_view tagname, NsMode nsMode, std::string_view nsPrefix = "")
         : operator_(Operator::Tag), oftype_(false), a_(0), b_(0), last_(false), refvalue_(tagname), nsMode_(nsMode), nsPrefix_(nsPrefix) {}
     ~TagSelector() override = default;
-    bool matches(xmlNodePtr node) const override;
-    bool matches(xmlNodePtr node, xmlNodePtr scope) const override;
+    bool matches(lxq::NativeNodePtr node) const override;
+    bool matches(lxq::NativeNodePtr node, lxq::NativeNodePtr scope) const override;
 
     std::string toString() const override;
 

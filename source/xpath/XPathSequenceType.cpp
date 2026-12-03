@@ -127,7 +127,9 @@ bool matchNodeQName(
     }
     if (nh.isHtml())
     {
-        return asciiEqualCaseInsensitive(nh.localName(), expectedName) && nh.namespaceUri().empty();
+        const std::string uri = nh.namespaceUri();
+        return asciiEqualCaseInsensitive(nh.localName(), expectedName) &&
+               (uri.empty() || uri == "http://www.w3.org/1999/xhtml");
     }
     return nh.localName() == expectedName && nh.namespaceUri().empty();
 }
@@ -436,13 +438,13 @@ bool SequenceType::matchesItem(
             return true;
         }
         {
-            xmlNodePtr docNode = item.asNode().node;
+            lxq::NativeNodePtr docNode = item.asNode().node;
             if (docNode == nullptr) return false;
-            xmlNodePtr singleElem = nullptr;
+            lxq::NativeNodePtr singleElem = nullptr;
             int elemCount = 0;
-            for (xmlNodePtr ch = docNode->children; ch != nullptr; ch = ch->next)
+            for (lxq::NativeNodePtr ch = lxq::dom::firstChild(docNode); ch != nullptr; ch = lxq::dom::nextSibling(ch))
             {
-                if (ch->type == XML_ELEMENT_NODE)
+                if (lxq::dom::nodeType(ch) == lxq::NodeType::Element)
                 {
                     singleElem = ch;
                     ++elemCount;
@@ -452,7 +454,7 @@ bool SequenceType::matchesItem(
             {
                 return false;
             }
-            return innerNodeTest->matchesItem(XdmItem(NodeHandle::fromNode(singleElem)), nsBindings);
+            return innerNodeTest->matchesItem(XdmItem(NodeHandle::fromNativeNode(singleElem)), nsBindings);
         }
     case ItemKind::Element:
         if (!item.isNode() || item.asNode().kind != NodeHandle::Kind::Element)

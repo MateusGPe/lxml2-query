@@ -36,11 +36,12 @@ XPathContext::XPathContext(NodeHandle contextNode)
     if (contextNode.isValid())
     {
         contextItem_ = XdmItem(contextNode);
-        xmlNodePtr nsTarget = contextNode.node;
+        lxq::NativeNodePtr nsTarget = contextNode.node;
         if (contextNode.kind == NodeHandle::Kind::Document && nsTarget != nullptr)
         {
-            nsTarget = xmlDocGetRootElement(reinterpret_cast<xmlDocPtr>(nsTarget));
+            nsTarget = lxq::dom::docRoot(reinterpret_cast<lxq::NativeDocPtr>(nsTarget));
         }
+#ifdef LXQ_BACKEND_LIBXML2
         if (nsTarget != nullptr && nsTarget->type == XML_ELEMENT_NODE)
         {
             xmlNsPtr *nsList = xmlGetNsList(contextNode.ownerDocument(), nsTarget);
@@ -58,6 +59,7 @@ XPathContext::XPathContext(NodeHandle contextNode)
                 xmlFree(nsList);
             }
         }
+#endif
     }
 }
 

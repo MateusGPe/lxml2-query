@@ -86,33 +86,37 @@ static inline bool langRangeMatches(std::string_view lang, std::string_view rang
 	return true;
 }
 
-static inline std::optional<std::string> getNodeLang(xmlNodePtr node)
+static inline std::optional<std::string> getNodeLang(lxq::NativeNodePtr node)
 {
-	for (xmlNodePtr cur = node; cur != nullptr; cur = cur->parent)
+	for (lxq::NativeNodePtr cur = node; cur != nullptr; cur = lxq::dom::parent(cur))
 	{
-		if (cur->type != XML_ELEMENT_NODE)
+		if (lxq::dom::nodeType(cur) != lxq::NodeType::Element)
 		{
 			continue;
 		}
-		for (xmlAttr *attr = cur->properties; attr != nullptr; attr = attr->next)
+		lxq::NativeDocPtr doc = lxq::dom::ownerDoc(cur);
+		for (lxq::NativeAttrPtr attr = lxq::dom::firstAttr(cur); attr != nullptr; attr = lxq::dom::nextAttr(attr))
 		{
-			if (!attr->name)
+			const std::string_view rawName = lxq::dom::attrLocalName(attr);
+			if (rawName.empty())
 			{
 				continue;
 			}
-			std::string name = toLower(reinterpret_cast<const char *>(attr->name));
-			if (name == "lang" && (attr->ns == nullptr || (attr->ns->prefix != nullptr && toLower(reinterpret_cast<const char *>(attr->ns->prefix)) == "xml")))
+			std::string name = toLower(rawName);
+			const std::string_view pfx = lxq::dom::attrPrefix(attr);
+			const std::string_view uri = lxq::dom::attrNamespaceUri(attr);
+			if (name == "lang" && ((pfx.empty() && uri.empty()) || toLower(pfx) == "xml"))
 			{
-				return GetPropNodeValue(cur->doc, attr->children);
+				return lxq::dom::attrValue(attr, doc);
 			}
 		}
 	}
 	return std::nullopt;
 }
 
-static inline bool langMatches(xmlNodePtr node, std::string_view singleRange, const std::vector<std::string> &ranges)
+static inline bool langMatches(lxq::NativeNodePtr node, std::string_view singleRange, const std::vector<std::string> &ranges)
 {
-	if (node->type != XML_ELEMENT_NODE)
+	if (lxq::dom::nodeType(node) != lxq::NodeType::Element)
 	{
 		return false;
 	}
@@ -138,15 +142,15 @@ static inline bool langMatches(xmlNodePtr node, std::string_view singleRange, co
 	return langRangeMatches(*nodeLang, singleRange);
 }
 
-static inline bool dirMatches(xmlNodePtr node, std::string_view expectedDir)
+static inline bool dirMatches(lxq::NativeNodePtr node, std::string_view expectedDir)
 {
-	if (node->type != XML_ELEMENT_NODE)
+	if (lxq::dom::nodeType(node) != lxq::NodeType::Element)
 	{
 		return false;
 	}
-	for (xmlNodePtr cur = node; cur != nullptr; cur = cur->parent)
+	for (lxq::NativeNodePtr cur = node; cur != nullptr; cur = lxq::dom::parent(cur))
 	{
-		if (cur->type != XML_ELEMENT_NODE)
+		if (lxq::dom::nodeType(cur) != lxq::NodeType::Element)
 		{
 			continue;
 		}
@@ -167,11 +171,11 @@ static inline bool dirMatches(xmlNodePtr node, std::string_view expectedDir)
 	return false;
 }
 
-static inline bool hasLegendInPreviousSiblings(xmlNodePtr node)
+static inline bool hasLegendInPreviousSiblings(lxq::NativeNodePtr node)
 {
-	for (xmlNodePtr cur = node->prev; cur != nullptr; cur = cur->prev)
+	for (lxq::NativeNodePtr cur = lxq::dom::prevSibling(node); cur != nullptr; cur = lxq::dom::prevSibling(cur))
 	{
-		if (cur->type != XML_ELEMENT_NODE)
+		if (lxq::dom::nodeType(cur) != lxq::NodeType::Element)
 		{
 			continue;
 		}
@@ -183,15 +187,16 @@ static inline bool hasLegendInPreviousSiblings(xmlNodePtr node)
 	return false;
 }
 
-static inline bool inDisabledFieldset(xmlNodePtr node)
+static inline bool inDisabledFieldset(lxq::NativeNodePtr node)
 {
-	for (xmlNodePtr cur = node; cur != nullptr && cur->parent != nullptr; cur = cur->parent)
+	for (lxq::NativeNodePtr cur = node; cur != nullptr && lxq::dom::parent(cur) != nullptr; cur = lxq::dom::parent(cur))
 	{
-		if (cur->type != XML_ELEMENT_NODE)
+		if (lxq::dom::nodeType(cur) != lxq::NodeType::Element)
 		{
 			continue;
 		}
-		if ((IsEqualElement(cur->parent, "fieldset")) && (xmlHasProp(cur->parent, (const xmlChar *)"disabled") != nullptr))
+		lxq::NativeNodePtr p = lxq::dom::parent(cur);
+		if (IsEqualElement(p, "fieldset") && hasAttribute(p, "disabled"))
 		{
 			if (!IsEqualElement(cur, "legend") || hasLegendInPreviousSiblings(cur))
 			{
@@ -202,9 +207,9 @@ static inline bool inDisabledFieldset(xmlNodePtr node)
 	return false;
 }
 
-static inline bool disabledMatch(xmlNodePtr node)
+static inline bool disabledMatch(lxq::NativeNodePtr node)
 {
-	if (node->type != XML_ELEMENT_NODE)
+	if (lxq::dom::nodeType(node) != lxq::NodeType::Element)
 	{
 		return false;
 	}
@@ -215,7 +220,7 @@ static inline bool disabledMatch(xmlNodePtr node)
 		return false;
 	}
 
-	if (xmlHasProp(node, (const xmlChar *)"disabled") != nullptr)
+	if (hasAttribute(node, "disabled"))
 	{
 		return true;
 	}
@@ -227,9 +232,9 @@ static inline bool disabledMatch(xmlNodePtr node)
 	return inDisabledFieldset(node);
 }
 
-static inline bool enabledMatch(xmlNodePtr node)
+static inline bool enabledMatch(lxq::NativeNodePtr node)
 {
-	if (node->type != XML_ELEMENT_NODE)
+	if (lxq::dom::nodeType(node) != lxq::NodeType::Element)
 	{
 		return false;
 	}
@@ -243,9 +248,9 @@ static inline bool enabledMatch(xmlNodePtr node)
 	return !disabledMatch(node);
 }
 
-static inline bool checkedMatch(xmlNodePtr node)
+static inline bool checkedMatch(lxq::NativeNodePtr node)
 {
-	if (node->type != XML_ELEMENT_NODE)
+	if (lxq::dom::nodeType(node) != lxq::NodeType::Element)
 	{
 		return false;
 	}
@@ -265,9 +270,9 @@ static inline bool checkedMatch(xmlNodePtr node)
 	return false;
 }
 
-static inline bool isRequiredControl(xmlNodePtr node)
+static inline bool isRequiredControl(lxq::NativeNodePtr node)
 {
-	if (node->type != XML_ELEMENT_NODE)
+	if (lxq::dom::nodeType(node) != lxq::NodeType::Element)
 	{
 		return false;
 	}
@@ -284,9 +289,9 @@ static inline bool isRequiredControl(xmlNodePtr node)
 	return false;
 }
 
-static inline bool isReadWrite(xmlNodePtr node)
+static inline bool isReadWrite(lxq::NativeNodePtr node)
 {
-	if (node->type != XML_ELEMENT_NODE)
+	if (lxq::dom::nodeType(node) != lxq::NodeType::Element)
 	{
 		return false;
 	}
@@ -294,7 +299,7 @@ static inline bool isReadWrite(xmlNodePtr node)
 	std::string tag = getLowerElementName(node);
 	if (tag == "textarea")
 	{
-		return !disabledMatch(node) && xmlHasProp(node, BAD_CAST "readonly") == nullptr;
+		return !disabledMatch(node) && !hasAttribute(node, "readonly");
 	}
 	if (tag == "input")
 	{
@@ -305,12 +310,12 @@ static inline bool isReadWrite(xmlNodePtr node)
 		{
 			return false;
 		}
-		return !disabledMatch(node) && xmlHasProp(node, BAD_CAST "readonly") == nullptr;
+		return !disabledMatch(node) && !hasAttribute(node, "readonly");
 	}
 
-	for (xmlNodePtr cur = node; cur != nullptr; cur = cur->parent)
+	for (lxq::NativeNodePtr cur = node; cur != nullptr; cur = lxq::dom::parent(cur))
 	{
-		if (cur->type != XML_ELEMENT_NODE)
+		if (lxq::dom::nodeType(cur) != lxq::NodeType::Element)
 		{
 			continue;
 		}
@@ -331,9 +336,9 @@ static inline bool isReadWrite(xmlNodePtr node)
 	return false;
 }
 
-static inline bool isPlaceholderShown(xmlNodePtr node)
+static inline bool isPlaceholderShown(lxq::NativeNodePtr node)
 {
-	if (node->type != XML_ELEMENT_NODE)
+	if (lxq::dom::nodeType(node) != lxq::NodeType::Element)
 	{
 		return false;
 	}
@@ -355,11 +360,11 @@ static inline bool isPlaceholderShown(xmlNodePtr node)
 	return NodeText(node).empty();
 }
 
-static inline xmlNodePtr findAncestorForm(xmlNodePtr node)
+static inline lxq::NativeNodePtr findAncestorForm(lxq::NativeNodePtr node)
 {
-	for (xmlNodePtr cur = node->parent; cur != nullptr; cur = cur->parent)
+	for (lxq::NativeNodePtr cur = lxq::dom::parent(node); cur != nullptr; cur = lxq::dom::parent(cur))
 	{
-		if (cur->type == XML_ELEMENT_NODE && IsEqualElement(cur, "form"))
+		if (lxq::dom::nodeType(cur) == lxq::NodeType::Element && IsEqualElement(cur, "form"))
 		{
 			return cur;
 		}
@@ -367,18 +372,18 @@ static inline xmlNodePtr findAncestorForm(xmlNodePtr node)
 	return nullptr;
 }
 
-static inline xmlNodePtr findSearchRoot(xmlNodePtr node)
+static inline lxq::NativeNodePtr findSearchRoot(lxq::NativeNodePtr node)
 {
-	if (xmlNodePtr form = findAncestorForm(node))
+	if (lxq::NativeNodePtr form = findAncestorForm(node))
 	{
 		return form;
 	}
-	return node->doc != nullptr ? xmlDocGetRootElement(node->doc) : nullptr;
+	return lxq::dom::docRoot(lxq::dom::ownerDoc(node));
 }
 
-static inline bool isSubmitButton(xmlNodePtr node)
+static inline bool isSubmitButton(lxq::NativeNodePtr node)
 {
-	if (node->type != XML_ELEMENT_NODE)
+	if (lxq::dom::nodeType(node) != lxq::NodeType::Element)
 	{
 		return false;
 	}
@@ -396,44 +401,39 @@ static inline bool isSubmitButton(xmlNodePtr node)
 	return false;
 }
 
-static inline xmlNodePtr findFirstSubmitButton(xmlNodePtr root, xmlNodePtr targetForm)
+static inline lxq::NativeNodePtr findFirstSubmitButton(lxq::NativeNodePtr root, lxq::NativeNodePtr targetForm)
 {
 	if (root == nullptr)
 	{
 		return nullptr;
 	}
-	std::vector<xmlNodePtr> stack;
+	std::vector<lxq::NativeNodePtr> stack;
 	stack.push_back(root);
 	while (!stack.empty())
 	{
-		xmlNodePtr cur = stack.back();
+		lxq::NativeNodePtr cur = stack.back();
 		stack.pop_back();
-		if (cur->type == XML_ELEMENT_NODE)
+		if (lxq::dom::nodeType(cur) == lxq::NodeType::Element)
 		{
 			if (isSubmitButton(cur) && findAncestorForm(cur) == targetForm)
 			{
 				return cur;
 			}
-			std::vector<xmlNodePtr> children;
-			for (xmlNodePtr c = cur->children; c != nullptr; c = c->next)
+			for (lxq::NativeNodePtr c = lxq::dom::lastChild(cur); c != nullptr; c = lxq::dom::prevSibling(c))
 			{
-				if (c->type == XML_ELEMENT_NODE)
+				if (lxq::dom::nodeType(c) == lxq::NodeType::Element)
 				{
-					children.push_back(c);
+					stack.push_back(c);
 				}
-			}
-			for (auto it = children.rbegin(); it != children.rend(); ++it)
-			{
-				stack.push_back(*it);
 			}
 		}
 	}
 	return nullptr;
 }
 
-static inline bool isDefaultMatch(xmlNodePtr node)
+static inline bool isDefaultMatch(lxq::NativeNodePtr node)
 {
-	if (node->type != XML_ELEMENT_NODE)
+	if (lxq::dom::nodeType(node) != lxq::NodeType::Element)
 	{
 		return false;
 	}
@@ -443,34 +443,34 @@ static inline bool isDefaultMatch(xmlNodePtr node)
 	}
 	if (isSubmitButton(node))
 	{
-		xmlNodePtr form = findAncestorForm(node);
-		xmlNodePtr root = findSearchRoot(node);
+		lxq::NativeNodePtr form = findAncestorForm(node);
+		lxq::NativeNodePtr root = findSearchRoot(node);
 		return findFirstSubmitButton(root, form) == node;
 	}
 	return false;
 }
 
-static inline bool isIndeterminateMatch(xmlNodePtr node)
+static inline bool isIndeterminateMatch(lxq::NativeNodePtr node)
 {
-	if (node->type != XML_ELEMENT_NODE)
+	if (lxq::dom::nodeType(node) != lxq::NodeType::Element)
 	{
 		return false;
 	}
 	std::string tag = getLowerElementName(node);
 	if (tag == "progress")
 	{
-		return xmlHasProp(node, BAD_CAST "value") == nullptr;
+		return !hasAttribute(node, "value");
 	}
 	if (tag == "input")
 	{
 		std::string type = toLower(GetAttributeValue(node, "type").value_or(""));
 		if (type == "checkbox")
 		{
-			return xmlHasProp(node, BAD_CAST "indeterminate") != nullptr;
+			return hasAttribute(node, "indeterminate");
 		}
 		if (type == "radio")
 		{
-			if (xmlHasProp(node, BAD_CAST "checked") != nullptr)
+			if (hasAttribute(node, "checked"))
 			{
 				return false;
 			}
@@ -479,31 +479,31 @@ static inline bool isIndeterminateMatch(xmlNodePtr node)
 			{
 				return true;
 			}
-			xmlNodePtr form = findAncestorForm(node);
-			xmlNodePtr root = findSearchRoot(node);
+			lxq::NativeNodePtr form = findAncestorForm(node);
+			lxq::NativeNodePtr root = findSearchRoot(node);
 			if (root == nullptr)
 			{
 				return true;
 			}
-			std::vector<xmlNodePtr> stack;
+			std::vector<lxq::NativeNodePtr> stack;
 			stack.push_back(root);
 			while (!stack.empty())
 			{
-				xmlNodePtr cur = stack.back();
+				lxq::NativeNodePtr cur = stack.back();
 				stack.pop_back();
-				if (cur->type == XML_ELEMENT_NODE)
+				if (lxq::dom::nodeType(cur) == lxq::NodeType::Element)
 				{
 					if (IsEqualElement(cur, "input") &&
 						toLower(GetAttributeValue(cur, "type").value_or("")) == "radio" &&
 						GetAttributeValue(cur, "name") == name &&
 						findAncestorForm(cur) == form &&
-						xmlHasProp(cur, BAD_CAST "checked") != nullptr)
+						hasAttribute(cur, "checked"))
 					{
 						return false;
 					}
-					for (xmlNodePtr c = cur->children; c != nullptr; c = c->next)
+					for (lxq::NativeNodePtr c = lxq::dom::firstChild(cur); c != nullptr; c = lxq::dom::nextSibling(c))
 					{
-						if (c->type == XML_ELEMENT_NODE)
+						if (lxq::dom::nodeType(c) == lxq::NodeType::Element)
 						{
 							stack.push_back(c);
 						}
@@ -516,9 +516,9 @@ static inline bool isIndeterminateMatch(xmlNodePtr node)
 	return false;
 }
 
-static inline bool isBlankMatch(xmlNodePtr node)
+static inline bool isBlankMatch(lxq::NativeNodePtr node)
 {
-	if (node->type != XML_ELEMENT_NODE)
+	if (lxq::dom::nodeType(node) != lxq::NodeType::Element)
 	{
 		return false;
 	}
@@ -535,9 +535,9 @@ static inline bool isBlankMatch(xmlNodePtr node)
 	return NodeIsEmpty(node);
 }
 
-static inline int getHeadingLevel(xmlNodePtr node)
+static inline int getHeadingLevel(lxq::NativeNodePtr node)
 {
-	if (node->type != XML_ELEMENT_NODE)
+	if (lxq::dom::nodeType(node) != lxq::NodeType::Element)
 	{
 		return 0;
 	}
@@ -567,12 +567,12 @@ static inline int getHeadingLevel(xmlNodePtr node)
 	return 0;
 }
 
-bool TagSelector::matches(xmlNodePtr node) const
+bool TagSelector::matches(lxq::NativeNodePtr node) const
 {
 	return matches(node, nullptr);
 }
 
-bool TagSelector::matches(xmlNodePtr node, xmlNodePtr scope) const
+bool TagSelector::matches(lxq::NativeNodePtr node, lxq::NativeNodePtr scope) const
 {
 	if (node == nullptr)
 	{
@@ -591,13 +591,14 @@ bool TagSelector::matches(xmlNodePtr node, xmlNodePtr scope) const
 
 		if (filterSelector_)
 		{
-			if (node->type != XML_ELEMENT_NODE || node->parent == nullptr || !filterSelector_->matches(node, scope))
+			lxq::NativeNodePtr p = lxq::dom::parent(node);
+			if (lxq::dom::nodeType(node) != lxq::NodeType::Element || p == nullptr || !filterSelector_->matches(node, scope))
 			{
 				return false;
 			}
-			for (xmlNodePtr child = node->parent->children; child != nullptr; child = child->next)
+			for (lxq::NativeNodePtr child = lxq::dom::firstChild(p); child != nullptr; child = lxq::dom::nextSibling(child))
 			{
-				if (child->type != XML_ELEMENT_NODE || !filterSelector_->matches(child, scope))
+				if (lxq::dom::nodeType(child) != lxq::NodeType::Element || !filterSelector_->matches(child, scope))
 				{
 					continue;
 				}
@@ -644,18 +645,21 @@ bool TagSelector::matches(xmlNodePtr node, xmlNodePtr scope) const
 	}
 	case Operator::Tag:
 	{
-		if (node->type != XML_ELEMENT_NODE)
+		if (lxq::dom::nodeType(node) != lxq::NodeType::Element)
 		{
 			return false;
 		}
-		if (nsMode_ == NsMode::None && node->ns != nullptr)
+		if (nsMode_ == NsMode::None)
 		{
-			return false;
+			const std::string_view uri = lxq::dom::namespaceUri(node);
+			if (!lxq::dom::prefix(node).empty() || (!uri.empty() && uri != "http://www.w3.org/1999/xhtml"))
+			{
+				return false;
+			}
 		}
 		if (nsMode_ == NsMode::Prefix)
 		{
-			if (node->ns == nullptr || node->ns->prefix == nullptr ||
-				std::string_view(reinterpret_cast<const char *>(node->ns->prefix)) != nsPrefix_)
+			if (lxq::dom::prefix(node) != nsPrefix_)
 			{
 				return false;
 			}
@@ -667,9 +671,9 @@ bool TagSelector::matches(xmlNodePtr node, xmlNodePtr scope) const
 		return IsEqualElement(node, refvalue_);
 	}
 	case Operator::Root:
-		return node->doc != nullptr && xmlDocGetRootElement(node->doc) == node;
+		return lxq::dom::docRoot(lxq::dom::ownerDoc(node)) == node;
 	case Operator::Scope:
-		if (node->type != XML_ELEMENT_NODE)
+		if (lxq::dom::nodeType(node) != lxq::NodeType::Element)
 		{
 			return false;
 		}
@@ -677,10 +681,10 @@ bool TagSelector::matches(xmlNodePtr node, xmlNodePtr scope) const
 		{
 			return node == scope;
 		}
-		return node->doc != nullptr && xmlDocGetRootElement(node->doc) == node;
+		return lxq::dom::docRoot(lxq::dom::ownerDoc(node)) == node;
 	case Operator::Link:
 	{
-		if (node->type != XML_ELEMENT_NODE || node->name == nullptr)
+		if (lxq::dom::nodeType(node) != lxq::NodeType::Element || lxq::dom::localName(node).empty())
 		{
 			return false;
 		}
@@ -704,7 +708,7 @@ bool TagSelector::matches(xmlNodePtr node, xmlNodePtr scope) const
 	case Operator::ReadWrite:
 		return isReadWrite(node);
 	case Operator::ReadOnly:
-		return node->type == XML_ELEMENT_NODE && !isReadWrite(node);
+		return lxq::dom::nodeType(node) == lxq::NodeType::Element && !isReadWrite(node);
 	case Operator::PlaceholderShown:
 		return isPlaceholderShown(node);
 	case Operator::Default:
@@ -715,7 +719,7 @@ bool TagSelector::matches(xmlNodePtr node, xmlNodePtr scope) const
 		return isBlankMatch(node);
 	case Operator::Open:
 	{
-		if (node->type != XML_ELEMENT_NODE)
+		if (lxq::dom::nodeType(node) != lxq::NodeType::Element)
 		{
 			return false;
 		}
@@ -724,7 +728,7 @@ bool TagSelector::matches(xmlNodePtr node, xmlNodePtr scope) const
 	}
 	case Operator::Closed:
 	{
-		if (node->type != XML_ELEMENT_NODE)
+		if (lxq::dom::nodeType(node) != lxq::NodeType::Element)
 		{
 			return false;
 		}

@@ -19,12 +19,19 @@ const char *SAMPLE_XML = R"(
 
 } // namespace
 
+#ifdef LXQ_BACKEND_LEXBOR
+#define SKIP_IF_LEXBOR() GTEST_SKIP() << "XML-only test skipped on lexbor backend"
+#else
+#define SKIP_IF_LEXBOR() ((void)0)
+#endif
+
 TEST(XPathNodeAdapterTest, All13AxesOnXmlTree)
 {
+    SKIP_IF_LEXBOR();
     Document doc;
     ASSERT_TRUE(doc.parseXmlMemory(SAMPLE_XML));
 
-    auto rootNode = NodeHandle::fromNode(doc.getRoot());
+    auto rootNode = NodeHandle::fromNativeNode(doc.getNativeRoot());
     ASSERT_TRUE(rootNode.isValid());
     EXPECT_EQ(rootNode.kind, NodeHandle::Kind::Element);
     EXPECT_EQ(rootNode.localName(), "root");
@@ -104,9 +111,10 @@ TEST(XPathNodeAdapterTest, All13AxesOnXmlTree)
 
 TEST(XPathNodeAdapterTest, DocumentOrderAndDeduplication)
 {
+    SKIP_IF_LEXBOR();
     Document doc;
     ASSERT_TRUE(doc.parseXmlMemory(SAMPLE_XML));
-    auto rootNode = NodeHandle::fromNode(doc.getRoot());
+    auto rootNode = NodeHandle::fromNativeNode(doc.getNativeRoot());
     auto children = traverseAxis(rootNode, Axis::Child);
     auto attrs = traverseAxis(children[1], Axis::Attribute);
     auto namespaces = traverseAxis(children[1], Axis::Namespace);
@@ -130,7 +138,7 @@ TEST(XPathNodeAdapterTest, XdmValueAndStrictToQueryResult)
 {
     Document doc;
     ASSERT_TRUE(doc.parseMemory("<div><p>Hello</p><span>World</span></div>"));
-    auto rootNode = NodeHandle::fromNode(doc.getRoot());
+    auto rootNode = NodeHandle::fromNativeNode(doc.getNativeRoot());
     auto bodyChildren = traverseAxis(rootNode, Axis::Child);
     ASSERT_FALSE(bodyChildren.empty());
 
@@ -157,7 +165,7 @@ TEST(XPathNodeAdapterTest, HtmlVsXmlCaseSensitivity)
     Document htmlDoc;
     ASSERT_TRUE(htmlDoc.parseMemory("<HTML><BODY><DIV data-Id=\"42\"><SPAN>Hi</SPAN></DIV></BODY></HTML>"));
 
-    auto htmlRoot = NodeHandle::fromNode(htmlDoc.getRoot());
+    auto htmlRoot = NodeHandle::fromNativeNode(htmlDoc.getNativeRoot());
     auto divRes = htmlDoc.EvaluateXPath("//DIV");
     EXPECT_EQ(divRes.size(), 1u);
     auto divLowerRes = htmlDoc.EvaluateXPath("//div");
@@ -172,18 +180,21 @@ TEST(XPathNodeAdapterTest, HtmlVsXmlCaseSensitivity)
     EXPECT_EQ(attrKindRes.size(), 1u);
     EXPECT_TRUE(htmlRoot.isHtml());
 
+#ifdef LXQ_BACKEND_LIBXML2
     Document xmlDoc;
     ASSERT_TRUE(xmlDoc.parseXmlMemory(SAMPLE_XML));
     EXPECT_EQ(xmlDoc.EvaluateXPath("//ITEM").size(), 0u);
     EXPECT_EQ(xmlDoc.EvaluateXPath("//item").size(), 1u);
     EXPECT_EQ(xmlDoc.EvaluateXPath("//element(ITEM)").size(), 0u);
+#endif
 }
 
 TEST(XPathNodeAdapterTest, PrefixWildcardWithUriAndEQName)
 {
+    SKIP_IF_LEXBOR();
     Document doc;
     ASSERT_TRUE(doc.parseXmlMemory(SAMPLE_XML));
-    auto rootNode = NodeHandle::fromNode(doc.getRoot());
+    auto rootNode = NodeHandle::fromNativeNode(doc.getNativeRoot());
     auto children = traverseAxis(rootNode, Axis::Child);
     ASSERT_EQ(children.size(), 4u);
 
@@ -203,6 +214,7 @@ TEST(XPathNodeAdapterTest, PrefixWildcardWithUriAndEQName)
 
 TEST(XPathNodeAdapterTest, NestedDocumentNodeAndTypedKindTests)
 {
+    SKIP_IF_LEXBOR();
     Document doc;
     ASSERT_TRUE(doc.parseXmlMemory(SAMPLE_XML));
 
@@ -241,11 +253,12 @@ TEST(XPathNodeAdapterTest, NestedDocumentNodeAndTypedKindTests)
     inner->local = "root";
     docTest.innerTest = inner;
     std::unordered_map<std::string, std::string> emptyNs;
-    EXPECT_TRUE(matchesNodeTest(NodeHandle::fromDoc(emptyDoc.getDoc()), docTest, Axis::Self, emptyNs));
+    EXPECT_TRUE(matchesNodeTest(NodeHandle::fromNativeDoc(emptyDoc.getNativeDoc()), docTest, Axis::Self, emptyNs));
 }
 
 TEST(XPathNodeAdapterTest, CrossDocumentCompareDocumentOrderStrictWeakOrdering)
 {
+    SKIP_IF_LEXBOR();
     Document doc1;
     Document doc2;
     Document doc3;
@@ -256,8 +269,8 @@ TEST(XPathNodeAdapterTest, CrossDocumentCompareDocumentOrderStrictWeakOrdering)
     std::vector<NodeHandle> nodes;
     for (Document *d : {&doc1, &doc2, &doc3})
     {
-        auto root = NodeHandle::fromNode(d->getRoot());
-        nodes.push_back(NodeHandle::fromDoc(d->getDoc()));
+        auto root = NodeHandle::fromNativeNode(d->getNativeRoot());
+        nodes.push_back(NodeHandle::fromNativeDoc(d->getNativeDoc()));
         nodes.push_back(root);
         for (const auto &attr : traverseAxis(root, Axis::Attribute))
         {
@@ -300,11 +313,12 @@ TEST(XPathNodeAdapterTest, CrossDocumentCompareDocumentOrderStrictWeakOrdering)
 
 TEST(XPathNodeAdapterTest, All13AxesAndNameTestsXmlVsHtml)
 {
+    SKIP_IF_LEXBOR();
     Document doc;
     ASSERT_TRUE(doc.parseXmlMemory(
         "<?pi v?><root xmlns:ns='urn:ns'><!--c--><ns:a id='1'><b/>txt<c/></ns:a><d/></root>"));
 
-    auto root = NodeHandle::fromDoc(doc.getDoc());
+    auto root = NodeHandle::fromNativeDoc(doc.getNativeDoc());
     auto docChildren = traverseAxis(root, Axis::Child);
     // PI + root element = 2
     EXPECT_EQ(docChildren.size(), 2u);

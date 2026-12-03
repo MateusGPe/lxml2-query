@@ -7,7 +7,7 @@ namespace lxml2query
     {
     public:
         MockSelector(bool match) : match_(match) {}
-        bool matches(xmlNodePtr node) const override { return match_; }
+        bool matches(lxq::NativeNodePtr node) const override { return match_; }
         std::string toString() const override { return match_ ? "MockTrue" : "MockFalse"; }
 
     private:
@@ -17,8 +17,8 @@ namespace lxml2query
     TEST(SelectorTest, Filter_AllMatch)
     {
         Selector::NodeSet nodes;
-        xmlNodePtr node1 = createNode("<div>Test1</div>");
-        xmlNodePtr node2 = createNode("<span>Test2</span>");
+        lxq::NativeNodePtr node1 = createNode("<div>Test1</div>");
+        lxq::NativeNodePtr node2 = createNode("<span>Test2</span>");
         nodes.insert(node1);
         nodes.insert(node2);
 
@@ -36,8 +36,8 @@ namespace lxml2query
     TEST(SelectorTest, Filter_NoMatch)
     {
         Selector::NodeSet nodes;
-        xmlNodePtr node1 = createNode("<div>Test1</div>");
-        xmlNodePtr node2 = createNode("<span>Test2</span>");
+        lxq::NativeNodePtr node1 = createNode("<div>Test1</div>");
+        lxq::NativeNodePtr node2 = createNode("<span>Test2</span>");
         nodes.insert(node1);
         nodes.insert(node2);
 
@@ -53,17 +53,17 @@ namespace lxml2query
     TEST(SelectorTest, Filter_PartialMatch)
     {
         Selector::NodeSet nodes;
-        xmlNodePtr node1 = createNode("<div>Test1</div>");
-        xmlNodePtr node2 = createNode("<span>Test2</span>");
+        lxq::NativeNodePtr node1 = createNode("<div>Test1</div>");
+        lxq::NativeNodePtr node2 = createNode("<span>Test2</span>");
         nodes.insert(node1);
         nodes.insert(node2);
 
         class PartialMockSelector : public Selector
         {
         public:
-            bool matches(xmlNodePtr node) const override
+            bool matches(lxq::NativeNodePtr node) const override
             {
-                return std::string((char *)node->name) == "div";
+                return lxq::dom::localName(node) == "div";
             }
             std::string toString() const override { return "PartialMock"; }
         };
@@ -87,7 +87,7 @@ namespace lxml2query
 
     TEST(SelectorTest, MatchAll_SingleNode)
     {
-        xmlNodePtr node = createNode("<div>Test</div>");
+        lxq::NativeNodePtr node = createNode("<div>Test</div>");
         MockSelector selector(true);
         Selector::NodeSet result = selector.MatchAll(node);
         EXPECT_EQ(result.size(), 1);
@@ -97,26 +97,26 @@ namespace lxml2query
 
     TEST(SelectorTest, MatchAll_NestedNodes)
     {
-        xmlNodePtr node = createNode("<div><span>Test1</span><p>Test2</p></div>");
+        lxq::NativeNodePtr node = createNode("<div><span>Test1</span><p>Test2</p></div>");
         MockSelector selector(true);
         Selector::NodeSet result = selector.MatchAll(node);
         EXPECT_EQ(result.size(), 3);
         EXPECT_EQ(result.count(node), 1);
-        EXPECT_EQ(result.count(node->children), 1);
-        EXPECT_EQ(result.count(node->children->next), 1);
+        EXPECT_EQ(result.count(lxq::dom::firstChild(node)), 1);
+        EXPECT_EQ(result.count(lxq::dom::nextSibling(lxq::dom::firstChild(node))), 1);
         freeNode(node);
     }
 
     TEST(SelectorTest, MatchAll_PartialMatch)
     {
-        xmlNodePtr node = createNode("<div><span>Test1</span><p>Test2</p></div>");
+        lxq::NativeNodePtr node = createNode("<div><span>Test1</span><p>Test2</p></div>");
 
         class PartialMockSelector : public Selector
         {
         public:
-            bool matches(xmlNodePtr node) const override
+            bool matches(lxq::NativeNodePtr node) const override
             {
-                return std::string((char *)node->name) == "span";
+                return lxq::dom::localName(node) == "span";
             }
             std::string toString() const override { return "PartialMock"; }
         };
@@ -124,18 +124,18 @@ namespace lxml2query
         PartialMockSelector selector;
         Selector::NodeSet result = selector.MatchAll(node);
         EXPECT_EQ(result.size(), 1);
-        EXPECT_EQ(result.count(node->children), 1);
+        EXPECT_EQ(result.count(lxq::dom::firstChild(node)), 1);
         freeNode(node);
     }
 
     TEST(SelectorTest, MatchAll_TextNodes)
     {
-        xmlNodePtr node = createNode("<div>Text<span>Test1</span>Text2</div>");
+        lxq::NativeNodePtr node = createNode("<div>Text<span>Test1</span>Text2</div>");
         MockSelector selector(true);
         Selector::NodeSet result = selector.MatchAll(node);
         EXPECT_EQ(result.size(), 2);
         EXPECT_EQ(result.count(node), 1);
-        EXPECT_EQ(result.count(node->children->next), 1);
+        EXPECT_EQ(result.count(lxq::dom::nextSibling(lxq::dom::firstChild(node))), 1);
         freeNode(node);
     }
 

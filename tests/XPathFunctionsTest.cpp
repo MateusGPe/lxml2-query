@@ -7,7 +7,7 @@ using namespace lxml2::xpath;
 TEST(XPathFunctionsTest, StringFunctions)
 {
     Document doc;
-    ASSERT_TRUE(doc.parseXmlMemory("<root><item>  Hello   World  </item></root>"));
+    ASSERT_TRUE(doc.parseMemory("<root><item>  Hello   World  </item></root>"));
 
     EXPECT_EQ(doc.EvaluateXPath("concat('a', 'b', 1)").stringValue(), "ab1");
     EXPECT_EQ(doc.EvaluateXPath("string-join(('a', 'b', 'c'), '-')").stringValue(), "a-b-c");
@@ -33,7 +33,7 @@ TEST(XPathFunctionsTest, StringFunctions)
 TEST(XPathFunctionsTest, NumericAndAggregateFunctions)
 {
     Document doc;
-    ASSERT_TRUE(doc.parseXmlMemory("<nums><n>10</n><n>20</n><n>30</n></nums>"));
+    ASSERT_TRUE(doc.parseMemory("<nums><n>10</n><n>20</n><n>30</n></nums>"));
 
     EXPECT_EQ(doc.EvaluateXPath("count(//n)").atomize()[0].asInteger(), 3);
     EXPECT_DOUBLE_EQ(doc.EvaluateXPath("sum(//n)").atomize()[0].asDouble(), 60.0);
@@ -49,7 +49,7 @@ TEST(XPathFunctionsTest, NumericAndAggregateFunctions)
 TEST(XPathFunctionsTest, SequenceMapArrayAndHigherOrderFunctions)
 {
     Document doc;
-    ASSERT_TRUE(doc.parseXmlMemory("<root><a/><b/><c/></root>"));
+    ASSERT_TRUE(doc.parseMemory("<root><a></a><b></b><c></c></root>"));
 
     EXPECT_TRUE(doc.EvaluateXPath("empty(())").effectiveBooleanValue());
     EXPECT_TRUE(doc.EvaluateXPath("exists((1, 2))").effectiveBooleanValue());
@@ -83,7 +83,7 @@ TEST(XPathFunctionsTest, SequenceMapArrayAndHigherOrderFunctions)
 TEST(XPathFunctionsTest, M5Utf8StringsRoundingAndAggregates)
 {
     Document doc;
-    ASSERT_TRUE(doc.parseXmlMemory("<root/>"));
+    ASSERT_TRUE(doc.parseMemory("<root/>"));
 
     // UTF-8 codepoint indexing
     EXPECT_EQ(doc.EvaluateXPath("string-length('café')").atomize()[0].asInteger(), 4);
@@ -107,7 +107,7 @@ TEST(XPathFunctionsTest, M5Utf8StringsRoundingAndAggregates)
 TEST(XPathFunctionsTest, M5RegexViaRe2)
 {
     Document doc;
-    ASSERT_TRUE(doc.parseXmlMemory("<root/>"));
+    ASSERT_TRUE(doc.parseMemory("<root/>"));
 
     EXPECT_TRUE(doc.EvaluateXPath("matches('Hello', 'hello', 'i')").effectiveBooleanValue());
     EXPECT_TRUE(doc.EvaluateXPath("matches('a\nb', 'a.b', 's')").effectiveBooleanValue());
@@ -141,7 +141,7 @@ TEST(XPathFunctionsTest, M5RegexViaRe2)
 TEST(XPathFunctionsTest, M5JsonAndUnicodeNormalization)
 {
     Document doc;
-    ASSERT_TRUE(doc.parseXmlMemory("<root/>"));
+    ASSERT_TRUE(doc.parseMemory("<root/>"));
 
     // parse-json
     auto j = doc.EvaluateXPath("parse-json('{\"name\":\"lxml2\",\"items\":[1,2,3],\"ok\":true}')");
@@ -169,12 +169,14 @@ TEST(XPathFunctionsTest, M5JsonAndUnicodeNormalization)
     EXPECT_EQ(doc.EvaluateXPath("parse-json('{\"a\":1,\"a\":2}', map{'duplicates':'use-last'})?a")[0].asAtomic().asInteger(), 2);
 
     // xml-to-json
+#ifdef LXQ_BACKEND_LIBXML2
     Document jsonXmlDoc;
     ASSERT_TRUE(jsonXmlDoc.parseXmlMemory(
         "<map xmlns='http://www.w3.org/2005/xpath-functions'>"
         "<string key='k'>v</string><number key='n'>42</number></map>"));
     auto xj = jsonXmlDoc.EvaluateXPath("xml-to-json(/*)");
     EXPECT_EQ(xj.stringValue(), "{\"k\":\"v\",\"n\":42}");
+#endif
 
     // normalize-unicode & collation string functions
     EXPECT_EQ(doc.EvaluateXPath("normalize-unicode('e\xCC\x81', 'NFC')").stringValue(), "\xC3\xA9");
@@ -185,7 +187,7 @@ TEST(XPathFunctionsTest, M5JsonAndUnicodeNormalization)
 TEST(XPathFunctionsTest, M5MathMapArrayHofAndQName)
 {
     Document doc;
-    ASSERT_TRUE(doc.parseXmlMemory("<root><a id='1'/><b id='2'/></root>"));
+    ASSERT_TRUE(doc.parseMemory("<root><a id='1'></a><b id='2'></b></root>"));
 
     // math:*
     EXPECT_NEAR(doc.EvaluateXPath("math:pi()")[0].asAtomic().asDouble(), 3.14159265358979, 1e-12);
@@ -222,7 +224,7 @@ TEST(XPathFunctionsTest, M5MathMapArrayHofAndQName)
 TEST(XPathFunctionsTest, NormalizeUnicodeAndSubstringEdgeCases)
 {
     Document doc;
-    ASSERT_TRUE(doc.parseXmlMemory("<root/>"));
+    ASSERT_TRUE(doc.parseMemory("<root/>"));
 
     // normalize-unicode forms
     EXPECT_EQ(doc.EvaluateXPath("normalize-unicode('e\xCC\x81', 'NFD')").stringValue(), "e\xCC\x81");
@@ -239,7 +241,7 @@ TEST(XPathFunctionsTest, NormalizeUnicodeAndSubstringEdgeCases)
 TEST(XPathFunctionsTest, MapAndArrayExtendedOperations)
 {
     Document doc;
-    ASSERT_TRUE(doc.parseXmlMemory("<root/>"));
+    ASSERT_TRUE(doc.parseMemory("<root/>"));
 
     // map:remove, map:keys, map:for-each, map:find, map:merge duplicates
     EXPECT_FALSE(doc.EvaluateXPath("map:contains(map:remove(map{'a':1, 'b':2}, 'a'), 'a')").effectiveBooleanValue());
@@ -264,7 +266,7 @@ TEST(XPathFunctionsTest, MapAndArrayExtendedOperations)
 TEST(XPathFunctionsTest, XmlToJsonAndParseJsonOptions)
 {
     Document doc;
-    ASSERT_TRUE(doc.parseXmlMemory("<root/>"));
+    ASSERT_TRUE(doc.parseMemory("<root/>"));
 
     // Invalid option types / mutually exclusive options -> FOJS0005
     for (const char *badOptExpr : {
@@ -282,6 +284,7 @@ TEST(XPathFunctionsTest, XmlToJsonAndParseJsonOptions)
         }
     }
 
+#ifdef LXQ_BACKEND_LIBXML2
     Document xmlJson;
     ASSERT_TRUE(xmlJson.parseXmlMemory(
         "<map xmlns='http://www.w3.org/2005/xpath-functions'>"
@@ -298,4 +301,5 @@ TEST(XPathFunctionsTest, XmlToJsonAndParseJsonOptions)
     {
         EXPECT_EQ(e.code(), "FOJS0005");
     }
+#endif
 }

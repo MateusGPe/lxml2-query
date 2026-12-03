@@ -90,7 +90,7 @@ void exerciseAllParsersAndEvaluators(const std::string &input)
         Document doc;
         if (doc.parseXmlMemory("<root id='1'><a b='2'>text</a></root>"))
         {
-            lxml2::xpath::XPathContext ctx(lxml2::xpath::NodeHandle::fromDoc(doc.getDoc()));
+            lxml2::xpath::XPathContext ctx(lxml2::xpath::NodeHandle::fromNativeDoc(doc.getNativeDoc()));
             (void)doc.EvaluateXPath(input, ctx);
         }
     }

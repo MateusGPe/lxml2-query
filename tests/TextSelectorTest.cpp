@@ -5,7 +5,7 @@ namespace lxml2query
 {
     TEST(TextSelectorTest, Contains_Match)
     {
-        xmlNodePtr node = createNode("<div>Test Content</div>");
+        lxq::NativeNodePtr node = createNode("<div>Test Content</div>");
         TextSelector selector(TextSelector::Operator::Contains, "test");
         EXPECT_TRUE(selector.matches(node));
         freeNode(node);
@@ -13,7 +13,7 @@ namespace lxml2query
 
     TEST(TextSelectorTest, Contains_NoMatch)
     {
-        xmlNodePtr node = createNode("<div>Test Content</div>");
+        lxq::NativeNodePtr node = createNode("<div>Test Content</div>");
         TextSelector selector(TextSelector::Operator::Contains, "wrong");
         EXPECT_FALSE(selector.matches(node));
         freeNode(node);
@@ -21,7 +21,7 @@ namespace lxml2query
 
     TEST(TextSelectorTest, Contains_NormalizedText)
     {
-        xmlNodePtr node = createNode("<div> Test \n Content </div>");
+        lxq::NativeNodePtr node = createNode("<div> Test \n Content </div>");
         TextSelector selector(TextSelector::Operator::Contains, "test content");
         EXPECT_TRUE(selector.matches(node));
         freeNode(node);
@@ -29,7 +29,7 @@ namespace lxml2query
 
     TEST(TextSelectorTest, OwnContains_Match)
     {
-        xmlNodePtr node = createNode("<div>Test <span>Nested</span> Content</div>");
+        lxq::NativeNodePtr node = createNode("<div>Test <span>Nested</span> Content</div>");
         TextSelector selector(TextSelector::Operator::OwnContains, "test content");
         EXPECT_TRUE(selector.matches(node));
         freeNode(node);
@@ -37,7 +37,7 @@ namespace lxml2query
 
     TEST(TextSelectorTest, OwnContains_NoMatchNested)
     {
-        xmlNodePtr node = createNode("<div>Test <span>Nested</span> Content</div>");
+        lxq::NativeNodePtr node = createNode("<div>Test <span>Nested</span> Content</div>");
         TextSelector selector(TextSelector::Operator::OwnContains, "nested");
         EXPECT_FALSE(selector.matches(node));
         freeNode(node);
@@ -45,7 +45,7 @@ namespace lxml2query
 
     TEST(TextSelectorTest, Matches_Match)
     {
-        xmlNodePtr node = createNode("<div>Test 123 Content</div>");
+        lxq::NativeNodePtr node = createNode("<div>Test 123 Content</div>");
         TextSelector selector(TextSelector::Operator::Matches, "\\d+");
         EXPECT_TRUE(selector.matches(node));
         freeNode(node);
@@ -53,7 +53,7 @@ namespace lxml2query
 
     TEST(TextSelectorTest, Matches_NoMatch)
     {
-        xmlNodePtr node = createNode("<div>Test Content</div>");
+        lxq::NativeNodePtr node = createNode("<div>Test Content</div>");
         TextSelector selector(TextSelector::Operator::Matches, "\\d+");
         EXPECT_FALSE(selector.matches(node));
         freeNode(node);
@@ -61,7 +61,7 @@ namespace lxml2query
 
     TEST(TextSelectorTest, MatchesOwn_Match)
     {
-        xmlNodePtr node = createNode("<div>Test 123 <span>Nested</span> Content</div>");
+        lxq::NativeNodePtr node = createNode("<div>Test 123 <span>Nested</span> Content</div>");
         TextSelector selector(TextSelector::Operator::MatchesOwn, "\\d+");
         EXPECT_TRUE(selector.matches(node));
         freeNode(node);
@@ -69,7 +69,7 @@ namespace lxml2query
 
     TEST(TextSelectorTest, MatchesOwn_NoMatchNested)
     {
-        xmlNodePtr node = createNode("<div>Test <span>123</span> Content</div>");
+        lxq::NativeNodePtr node = createNode("<div>Test <span>123</span> Content</div>");
         TextSelector selector(TextSelector::Operator::MatchesOwn, "\\d+");
         EXPECT_FALSE(selector.matches(node));
         freeNode(node);
@@ -108,7 +108,7 @@ namespace lxml2query
 #ifdef LXQ_CSS_USE_RE2
     TEST(TextSelectorTest, Re2_MatchesAndEcmascriptCompat)
     {
-        xmlNodePtr node = createNode("<div>hello <span>42</span></div>");
+        lxq::NativeNodePtr node = createNode("<div>hello <span>42</span></div>");
 
         TextSelector direct(TextSelector::Operator::Matches, "(?i)HELLO\\s+(?P<n>\\d+)");
         EXPECT_TRUE(direct.matches(node));

@@ -3,7 +3,7 @@
 #include "Node.h"
 #include <unordered_set>
 
-QueryResult::QueryResult(xmlNodePtr apNode)
+QueryResult::QueryResult(lxq::NativeNodePtr apNode)
 {
 	if (apNode != nullptr)
 	{
@@ -46,16 +46,16 @@ QueryResult QueryResult::Find(std::string_view selector) const
 
 QueryResult QueryResult::Find(const SelectorPtr &selector) const
 {
-	std::vector<xmlNodePtr> ret;
+	std::vector<lxq::NativeNodePtr> ret;
 	if (selector)
 	{
-		std::unordered_set<xmlNodePtr> seen;
-		for (xmlNodePtr pNode : nodes_)
+		std::unordered_set<lxq::NativeNodePtr> seen;
+		for (lxq::NativeNodePtr pNode : nodes_)
 		{
 			if (pNode != nullptr)
 			{
 				auto matched = selector->MatchAllOrdered(pNode);
-				for (xmlNodePtr m : matched)
+				for (lxq::NativeNodePtr m : matched)
 				{
 					if (seen.insert(m).second)
 					{
@@ -68,12 +68,12 @@ QueryResult QueryResult::Find(const SelectorPtr &selector) const
 	return QueryResult(std::move(ret));
 }
 
-QueryResult QueryResult::Find(xmlNodePtr node, std::string_view selector)
+QueryResult QueryResult::Find(lxq::NativeNodePtr node, std::string_view selector)
 {
 	return Find(node, SelectorParser::Create(selector));
 }
 
-QueryResult QueryResult::Find(xmlNodePtr node, const SelectorPtr &selector)
+QueryResult QueryResult::Find(lxq::NativeNodePtr node, const SelectorPtr &selector)
 {
 	if (node == nullptr || !selector)
 	{
@@ -96,7 +96,7 @@ std::vector<Node> QueryResult::toVector() const
 {
 	std::vector<Node> nodes;
 	nodes.reserve(nodes_.size());
-	for (xmlNodePtr node : nodes_)
+	for (lxq::NativeNodePtr node : nodes_)
 	{
 		nodes.emplace_back(node);
 	}

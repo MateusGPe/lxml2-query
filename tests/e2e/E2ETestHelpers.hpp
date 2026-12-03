@@ -20,6 +20,12 @@
 namespace lxml2::e2e
 {
 
+#ifdef LXQ_BACKEND_LEXBOR
+#define LXQ_SKIP_XML_ON_LEXBOR() GTEST_SKIP() << "XML-only E2E test skipped on lexbor backend"
+#else
+#define LXQ_SKIP_XML_ON_LEXBOR() ((void)0)
+#endif
+
 inline Document parseXmlDoc(std::string_view xml)
 {
     Document doc;
@@ -38,7 +44,7 @@ inline Document parseHtmlDoc(std::string_view html)
 
 inline Document makeStubDoc()
 {
-    return parseXmlDoc("<root/>");
+    return parseHtmlDoc("<root/>");
 }
 
 inline lxml2::xpath::XdmValue eval(const Document &doc, std::string_view expr)

@@ -422,8 +422,8 @@ XdmValue PathExpr::evaluate(XPathContext &ctx) const
             throw lxml2::XPathException("Context item must be a node for absolute path", "XPDY0002");
         }
         NodeHandle ctxNode = ctx.contextItem()->asNode();
-        xmlDocPtr doc = ctxNode.ownerDocument();
-        NodeHandle docNode = (doc != nullptr) ? NodeHandle::fromDoc(doc) : ctxNode;
+        lxq::NativeDocPtr doc = ctxNode.ownerDocument();
+        NodeHandle docNode = (doc != nullptr) ? NodeHandle::fromNativeDoc(doc) : ctxNode;
         if (steps_.empty())
         {
             return XdmValue::fromNode(docNode);

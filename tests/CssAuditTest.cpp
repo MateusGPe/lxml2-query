@@ -39,7 +39,7 @@ void expectCssParseError(const std::string &sel, std::size_t minOffset)
 TEST(CssAuditTest, CombinatorsExhaustive)
 {
     Document doc;
-    ASSERT_TRUE(doc.parseXmlMemory(R"(
+    ASSERT_TRUE(doc.parseMemory(R"(
         <root id="r">
             <div id="d1" class="box">
                 <h1 id="h1">Title</h1>
@@ -69,6 +69,9 @@ TEST(CssAuditTest, CombinatorsExhaustive)
 
 TEST(CssAuditTest, AttributeOperatorsFlagsAndNamespaces)
 {
+#ifdef LXQ_BACKEND_LEXBOR
+    GTEST_SKIP() << "XML-only test skipped on lexbor backend";
+#else
     Document doc;
     ASSERT_TRUE(doc.parseXmlMemory(R"(
         <root xmlns:ns="urn:test" xmlns:alt="urn:alt">
@@ -114,6 +117,7 @@ TEST(CssAuditTest, AttributeOperatorsFlagsAndNamespaces)
 
     // Invalid regex must throw InvalidSelectorException
     EXPECT_THROW((void)SelectorParser::Create("[id#=/[unclosed/]"), lxml2::InvalidSelectorException);
+#endif
 }
 
 TEST(CssAuditTest, NestedFunctionalAndNthOfSSelectors)
@@ -154,6 +158,9 @@ TEST(CssAuditTest, NestedFunctionalAndNthOfSSelectors)
 
 TEST(CssAuditTest, ElementNamespacesUtf8AndUnicodeEscapes)
 {
+#ifdef LXQ_BACKEND_LEXBOR
+    GTEST_SKIP() << "XML-only test skipped on lexbor backend";
+#else
     Document xmlDoc;
     ASSERT_TRUE(xmlDoc.parseXmlMemory(R"(
         <root xmlns:svg="http://www.w3.org/2000/svg" xmlns:x="urn:x">
@@ -192,6 +199,7 @@ TEST(CssAuditTest, ElementNamespacesUtf8AndUnicodeEscapes)
     expectCssParseError("div.\\110000", 11);
     expectCssParseError("div\\", 3);
     expectCssParseError("div\\\n", 4);
+#endif
 }
 
 TEST(CssAuditTest, HtmlVsXmlCaseSensitivityPerSpec)
@@ -210,6 +218,7 @@ TEST(CssAuditTest, HtmlVsXmlCaseSensitivityPerSpec)
     EXPECT_TRUE(htmlDoc.Find(".hero").empty());
     EXPECT_TRUE(htmlDoc.Find("#box1").empty());
 
+#ifdef LXQ_BACKEND_LIBXML2
     Document xmlDoc;
     ASSERT_TRUE(xmlDoc.parseXmlMemory(markup));
     EXPECT_EQ(collectIds(xmlDoc.Find("div > span")), (std::vector<std::string>{"s1"}));
@@ -218,5 +227,6 @@ TEST(CssAuditTest, HtmlVsXmlCaseSensitivityPerSpec)
     EXPECT_EQ(collectIds(xmlDoc.Find("div[data-key='val' i]")), (std::vector<std::string>{"Box1"}));
     EXPECT_TRUE(xmlDoc.Find(".hero").empty());
     EXPECT_TRUE(xmlDoc.Find("#box1").empty());
+#endif
 }
 } // namespace lxml2query

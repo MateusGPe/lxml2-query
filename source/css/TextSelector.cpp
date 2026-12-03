@@ -19,9 +19,9 @@ TextSelector::TextSelector(Operator _operator, std::string_view value)
 TextSelector::~TextSelector() = default;
 #endif
 
-bool TextSelector::matches(xmlNodePtr node) const
+bool TextSelector::matches(lxq::NativeNodePtr node) const
 {
-	if (!node || node->type != XML_ELEMENT_NODE)
+	if (!node || lxq::dom::nodeType(node) != lxq::NodeType::Element)
 	{
 		return false;
 	}

@@ -8,28 +8,23 @@ namespace lxml2query
     protected:
         void SetUp() override
         {
-            doc_ = htmlReadMemory(html_content_.c_str(), html_content_.size(), "", nullptr, HTML_PARSE_NOWARNING | HTML_PARSE_NOERROR);
-            ASSERT_NE(doc_, nullptr);
-            root_ = xmlDocGetRootElement(doc_);
+            ASSERT_TRUE(doc_.parseMemory(html_content_));
+            root_ = doc_.getNativeRoot();
             ASSERT_NE(root_, nullptr);
         }
 
         void TearDown() override
         {
-            if (doc_)
-            {
-                xmlFreeDoc(doc_);
-            }
         }
 
-        xmlDocPtr doc_ = nullptr;
-        xmlNodePtr root_ = nullptr;
+        Document doc_;
+        lxq::NativeNodePtr root_ = nullptr;
         std::string html_content_ = "<html><body><div id='div1'><p class='p1'>Text1</p><p class='p2'>Text2</p></div><div id='div2'><span class='s1'>Text3</span></div></body></html>";
     };
 
     TEST_F(QueryResultTest, Constructor_SingleNode)
     {
-        xmlNodePtr div1 = GetElementById(root_, "div1");
+        lxq::NativeNodePtr div1 = GetElementById(root_, "div1");
         ASSERT_NE(div1, nullptr);
         QueryResult result(div1);
 
@@ -41,8 +36,8 @@ namespace lxml2query
     TEST_F(QueryResultTest, Constructor_NodeSet)
     {
         QueryResult::NodeSet nodes;
-        xmlNodePtr div1 = GetElementById(root_, "div1");
-        xmlNodePtr div2 = GetElementById(root_, "div2");
+        lxq::NativeNodePtr div1 = GetElementById(root_, "div1");
+        lxq::NativeNodePtr div2 = GetElementById(root_, "div2");
         ASSERT_NE(div1, nullptr);
         ASSERT_NE(div2, nullptr);
         nodes.insert(div1);
@@ -58,13 +53,13 @@ namespace lxml2query
     TEST_F(QueryResultTest, Iterator_BasicIteration)
     {
         QueryResult::NodeSet nodes;
-        xmlNodePtr div1 = GetElementById(root_, "div1");
-        xmlNodePtr div2 = GetElementById(root_, "div2");
+        lxq::NativeNodePtr div1 = GetElementById(root_, "div1");
+        lxq::NativeNodePtr div2 = GetElementById(root_, "div2");
         nodes.insert(div1);
         nodes.insert(div2);
         QueryResult result(nodes);
 
-        std::vector<xmlNodePtr> iteratedNodes;
+        std::vector<lxq::NativeNodePtr> iteratedNodes;
         for (auto node : result)
         {
             iteratedNodes.push_back(node);
@@ -78,7 +73,7 @@ namespace lxml2query
     TEST_F(QueryResultTest, Iterator_IncrementAndDereference)
     {
         QueryResult::NodeSet nodes;
-        xmlNodePtr div1 = GetElementById(root_, "div1");
+        lxq::NativeNodePtr div1 = GetElementById(root_, "div1");
         nodes.insert(div1);
         QueryResult result(nodes);
 
@@ -91,7 +86,7 @@ namespace lxml2query
     TEST_F(QueryResultTest, OperatorIndex_ValidIndex)
     {
         QueryResult::NodeSet nodes;
-        xmlNodePtr div1 = GetElementById(root_, "div1");
+        lxq::NativeNodePtr div1 = GetElementById(root_, "div1");
         nodes.insert(div1);
         QueryResult result(nodes);
 
@@ -140,7 +135,7 @@ namespace lxml2query
     TEST_F(QueryResultTest, At_ValidIndex)
     {
         QueryResult::NodeSet nodes;
-        xmlNodePtr div1 = GetElementById(root_, "div1");
+        lxq::NativeNodePtr div1 = GetElementById(root_, "div1");
         nodes.insert(div1);
         QueryResult result(nodes);
 
@@ -158,7 +153,7 @@ namespace lxml2query
     TEST_F(QueryResultTest, Size_BasicTest)
     {
         QueryResult::NodeSet nodes;
-        xmlNodePtr div1 = GetElementById(root_, "div1");
+        lxq::NativeNodePtr div1 = GetElementById(root_, "div1");
         nodes.insert(div1);
         QueryResult result(nodes);
         ASSERT_EQ(result.size(), 1);
@@ -167,8 +162,8 @@ namespace lxml2query
     TEST_F(QueryResultTest, ToVector_BasicTest)
     {
         QueryResult::NodeSet nodes;
-        xmlNodePtr div1 = GetElementById(root_, "div1");
-        xmlNodePtr div2 = GetElementById(root_, "div2");
+        lxq::NativeNodePtr div1 = GetElementById(root_, "div1");
+        lxq::NativeNodePtr div2 = GetElementById(root_, "div2");
         nodes.insert(div1);
         nodes.insert(div2);
         QueryResult result(nodes);
@@ -206,7 +201,7 @@ namespace lxml2query
 
     TEST_F(QueryResultTest, EdgeCases_NullSelectorEmptyAndDeduplication)
     {
-        QueryResult nullNodeRes(static_cast<xmlNodePtr>(nullptr));
+        QueryResult nullNodeRes(static_cast<lxq::NativeNodePtr>(nullptr));
         EXPECT_EQ(nullNodeRes.size(), 0u);
         EXPECT_TRUE(nullNodeRes.toVector().empty());
 
@@ -220,10 +215,10 @@ namespace lxml2query
         EXPECT_EQ(res.Find(SelectorPtr{}).size(), 0u);
 
         // Overlapping roots (div1 and its parent body) should deduplicate matched <p> nodes
-        xmlNodePtr div1 = GetElementById(root_, "div1");
+        lxq::NativeNodePtr div1 = GetElementById(root_, "div1");
         ASSERT_NE(div1, nullptr);
         QueryResult::NodeSet overlapping;
-        overlapping.insert(div1->parent);
+        overlapping.insert(lxq::dom::parent(div1));
         overlapping.insert(div1);
         QueryResult multiRoot(overlapping);
         QueryResult deduped = multiRoot.Find("p");

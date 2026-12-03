@@ -12,6 +12,7 @@ using namespace lxml2::e2e;
 
 TEST(XPathE2ETier3Test, P01_TemporalFlworSortAndIsoFormatting)
 {
+    LXQ_SKIP_XML_ON_LEXBOR();
     Document doc = parseXmlDoc(
         "<events>"
         "<e ts=\"2025-12-01T09:00:00Z\">B</e>"
@@ -78,6 +79,7 @@ TEST(XPathE2ETier3Test, P08_HtmlCaseInsensitiveNameTestWithHtmlCICollationSort)
 
 TEST(XPathE2ETier3Test, P09_UntypedAtomicCastableAndInstanceOf)
 {
+    LXQ_SKIP_XML_ON_LEXBOR();
     Document doc = parseXmlDoc("<r><v>42</v><v>abc</v></r>");
     expectStrings(
         doc,
@@ -91,6 +93,7 @@ TEST(XPathE2ETier3Test, P09_UntypedAtomicCastableAndInstanceOf)
 
 TEST(XPathE2ETier3Test, P10_ReverseAxisPredicateWithNodeFindXPath)
 {
+    LXQ_SKIP_XML_ON_LEXBOR();
     Document doc = parseXmlDoc("<r><a><b><c/></b></a></r>");
     QueryResult cRes = doc.FindXPath("//c");
     ASSERT_EQ(cRes.size(), 1u);
@@ -115,6 +118,7 @@ TEST(XPathE2ETier3Test, P11_ArrayForEachPlaceholderPartialApplication)
 
 TEST(XPathE2ETier3Test, P12_XmlToJsonAndParseJsonRoundTrip)
 {
+    LXQ_SKIP_XML_ON_LEXBOR();
     Document doc = parseXmlDoc(
         "<fn:map xmlns:fn=\"http://www.w3.org/2005/xpath-functions\">"
         "  <fn:array key=\"items\">"
@@ -132,6 +136,7 @@ TEST(XPathE2ETier3Test, P12_XmlToJsonAndParseJsonRoundTrip)
 
 TEST(XPathE2ETier3Test, P13_InheritedNamespaceAndFnQName)
 {
+    LXQ_SKIP_XML_ON_LEXBOR();
     Document doc = parseXmlDoc("<r xmlns:ns=\"urn:test\"><c/></r>");
     expectTrue(
         doc,
@@ -141,6 +146,7 @@ TEST(XPathE2ETier3Test, P13_InheritedNamespaceAndFnQName)
 
 TEST(XPathE2ETier3Test, P15_FlworAtAndFallback)
 {
+    LXQ_SKIP_XML_ON_LEXBOR();
     Document doc = parseXmlDoc("<r><g id=\"1\"><a>x</a></g><g id=\"2\"/></r>");
     expectStrings(
         doc,
@@ -151,6 +157,7 @@ TEST(XPathE2ETier3Test, P15_FlworAtAndFallback)
 
 TEST(XPathE2ETier3Test, P16_FoldLeftWithMapPutImmutability)
 {
+    LXQ_SKIP_XML_ON_LEXBOR();
     Document doc = parseXmlDoc("<items><i k=\"a\">1</i><i k=\"b\">2</i><i k=\"a\">3</i></items>");
     expectIntegers(
         doc,
@@ -168,6 +175,7 @@ TEST(XPathE2ETier3Test, P17_FoldRightWithArrayAppend)
 
 TEST(XPathE2ETier3Test, P18_ForEachPairDecimalAndSum)
 {
+    LXQ_SKIP_XML_ON_LEXBOR();
     Document doc = parseXmlDoc(
         "<order><qty>2</qty><qty>3</qty><price>1.25</price><price>2.50</price></order>");
     expectTrue(
@@ -179,6 +187,7 @@ TEST(XPathE2ETier3Test, P18_ForEachPairDecimalAndSum)
 
 TEST(XPathE2ETier3Test, P19_InstanceOfFunctionClosureFocusXPDY0002AndTryCatch)
 {
+    LXQ_SKIP_XML_ON_LEXBOR();
     Document doc = parseXmlDoc("<r/>");
     expectTrue(
         doc,
@@ -189,6 +198,7 @@ TEST(XPathE2ETier3Test, P19_InstanceOfFunctionClosureFocusXPDY0002AndTryCatch)
 
 TEST(XPathE2ETier3Test, P20_XsdRegexUnicodeCategoryAndUtf8StringLengthSubstring)
 {
+    LXQ_SKIP_XML_ON_LEXBOR();
     Document doc = parseXmlDoc("<w>caf\xC3\xA9-\xF0\x9D\x84\x9E</w>");
     expectTrue(doc, "fn:matches(string(/w), '^\\p{L}+-.$')");
     expectInteger(doc, "fn:string-length(string(/w))", 6);
@@ -209,6 +219,7 @@ TEST(XPathE2ETier3Test, P22_RoundHalfToPosInfWithIntegerCast)
 
 TEST(XPathE2ETier3Test, P23_DocumentNodeElementKindTestInInstanceOf)
 {
+    LXQ_SKIP_XML_ON_LEXBOR();
     Document doc = parseXmlDoc("<doc><body/></doc>");
     expectString(
         doc,
@@ -218,6 +229,7 @@ TEST(XPathE2ETier3Test, P23_DocumentNodeElementKindTestInInstanceOf)
 
 TEST(XPathE2ETier3Test, P24_ProcessingInstructionKindTestVsFindXPathStrictness)
 {
+    LXQ_SKIP_XML_ON_LEXBOR();
     Document doc = parseXmlDoc("<r><?app cmd?><a/></r>");
     expectString(doc, "string(//processing-instruction(app))", "cmd");
     expectFindXPathTypeError(doc, "//processing-instruction(app)");
@@ -225,6 +237,7 @@ TEST(XPathE2ETier3Test, P24_ProcessingInstructionKindTestVsFindXPathStrictness)
 
 TEST(XPathE2ETier3Test, P25_XmlIdDocumentOrderAndGenerateId)
 {
+    LXQ_SKIP_XML_ON_LEXBOR();
     Document doc = parseXmlDoc("<r><n xml:id=\"b\"/><n xml:id=\"a\" ref=\"b\"/></r>");
     expectTrue(
         doc,
@@ -255,6 +268,7 @@ TEST(XPathE2ETier3Test, P29_ParseJsonFOJS0003CaughtAndDuplicatesUseLast)
 
 TEST(XPathE2ETier3Test, P30_CastableTreatAsXPDY0050AndTryCatch)
 {
+    LXQ_SKIP_XML_ON_LEXBOR();
     Document doc = parseXmlDoc("<r><v>bad</v></r>");
     expectInteger(
         doc,

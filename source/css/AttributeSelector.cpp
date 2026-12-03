@@ -31,31 +31,35 @@ AttributeSelector::AttributeSelector(Operator _operator, std::string_view key, s
 AttributeSelector::~AttributeSelector() = default;
 #endif
 
-bool AttributeSelector::matches(xmlNodePtr node) const
+bool AttributeSelector::matches(lxq::NativeNodePtr node) const
 {
-    if (!node || node->type != XML_ELEMENT_NODE)
+    if (!node || lxq::dom::nodeType(node) != lxq::NodeType::Element)
     {
         return false;
     }
 
-    xmlAttr *attr = node->properties;
-
-    while (attr && attr->name)
+    lxq::NativeDocPtr doc = lxq::dom::ownerDoc(node);
+    for (lxq::NativeAttrPtr attr = lxq::dom::firstAttr(node); attr != nullptr; attr = lxq::dom::nextAttr(attr))
     {
+        const std::string_view attrName = lxq::dom::attrLocalName(attr);
+        if (attrName.empty())
+        {
+            continue;
+        }
+
+        const std::string_view pfx = lxq::dom::attrPrefix(attr);
         bool nsMatch = true;
         if (nsMode_ == NsMode::None)
         {
-            nsMatch = (attr->ns == nullptr);
+            nsMatch = pfx.empty() && lxq::dom::attrNamespaceUri(attr).empty();
         }
         else if (nsMode_ == NsMode::Prefix)
         {
-            nsMatch = (attr->ns != nullptr && attr->ns->prefix != nullptr &&
-                       std::string_view(reinterpret_cast<const char *>(attr->ns->prefix)) == nsPrefix_);
+            nsMatch = (pfx == nsPrefix_);
         }
 
-        if (!nsMatch || key_ != toLower(normalizeHtmlText(reinterpret_cast<const char *>(attr->name))))
+        if (!nsMatch || key_ != toLower(normalizeHtmlText(attrName)))
         {
-            attr = attr->next;
             continue;
         }
 
@@ -64,7 +68,7 @@ bool AttributeSelector::matches(xmlNodePtr node) const
             return true;
         }
 
-        std::string value(GetPropNodeValue(node->doc, attr->children));
+        std::string value(lxq::dom::attrValue(attr, doc));
 
         if (icase_ && operator_ != Operator::Regex)
         {
@@ -113,7 +117,6 @@ bool AttributeSelector::matches(xmlNodePtr node) const
         {
             return true;
         }
-        attr = attr->next;
     }
     return false;
 }

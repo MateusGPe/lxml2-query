@@ -20,53 +20,55 @@ using namespace detail;
 // NodeHandle
 // ============================================================================
 
-NodeHandle NodeHandle::fromNode(xmlNodePtr n) noexcept
+NodeHandle NodeHandle::fromNativeNode(lxq::NativeNodePtr n) noexcept
 {
     if (n == nullptr)
     {
         return {};
     }
     NodeHandle h;
-    switch (n->type)
+    switch (lxq::dom::nodeType(n))
     {
-    case XML_DOCUMENT_NODE:
-    case XML_HTML_DOCUMENT_NODE:
+    case lxq::NodeType::Document:
+    case lxq::NodeType::HtmlDocument:
         h.kind = Kind::Document;
         h.node = n;
         break;
-    case XML_ELEMENT_NODE:
+    case lxq::NodeType::Element:
         h.kind = Kind::Element;
         h.node = n;
         break;
-    case XML_ATTRIBUTE_NODE:
+    case lxq::NodeType::Attribute:
         h.kind = Kind::Attribute;
-        h.attr = reinterpret_cast<xmlAttrPtr>(n);
-        h.node = n->parent;
+        h.attr = reinterpret_cast<lxq::NativeAttrPtr>(n);
+        h.node = lxq::dom::attrParent(h.attr);
         break;
-    case XML_TEXT_NODE:
-    case XML_CDATA_SECTION_NODE:
+    case lxq::NodeType::Text:
+    case lxq::NodeType::CData:
         h.kind = Kind::Text;
         h.node = n;
         break;
-    case XML_COMMENT_NODE:
+    case lxq::NodeType::Comment:
         h.kind = Kind::Comment;
         h.node = n;
         break;
-    case XML_PI_NODE:
+    case lxq::NodeType::ProcessingInstruction:
         h.kind = Kind::ProcessingInstruction;
         h.node = n;
         break;
-    case XML_NAMESPACE_DECL:
+#ifdef LXQ_BACKEND_LIBXML2
+    case lxq::NodeType::Namespace:
         h.kind = Kind::Namespace;
         h.ns = reinterpret_cast<xmlNsPtr>(n);
         break;
+#endif
     default:
         break;
     }
     return h;
 }
 
-NodeHandle NodeHandle::fromDoc(xmlDocPtr d) noexcept
+NodeHandle NodeHandle::fromNativeDoc(lxq::NativeDocPtr d) noexcept
 {
     if (d == nullptr)
     {
@@ -74,11 +76,11 @@ NodeHandle NodeHandle::fromDoc(xmlDocPtr d) noexcept
     }
     NodeHandle h;
     h.kind = Kind::Document;
-    h.node = reinterpret_cast<xmlNodePtr>(d);
+    h.node = lxq::dom::docAsNode(d);
     return h;
 }
 
-NodeHandle NodeHandle::fromAttr(xmlAttrPtr a) noexcept
+NodeHandle NodeHandle::fromNativeAttr(lxq::NativeAttrPtr a) noexcept
 {
     if (a == nullptr)
     {
@@ -87,10 +89,11 @@ NodeHandle NodeHandle::fromAttr(xmlAttrPtr a) noexcept
     NodeHandle h;
     h.kind = Kind::Attribute;
     h.attr = a;
-    h.node = a->parent;
+    h.node = lxq::dom::attrParent(a);
     return h;
 }
 
+#ifdef LXQ_BACKEND_LIBXML2
 NodeHandle NodeHandle::fromNs(xmlNsPtr n, xmlNodePtr owner) noexcept
 {
     if (n == nullptr || owner == nullptr)
@@ -103,10 +106,11 @@ NodeHandle NodeHandle::fromNs(xmlNsPtr n, xmlNodePtr owner) noexcept
     h.node = owner;
     return h;
 }
+#endif
 
 bool NodeHandle::isHtml() const noexcept
 {
-    xmlDocPtr d = ownerDocument();
+    lxq::NativeDocPtr d = ownerDocument();
     return isHtmlDocument(d);
 }
 
@@ -116,11 +120,13 @@ std::string NodeHandle::localName() const
     {
     case Kind::Element:
     case Kind::ProcessingInstruction:
-        return (node != nullptr && node->name != nullptr) ? reinterpret_cast<const char *>(node->name) : "";
+        return std::string(lxq::dom::localName(node));
     case Kind::Attribute:
-        return (attr != nullptr && attr->name != nullptr) ? reinterpret_cast<const char *>(attr->name) : "";
+        return std::string(lxq::dom::attrLocalName(attr));
+#ifdef LXQ_BACKEND_LIBXML2
     case Kind::Namespace:
         return (ns != nullptr && ns->prefix != nullptr) ? reinterpret_cast<const char *>(ns->prefix) : "";
+#endif
     default:
         return "";
     }
@@ -131,13 +137,9 @@ std::string NodeHandle::namespaceUri() const
     switch (kind)
     {
     case Kind::Element:
-        return (node != nullptr && node->ns != nullptr && node->ns->href != nullptr)
-                   ? reinterpret_cast<const char *>(node->ns->href)
-                   : "";
+        return std::string(lxq::dom::namespaceUri(node));
     case Kind::Attribute:
-        return (attr != nullptr && attr->ns != nullptr && attr->ns->href != nullptr)
-                   ? reinterpret_cast<const char *>(attr->ns->href)
-                   : "";
+        return std::string(lxq::dom::attrNamespaceUri(attr));
     default:
         return "";
     }
@@ -148,13 +150,9 @@ std::string NodeHandle::prefix() const
     switch (kind)
     {
     case Kind::Element:
-        return (node != nullptr && node->ns != nullptr && node->ns->prefix != nullptr)
-                   ? reinterpret_cast<const char *>(node->ns->prefix)
-                   : "";
+        return std::string(lxq::dom::prefix(node));
     case Kind::Attribute:
-        return (attr != nullptr && attr->ns != nullptr && attr->ns->prefix != nullptr)
-                   ? reinterpret_cast<const char *>(attr->ns->prefix)
-                   : "";
+        return std::string(lxq::dom::attrPrefix(attr));
     default:
         return "";
     }
@@ -178,58 +176,38 @@ std::string NodeHandle::stringValue() const
     case Kind::Invalid:
         return "";
     case Kind::Namespace:
+#ifdef LXQ_BACKEND_LIBXML2
         return (ns != nullptr && ns->href != nullptr) ? reinterpret_cast<const char *>(ns->href) : "";
+#else
+        return "";
+#endif
     case Kind::Attribute:
-    {
-        if (attr == nullptr)
-        {
-            return "";
-        }
-        xmlChar *val = xmlNodeListGetString(attr->doc, attr->children, 1);
-        if (val == nullptr)
-        {
-            return "";
-        }
-        std::string res(reinterpret_cast<const char *>(val));
-        xmlFree(val);
-        return res;
-    }
+        return attr != nullptr ? lxq::dom::attrValue(attr, ownerDocument()) : "";
     case Kind::Document:
     case Kind::Element:
     case Kind::Text:
     case Kind::Comment:
     case Kind::ProcessingInstruction:
-    {
-        if (node == nullptr)
-        {
-            return "";
-        }
-        xmlChar *val = xmlNodeGetContent(node);
-        if (val == nullptr)
-        {
-            return "";
-        }
-        std::string res(reinterpret_cast<const char *>(val));
-        xmlFree(val);
-        return res;
-    }
+        return node != nullptr ? lxq::dom::nodeContent(node) : "";
     }
     return "";
 }
 
-xmlDocPtr NodeHandle::ownerDocument() const noexcept
+lxq::NativeDocPtr NodeHandle::ownerDocument() const noexcept
 {
     if (kind == Kind::Attribute && attr != nullptr)
     {
-        return attr->doc;
+        lxq::NativeNodePtr p = lxq::dom::attrParent(attr);
+        return p != nullptr ? lxq::dom::ownerDoc(p) : nullptr;
     }
     if (node != nullptr)
     {
-        if (node->type == XML_DOCUMENT_NODE || node->type == XML_HTML_DOCUMENT_NODE)
+        const lxq::NodeType t = lxq::dom::nodeType(node);
+        if (t == lxq::NodeType::Document || t == lxq::NodeType::HtmlDocument)
         {
-            return reinterpret_cast<xmlDocPtr>(node);
+            return reinterpret_cast<lxq::NativeDocPtr>(node);
         }
-        return node->doc;
+        return lxq::dom::ownerDoc(node);
     }
     return nullptr;
 }
@@ -239,14 +217,14 @@ NodeHandle NodeHandle::parent() const noexcept
     switch (kind)
     {
     case Kind::Attribute:
-        return (attr != nullptr && attr->parent != nullptr) ? fromNode(attr->parent) : NodeHandle{};
+        return (attr != nullptr) ? fromNativeNode(lxq::dom::attrParent(attr)) : NodeHandle{};
     case Kind::Namespace:
-        return (node != nullptr) ? fromNode(node) : NodeHandle{};
+        return (node != nullptr) ? fromNativeNode(node) : NodeHandle{};
     case Kind::Element:
     case Kind::Text:
     case Kind::Comment:
     case Kind::ProcessingInstruction:
-        return (node != nullptr && node->parent != nullptr) ? fromNode(node->parent) : NodeHandle{};
+        return (node != nullptr) ? fromNativeNode(lxq::dom::parent(node)) : NodeHandle{};
     default:
         return {};
     }
@@ -266,6 +244,7 @@ bool NodeHandle::operator==(const NodeHandle &other) const noexcept
         return attr == other.attr;
     case Kind::Namespace:
     {
+#ifdef LXQ_BACKEND_LIBXML2
         if (node != other.node)
         {
             return false;
@@ -281,6 +260,9 @@ bool NodeHandle::operator==(const NodeHandle &other) const noexcept
         const char *p1 = ns->prefix ? reinterpret_cast<const char *>(ns->prefix) : "";
         const char *p2 = other.ns->prefix ? reinterpret_cast<const char *>(other.ns->prefix) : "";
         return std::strcmp(p1, p2) == 0;
+#else
+        return node == other.node;
+#endif
     }
     default:
         return node == other.node;

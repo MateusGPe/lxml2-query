@@ -21,7 +21,7 @@ void expectErrorCode(Document &doc, const std::string &expr, const std::string &
 TEST(XPathErrorCodesTest, CardinalityAndSequenceTypeErrors)
 {
     Document doc;
-    ASSERT_TRUE(doc.parseXmlMemory("<root><a/><b/></root>"));
+    ASSERT_TRUE(doc.parseMemory("<root><a></a><b></b></root>"));
 
     // FORG0003: zero-or-one with >1 item
     expectErrorCode(doc, "fn:zero-or-one((1, 2))", "FORG0003");
@@ -38,7 +38,7 @@ TEST(XPathErrorCodesTest, CardinalityAndSequenceTypeErrors)
 TEST(XPathErrorCodesTest, FunctionItemAtomizationStringAndDeepEqualErrors)
 {
     Document doc;
-    ASSERT_TRUE(doc.parseXmlMemory("<root/>"));
+    ASSERT_TRUE(doc.parseMemory("<root/>"));
 
     // FOTY0013: atomizing a function item
     expectErrorCode(doc, "fn:data(function($x) { $x })", "FOTY0013");
@@ -51,7 +51,7 @@ TEST(XPathErrorCodesTest, FunctionItemAtomizationStringAndDeepEqualErrors)
 TEST(XPathErrorCodesTest, StaticAndCollationNormalizationErrors)
 {
     Document doc;
-    ASSERT_TRUE(doc.parseXmlMemory("<root/>"));
+    ASSERT_TRUE(doc.parseMemory("<root/>"));
 
     // XPST0008: undefined variable
     expectErrorCode(doc, "$undefined_var + 1", "XPST0008");

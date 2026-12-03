@@ -19,10 +19,14 @@ namespace lxml2query
 
 	TEST(Html5ParserTest, XmlRemainsUnaffected)
 	{
+#ifdef LXQ_BACKEND_LEXBOR
+		GTEST_SKIP() << "XML-only test skipped on lexbor backend";
+#else
 		Document doc;
 		ASSERT_TRUE(doc.parseXmlMemory("<table><tr><td>a</td></tr></table>"));
 		EXPECT_EQ(doc.Find("table > tr").size(), 1u);
 		EXPECT_EQ(doc.Find("table > tbody").size(), 0u);
+#endif
 	}
 
 	TEST(Html5ParserTest, BackendCrossCheckSharedAndDivergentQueries)
@@ -42,7 +46,7 @@ namespace lxml2query
 			auto td = doc.Find("table td");
 			ASSERT_EQ(td.size(), 1u);
 			EXPECT_EQ(td.at(0)->Text(), "a");
-#ifdef LXQ_HAS_HTML5
+#if defined(LXQ_HAS_HTML5) || defined(LXQ_BACKEND_LEXBOR)
 			EXPECT_EQ(doc.Find("table > tbody > tr > td").size(), 1u);
 			EXPECT_EQ(doc.Find("table > tr").size(), 0u);
 #else
@@ -52,7 +56,7 @@ namespace lxml2query
 		}
 	}
 
-#ifdef LXQ_HAS_HTML5
+#if defined(LXQ_HAS_HTML5) || defined(LXQ_BACKEND_LEXBOR)
 	TEST(Html5ParserTest, ImpliedTbodyAndColgroup)
 	{
 		Document doc;

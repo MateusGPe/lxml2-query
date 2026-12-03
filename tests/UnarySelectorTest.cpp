@@ -7,7 +7,7 @@ namespace lxml2query
     {
     public:
         MockSelector(bool match) : match_(match) {}
-        bool matches(xmlNodePtr node) const override { return match_; }
+        bool matches(lxq::NativeNodePtr node) const override { return match_; }
         std::string toString() const override { return match_ ? "MockTrue" : "MockFalse"; }
 
     private:
@@ -18,7 +18,7 @@ namespace lxml2query
     {
         auto selector = std::make_shared<MockSelector>(false);
         UnarySelector unarySelector(UnarySelector::Operator::Not, selector);
-        xmlNodePtr node = createNode("<div>Test</div>");
+        lxq::NativeNodePtr node = createNode("<div>Test</div>");
         EXPECT_TRUE(unarySelector.matches(node));
         freeNode(node);
     }
@@ -27,7 +27,7 @@ namespace lxml2query
     {
         auto selector = std::make_shared<MockSelector>(true);
         UnarySelector unarySelector(UnarySelector::Operator::Not, selector);
-        xmlNodePtr node = createNode("<div>Test</div>");
+        lxq::NativeNodePtr node = createNode("<div>Test</div>");
         EXPECT_FALSE(unarySelector.matches(node));
         freeNode(node);
     }
@@ -35,7 +35,7 @@ namespace lxml2query
     TEST(UnarySelectorTest, HasDescendant_Match)
     {
         auto selector = std::make_shared<MockSelector>(true);
-        xmlNodePtr node = createNode("<div><span>Test</span></div>");
+        lxq::NativeNodePtr node = createNode("<div><span>Test</span></div>");
         UnarySelector unarySelector(UnarySelector::Operator::HasDescendant, selector);
         EXPECT_TRUE(unarySelector.matches(node));
         freeNode(node);
@@ -44,7 +44,7 @@ namespace lxml2query
     TEST(UnarySelectorTest, HasDescendant_NoMatch)
     {
         auto selector = std::make_shared<MockSelector>(false);
-        xmlNodePtr node = createNode("<div><span>Test</span></div>");
+        lxq::NativeNodePtr node = createNode("<div><span>Test</span></div>");
         UnarySelector unarySelector(UnarySelector::Operator::HasDescendant, selector);
         EXPECT_FALSE(unarySelector.matches(node));
         freeNode(node);
@@ -53,7 +53,7 @@ namespace lxml2query
     TEST(UnarySelectorTest, HasDescendant_NestedMatch)
     {
         auto selector = std::make_shared<MockSelector>(true);
-        xmlNodePtr node = createNode("<div><span><p>Test</p></span></div>");
+        lxq::NativeNodePtr node = createNode("<div><span><p>Test</p></span></div>");
         UnarySelector unarySelector(UnarySelector::Operator::HasDescendant, selector);
         EXPECT_TRUE(unarySelector.matches(node));
         freeNode(node);
@@ -62,7 +62,7 @@ namespace lxml2query
     TEST(UnarySelectorTest, HasChild_Match)
     {
         auto selector = std::make_shared<MockSelector>(true);
-        xmlNodePtr node = createNode("<div><span>Test</span></div>");
+        lxq::NativeNodePtr node = createNode("<div><span>Test</span></div>");
         UnarySelector unarySelector(UnarySelector::Operator::HasChild, selector);
         EXPECT_TRUE(unarySelector.matches(node));
         freeNode(node);
@@ -71,7 +71,7 @@ namespace lxml2query
     TEST(UnarySelectorTest, HasChild_NoMatch)
     {
         auto selector = std::make_shared<MockSelector>(false);
-        xmlNodePtr node = createNode("<div><span>Test</span></div>");
+        lxq::NativeNodePtr node = createNode("<div><span>Test</span></div>");
         UnarySelector unarySelector(UnarySelector::Operator::HasChild, selector);
         EXPECT_FALSE(unarySelector.matches(node));
         freeNode(node);
@@ -80,7 +80,7 @@ namespace lxml2query
     TEST(UnarySelectorTest, HasChild_NestedNoMatch)
     {
         auto selector = std::make_shared<MockSelector>(true);
-        xmlNodePtr node = createNode("<div>Test</div>");
+        lxq::NativeNodePtr node = createNode("<div>Test</div>");
         UnarySelector unarySelector(UnarySelector::Operator::HasChild, selector);
         EXPECT_FALSE(unarySelector.matches(node));
         freeNode(node);
@@ -110,10 +110,10 @@ namespace lxml2query
     TEST(UnarySelectorTest, HasDescendant_NonElementNode)
     {
         auto selector = std::make_shared<MockSelector>(true);
-        xmlNodePtr node = createNode("<div>Text</div>");
+        lxq::NativeNodePtr node = createNode("<div>Text</div>");
         UnarySelector unarySelector(UnarySelector::Operator::HasDescendant, selector);
 
-        xmlNodePtr textNode = node->children;
+        lxq::NativeNodePtr textNode = lxq::dom::firstChild(node);
         EXPECT_FALSE(unarySelector.matches(textNode));
         freeNode(node);
     }
@@ -121,10 +121,10 @@ namespace lxml2query
     TEST(UnarySelectorTest, HasChild_NonElementNode)
     {
         auto selector = std::make_shared<MockSelector>(true);
-        xmlNodePtr node = createNode("<div>Text</div>");
+        lxq::NativeNodePtr node = createNode("<div>Text</div>");
         UnarySelector unarySelector(UnarySelector::Operator::HasChild, selector);
 
-        xmlNodePtr textNode = node->children;
+        lxq::NativeNodePtr textNode = lxq::dom::firstChild(node);
         EXPECT_FALSE(unarySelector.matches(textNode));
         freeNode(node);
     }

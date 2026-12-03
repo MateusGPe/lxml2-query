@@ -206,15 +206,15 @@ namespace lxml2query
         BinarySelector childSel(BinarySelector::Operator::Child, lsel, rsel);
 
         // Root element 'html' does not have an element parent
-        xmlNodePtr root = doc.getRoot();
+        lxq::NativeNodePtr root = doc.getNativeRoot();
         ASSERT_NE(root, nullptr);
         EXPECT_FALSE(childSel.matches(root));
 
         // 'body' is a direct child of 'html'
-        xmlNodePtr body = root->children;
-        while (body && body->type != XML_ELEMENT_NODE)
+        lxq::NativeNodePtr body = lxq::dom::firstChild(root);
+        while (body && lxq::dom::nodeType(body) != lxq::NodeType::Element)
         {
-            body = body->next;
+            body = lxq::dom::nextSibling(body);
         }
         ASSERT_NE(body, nullptr);
         EXPECT_TRUE(childSel.matches(body));
@@ -226,17 +226,15 @@ namespace lxml2query
         auto anySel = std::make_shared<Selector>();
         UnarySelector notSel(UnarySelector::Operator::Not, anySel);
 
-        xmlDocPtr testDoc = xmlNewDoc(BAD_CAST "1.0");
-        xmlNodePtr textNode = xmlNewText(BAD_CAST "sample text");
-        xmlNodePtr commentNode = xmlNewComment(BAD_CAST "sample comment");
+        Document doc;
+        ASSERT_TRUE(doc.parseMemory("<div>sample text<!--sample comment--></div>"));
+        lxq::NativeNodePtr div = doc.Find("div").at(0)->getRaw();
+        lxq::NativeNodePtr textNode = lxq::dom::firstChild(div);
+        lxq::NativeNodePtr commentNode = lxq::dom::nextSibling(textNode);
 
-        EXPECT_FALSE(notSel.matches(reinterpret_cast<xmlNodePtr>(testDoc)));
+        EXPECT_FALSE(notSel.matches(lxq::dom::docAsNode(doc.getNativeDoc())));
         EXPECT_FALSE(notSel.matches(textNode));
         EXPECT_FALSE(notSel.matches(commentNode));
-
-        xmlFreeNode(textNode);
-        xmlFreeNode(commentNode);
-        xmlFreeDoc(testDoc);
     }
 
     // =========================================================================
@@ -294,20 +292,23 @@ namespace lxml2query
         TagSelector linkSel(TagSelector::Operator::Link);
         EXPECT_FALSE(linkSel.matches(nullptr));
 
+#ifdef LXQ_BACKEND_LIBXML2
         xmlNodePtr nodeNoDoc = xmlNewNode(nullptr, BAD_CAST "a");
         TagSelector rootSel(TagSelector::Operator::Root);
         EXPECT_FALSE(rootSel.matches(nodeNoDoc)); // node->doc is null
         xmlFreeNode(nodeNoDoc);
+#endif
 
         // Universal Selector and TextSelector with null / non-element nodes
         Selector universalSel;
         TextSelector textSel(TextSelector::Operator::OwnContains, "sample");
-        xmlNodePtr textNode = xmlNewText(BAD_CAST "sample text");
+        Document textDoc;
+        ASSERT_TRUE(textDoc.parseMemory("<div>sample text</div>"));
+        lxq::NativeNodePtr textNode = lxq::dom::firstChild(textDoc.Find("div").at(0)->getRaw());
         EXPECT_FALSE(universalSel.matches(nullptr));
         EXPECT_FALSE(universalSel.matches(textNode));
         EXPECT_FALSE(textSel.matches(nullptr));
         EXPECT_FALSE(textSel.matches(textNode));
-        xmlFreeNode(textNode);
     }
 
     // =========================================================================
@@ -428,6 +429,7 @@ namespace lxml2query
     TEST(SecurityAndStabilityTest, XPathDeeplyNestedTreeNoStackOverflow)
     {
         constexpr int depth = 3000;
+#ifdef LXQ_BACKEND_LIBXML2
         xmlDocPtr rawDoc = xmlNewDoc(BAD_CAST "1.0");
         ASSERT_NE(rawDoc, nullptr);
         xmlNodePtr root = xmlNewNode(nullptr, BAD_CAST "root");
@@ -454,6 +456,31 @@ namespace lxml2query
         EXPECT_EQ(prec[0].asAtomic().asInteger(), 0);
 
         xmlFreeDoc(rawDoc);
+#else
+        std::string html;
+        html.reserve(static_cast<std::size_t>(depth) * 9 + 32);
+        for (int i = 0; i < depth; ++i)
+        {
+            html += "<div>";
+        }
+        html += "<span>ok</span>";
+        for (int i = 0; i < depth; ++i)
+        {
+            html += "</div>";
+        }
+
+        Document doc;
+        ASSERT_TRUE(doc.parseMemory(html));
+        Node rootNode(doc.getNativeRoot());
+        auto res = rootNode.EvaluateXPath("//span");
+        ASSERT_EQ(res.size(), 1u);
+        EXPECT_EQ(res[0].asNode().stringValue(), "ok");
+
+        auto prec = rootNode.EvaluateXPath("count(//span/preceding::*)");
+        ASSERT_EQ(prec.size(), 1u);
+        // lexbor HTML5 parser synthesizes <head> before <body>
+        EXPECT_EQ(prec[0].asAtomic().asInteger(), 1);
+#endif
     }
 #endif
 } // namespace lxml2query

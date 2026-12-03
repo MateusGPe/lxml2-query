@@ -186,18 +186,15 @@ XdmValue fnParseJson(const std::vector<XdmValue> &args, XPathContext &)
     }
 }
 
-jsoncons::ojson xmlNodeToJson(xmlNodePtr node)
+jsoncons::ojson xmlNodeToJson(lxq::NativeNodePtr node)
 {
-    if (!node || node->type != XML_ELEMENT_NODE)
+    if (!node || lxq::dom::nodeType(node) != lxq::NodeType::Element)
     {
         throw lxml2::XPathException("Expected element node in fn:xml-to-json", "FOJS0006");
     }
-    std::string_view local(reinterpret_cast<const char *>(node->name));
+    std::string_view local = lxq::dom::localName(node);
     auto getText = [node]() -> std::string {
-        xmlChar *c = xmlNodeGetContent(node);
-        std::string s = c ? reinterpret_cast<const char *>(c) : "";
-        if (c) xmlFree(c);
-        return s;
+        return lxq::dom::nodeContent(node);
     };
 
     if (local == "null") return jsoncons::ojson::null();
@@ -229,24 +226,22 @@ jsoncons::ojson xmlNodeToJson(xmlNodePtr node)
     if (local == "array")
     {
         jsoncons::ojson arr = jsoncons::ojson::make_array();
-        for (xmlNodePtr ch = node->children; ch != nullptr; ch = ch->next)
+        for (lxq::NativeNodePtr ch = lxq::dom::firstChild(node); ch != nullptr; ch = lxq::dom::nextSibling(ch))
         {
-            if (ch->type == XML_ELEMENT_NODE) arr.push_back(xmlNodeToJson(ch));
+            if (lxq::dom::nodeType(ch) == lxq::NodeType::Element) arr.push_back(xmlNodeToJson(ch));
         }
         return arr;
     }
     if (local == "map")
     {
         jsoncons::ojson obj = jsoncons::ojson::object();
-        for (xmlNodePtr ch = node->children; ch != nullptr; ch = ch->next)
+        for (lxq::NativeNodePtr ch = lxq::dom::firstChild(node); ch != nullptr; ch = lxq::dom::nextSibling(ch))
         {
-            if (ch->type == XML_ELEMENT_NODE)
+            if (lxq::dom::nodeType(ch) == lxq::NodeType::Element)
             {
-                xmlChar *k = xmlGetProp(ch, reinterpret_cast<const xmlChar *>("key"));
+                auto k = lxq::dom::getAttribute(ch, "key");
                 if (!k) throw lxml2::XPathException("Missing @key in fn:xml-to-json map entry", "FOJS0006");
-                std::string keyStr(reinterpret_cast<const char *>(k));
-                xmlFree(k);
-                obj.insert_or_assign(std::move(keyStr), xmlNodeToJson(ch));
+                obj.insert_or_assign(std::move(*k), xmlNodeToJson(ch));
             }
         }
         return obj;
@@ -271,10 +266,10 @@ XdmValue fnXmlToJson(const std::vector<XdmValue> &args, XPathContext &)
         }
     }
     NodeHandle n = requireSingleNode(args[0]);
-    xmlNodePtr target = n.node;
+    lxq::NativeNodePtr target = n.node;
     if (n.kind == NodeHandle::Kind::Document && target != nullptr)
     {
-        target = xmlDocGetRootElement(reinterpret_cast<xmlDocPtr>(target));
+        target = lxq::dom::docRoot(reinterpret_cast<lxq::NativeDocPtr>(target));
     }
     jsoncons::ojson j = xmlNodeToJson(target);
     std::string out;

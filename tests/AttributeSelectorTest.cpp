@@ -5,7 +5,7 @@ namespace lxml2query
 {
     TEST(AttributeSelectorTest, Exists)
     {
-        xmlNodePtr node = createNode("<test attr1='value1' attr2='value2'/>");
+        lxq::NativeNodePtr node = createNode("<test attr1='value1' attr2='value2'/>");
         AttributeSelector selector(AttributeSelector::Operator::Exists, "attr1", "", true);
         EXPECT_TRUE(selector.matches(node));
 
@@ -17,7 +17,7 @@ namespace lxml2query
 
     TEST(AttributeSelectorTest, Equals)
     {
-        xmlNodePtr node = createNode("<test attr='value' attr2='VALUE'/>");
+        lxq::NativeNodePtr node = createNode("<test attr='value' attr2='VALUE'/>");
         AttributeSelector selector(AttributeSelector::Operator::Equals, "attr", "value", true);
         EXPECT_TRUE(selector.matches(node));
 
@@ -35,7 +35,7 @@ namespace lxml2query
 
     TEST(AttributeSelectorTest, Includes)
     {
-        xmlNodePtr node = createNode("<test attr='value1 value2 VALUE4'/>");
+        lxq::NativeNodePtr node = createNode("<test attr='value1 value2 VALUE4'/>");
         AttributeSelector selector(AttributeSelector::Operator::Includes, "attr", "value1", true);
         EXPECT_TRUE(selector.matches(node));
 
@@ -53,14 +53,14 @@ namespace lxml2query
 
     TEST(AttributeSelectorTest, DashMatch)
     {
-        xmlNodePtr node = createNode("<test attr='value-test'/>");
+        lxq::NativeNodePtr node = createNode("<test attr='value-test'/>");
         AttributeSelector selector(AttributeSelector::Operator::DashMatch, "attr", "value", true);
         EXPECT_TRUE(selector.matches(node));
 
         AttributeSelector selector2(AttributeSelector::Operator::DashMatch, "attr", "wrong", true);
         EXPECT_FALSE(selector2.matches(node));
 
-        xmlNodePtr node2 = createNode("<test attr='value'/>");
+        lxq::NativeNodePtr node2 = createNode("<test attr='value'/>");
         EXPECT_TRUE(selector.matches(node2));
 
         freeNode(node);
@@ -69,7 +69,7 @@ namespace lxml2query
 
     TEST(AttributeSelectorTest, Prefix)
     {
-        xmlNodePtr node = createNode("<test attr='value-test'/>");
+        lxq::NativeNodePtr node = createNode("<test attr='value-test'/>");
         AttributeSelector selector(AttributeSelector::Operator::Prefix, "attr", "value", true);
         EXPECT_TRUE(selector.matches(node));
 
@@ -81,7 +81,7 @@ namespace lxml2query
 
     TEST(AttributeSelectorTest, Suffix)
     {
-        xmlNodePtr node = createNode("<test attr='test-value'/>");
+        lxq::NativeNodePtr node = createNode("<test attr='test-value'/>");
         AttributeSelector selector(AttributeSelector::Operator::Suffix, "attr", "-value", true);
         EXPECT_TRUE(selector.matches(node));
 
@@ -93,7 +93,7 @@ namespace lxml2query
 
     TEST(AttributeSelectorTest, SubString)
     {
-        xmlNodePtr node = createNode("<test attr='test-value-test'/>");
+        lxq::NativeNodePtr node = createNode("<test attr='test-value-test'/>");
         AttributeSelector selector(AttributeSelector::Operator::SubString, "attr", "value", true);
         EXPECT_TRUE(selector.matches(node));
 
@@ -105,7 +105,7 @@ namespace lxml2query
 
     TEST(AttributeSelectorTest, Regex)
     {
-        xmlNodePtr node = createNode("<test attr='test-value-test'/>");
+        lxq::NativeNodePtr node = createNode("<test attr='test-value-test'/>");
         AttributeSelector selector(AttributeSelector::Operator::Regex, "attr", "test.*test", true);
         EXPECT_TRUE(selector.matches(node));
 
@@ -147,7 +147,7 @@ namespace lxml2query
 
     TEST(AttributeSelectorTest, Equals_MultipleAttributes)
     {
-        xmlNodePtr node = createNode("<test attr1='value1' attr2='value2'/>");
+        lxq::NativeNodePtr node = createNode("<test attr1='value1' attr2='value2'/>");
         AttributeSelector selector1(AttributeSelector::Operator::Equals, "attr1", "value1", true);
         EXPECT_TRUE(selector1.matches(node));
 
@@ -162,7 +162,7 @@ namespace lxml2query
 
     TEST(AttributeSelectorTest, Includes_MultipleIncludes)
     {
-        xmlNodePtr node = createNode("<test attr='value1 value2 value3'/>");
+        lxq::NativeNodePtr node = createNode("<test attr='value1 value2 value3'/>");
         AttributeSelector selector1(AttributeSelector::Operator::Includes, "attr", "value1", true);
         EXPECT_TRUE(selector1.matches(node));
 
@@ -180,7 +180,7 @@ namespace lxml2query
 
     TEST(AttributeSelectorTest, DashMatch_DifferentDash)
     {
-        xmlNodePtr node = createNode("<test attr='value_test'/>");
+        lxq::NativeNodePtr node = createNode("<test attr='value_test'/>");
         AttributeSelector selector(AttributeSelector::Operator::DashMatch, "attr", "value", true);
         EXPECT_FALSE(selector.matches(node));
 
@@ -189,7 +189,7 @@ namespace lxml2query
 
     TEST(AttributeSelectorTest, Prefix_PartialMatch)
     {
-        xmlNodePtr node = createNode("<test attr='value-test'/>");
+        lxq::NativeNodePtr node = createNode("<test attr='value-test'/>");
         AttributeSelector selector(AttributeSelector::Operator::Prefix, "attr", "val", true);
         EXPECT_TRUE(selector.matches(node));
 
@@ -201,7 +201,7 @@ namespace lxml2query
 
     TEST(AttributeSelectorTest, Suffix_PartialMatch)
     {
-        xmlNodePtr node = createNode("<test attr='test-value'/>");
+        lxq::NativeNodePtr node = createNode("<test attr='test-value'/>");
         AttributeSelector selector(AttributeSelector::Operator::Suffix, "attr", "lue", true);
         EXPECT_TRUE(selector.matches(node));
 
@@ -213,7 +213,7 @@ namespace lxml2query
 
     TEST(AttributeSelectorTest, SubString_Overlapping)
     {
-        xmlNodePtr node = createNode("<test attr='valuevalue'/>");
+        lxq::NativeNodePtr node = createNode("<test attr='valuevalue'/>");
         AttributeSelector selector(AttributeSelector::Operator::SubString, "attr", "value", true);
         EXPECT_TRUE(selector.matches(node));
 
@@ -222,7 +222,7 @@ namespace lxml2query
 
     TEST(AttributeSelectorTest, Regex_ComplexRegex)
     {
-        xmlNodePtr node = createNode("<test attr='abc123def456ghi'/>");
+        lxq::NativeNodePtr node = createNode("<test attr='abc123def456ghi'/>");
         AttributeSelector selector(AttributeSelector::Operator::Regex, "attr", "[0-9]+", true);
         EXPECT_TRUE(selector.matches(node));
 
@@ -245,7 +245,7 @@ namespace lxml2query
 
     TEST(AttributeSelectorTest, EdgeCase_EmptyString)
     {
-        xmlNodePtr node = createNode("<test attr=''/>");
+        lxq::NativeNodePtr node = createNode("<test attr=''/>");
         AttributeSelector selector(AttributeSelector::Operator::Equals, "attr", "", true);
         EXPECT_TRUE(selector.matches(node));
 
@@ -291,7 +291,7 @@ namespace lxml2query
 #ifdef LXQ_CSS_USE_RE2
     TEST(AttributeSelectorTest, Re2_DirectAndEcmascriptCompat)
     {
-        xmlNodePtr node = createNode("<test attr='abc123' u='a' ctrl='&#9;'/>");
+        lxq::NativeNodePtr node = createNode("<test attr='abc123' u='a' ctrl='&#9;'/>");
 
         // Direct RE2 named group (?P<...>) and inline (?i)
         AttributeSelector re2Direct(AttributeSelector::Operator::Regex, "attr", "(?i)^ABC(?P<num>\\d+)$", false);
@@ -338,7 +338,7 @@ namespace lxml2query
 
     TEST(AttributeSelectorTest, Re2_ReDoSResistance)
     {
-        xmlNodePtr node = createNode("<test attr='aaaaaaaaaaaaaaaaaaaaaaaaaaaa!'/>");
+        lxq::NativeNodePtr node = createNode("<test attr='aaaaaaaaaaaaaaaaaaaaaaaaaaaa!'/>");
         AttributeSelector selector(AttributeSelector::Operator::Regex, "attr", "^(a+)+$", false);
         EXPECT_FALSE(selector.matches(node));
         freeNode(node);

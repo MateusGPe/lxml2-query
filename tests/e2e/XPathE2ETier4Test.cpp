@@ -13,6 +13,7 @@ using namespace lxml2::e2e;
 // Scenario 1: Financial Ledger / Invoice XML Reconciliation
 TEST(XPathE2ETier4Test, S1_FinancialLedgerInvoiceReconciliation)
 {
+    LXQ_SKIP_XML_ON_LEXBOR();
     Document doc = parseXmlDoc(
         "<ledger xmlns=\"urn:fin:v1\" currency=\"USD\" generated=\"2024-01-31T23:59:59Z\">"
         "  <invoice id=\"INV-102\" issued=\"2024-01-31\" term=\"P1M\" status=\"paid\">"
@@ -25,7 +26,7 @@ TEST(XPathE2ETier4Test, S1_FinancialLedgerInvoiceReconciliation)
         "  <invoice id=\"INV-BAD\" issued=\"invalid-date\" term=\"P1M\" status=\"draft\"/>"
         "</ledger>");
 
-    lxml2::xpath::XPathContext ctx(lxml2::xpath::NodeHandle::fromDoc(doc.getDoc()));
+    lxml2::xpath::XPathContext ctx(lxml2::xpath::NodeHandle::fromNativeDoc(doc.getNativeDoc()));
     ctx.setNamespace("fin", "urn:fin:v1");
 
     expectStrings(
@@ -95,6 +96,7 @@ TEST(XPathE2ETier4Test, S2_Html5ProductCatalogAnalytics)
 // Scenario 3: JSON-to-XML-to-JSON API Gateway Pipeline
 TEST(XPathE2ETier4Test, S3_JsonToXmlToJsonApiGatewayPipeline)
 {
+    LXQ_SKIP_XML_ON_LEXBOR();
     constexpr const char *kPayload =
         "{\"service\":\"billing\",\"records\":["
         "{\"id\":\"r2\",\"amount\":12.5,\"tags\":[\"eu\",\"vip\"]},"
@@ -102,7 +104,7 @@ TEST(XPathE2ETier4Test, S3_JsonToXmlToJsonApiGatewayPipeline)
         "]}";
 
     Document doc = makeStubDoc();
-    lxml2::xpath::XPathContext ctx(lxml2::xpath::NodeHandle::fromDoc(doc.getDoc()));
+    lxml2::xpath::XPathContext ctx(lxml2::xpath::NodeHandle::fromNativeDoc(doc.getNativeDoc()));
     ctx.setVariable("payload", lxml2::xpath::XdmValue::fromString(kPayload));
 
     expectTrue(
@@ -134,6 +136,7 @@ TEST(XPathE2ETier4Test, S3_JsonToXmlToJsonApiGatewayPipeline)
 // Scenario 4: Server Telemetry Log Extraction & Math Aggregation
 TEST(XPathE2ETier4Test, S4_ServerTelemetryLogExtractionAndMathAggregation)
 {
+    LXQ_SKIP_XML_ON_LEXBOR();
     Document doc = parseXmlDoc(
         "<logs>"
         "  <entry host=\"api-1\">2025-11-25T10:00:01Z latency=12.5ms status=200</entry>"
@@ -167,6 +170,7 @@ TEST(XPathE2ETier4Test, S4_ServerTelemetryLogExtractionAndMathAggregation)
 // Scenario 5: Hierarchical BOM with xml:id, Reverse Axes, Namespaces & HOFs
 TEST(XPathE2ETier4Test, S5_HierarchicalBomXmlIdReverseAxesNamespacesHofs)
 {
+    LXQ_SKIP_XML_ON_LEXBOR();
     Document doc = parseXmlDoc(
         "<!DOCTYPE bom [ <!ATTLIST part ref IDREF #IMPLIED> ]>"
         "<bom xmlns=\"urn:mfg\" xmlns:ext=\"urn:mfg:ext\">"
@@ -203,6 +207,7 @@ TEST(XPathE2ETier4Test, S5_HierarchicalBomXmlIdReverseAxesNamespacesHofs)
 // Scenario 6: Multi-Lingual UTF-8 Catalog with Collations & try/catch Resilience
 TEST(XPathE2ETier4Test, S6_MultiLingualUtf8CatalogCollationsAndRecovery)
 {
+    LXQ_SKIP_XML_ON_LEXBOR();
     Document doc = parseXmlDoc(
         "<catalog>"
         "  <item code=\"01\">Caf\xC3\xA9 Cr\xC3\xA8me</item>"
@@ -236,6 +241,7 @@ TEST(XPathE2ETier4Test, S6_MultiLingualUtf8CatalogCollationsAndRecovery)
 // Scenario 7: Atom Feed with Prolog PIs, Comments, Timezones & fn:serialize
 TEST(XPathE2ETier4Test, S7_AtomFeedPrologPIsCommentsTimezonesAndSerialize)
 {
+    LXQ_SKIP_XML_ON_LEXBOR();
     Document doc = parseXmlDoc(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
         "<?feed-processor v2?>"
@@ -269,6 +275,7 @@ TEST(XPathE2ETier4Test, S7_AtomFeedPrologPIsCommentsTimezonesAndSerialize)
 // Scenario 8: Pre-Compiled XPathExprPtr & XPathContext Multi-Document Policy Evaluator
 TEST(XPathE2ETier4Test, S8_PrecompiledXPathExprAndContextPolicyEvaluator)
 {
+    LXQ_SKIP_XML_ON_LEXBOR();
     auto itemExpr = lxml2::xpath::XPathParser::Create("//item[@tier='gold']");
     ASSERT_NE(itemExpr, nullptr);
 
@@ -284,7 +291,7 @@ TEST(XPathE2ETier4Test, S8_PrecompiledXPathExprAndContextPolicyEvaluator)
     EXPECT_EQ(xmlGold[0]->Text().value_or(""), "A");
     EXPECT_EQ(htmlGold[0]->Text().value_or(""), "H1");
 
-    lxml2::xpath::XPathContext ctx(lxml2::xpath::NodeHandle::fromDoc(xmlDoc.getDoc()));
+    lxml2::xpath::XPathContext ctx(lxml2::xpath::NodeHandle::fromNativeDoc(xmlDoc.getNativeDoc()));
     ctx.setVariable("minScore", lxml2::xpath::XdmValue::fromInteger(50));
     ctx.registerFunction("local:risk-score", 2, [](const std::vector<lxml2::xpath::XdmValue> &args, lxml2::xpath::XPathContext &) {
         const double base = args[0][0].asAtomic().asDouble();

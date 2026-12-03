@@ -7,7 +7,7 @@ namespace lxml2query
     {
     public:
         MockSelector(bool match) : match_(match) {}
-        bool matches(xmlNodePtr node) const override { return match_; }
+        bool matches(lxq::NativeNodePtr node) const override { return match_; }
         std::string toString() const override { return match_ ? "MockTrue" : "MockFalse"; }
 
     private:
@@ -18,10 +18,11 @@ namespace lxml2query
     {
     public:
         MockName(const std::string &match) : match_(match) {}
-        bool matches(xmlNodePtr node) const override
+        bool matches(lxq::NativeNodePtr node) const override
         {
-            bool result = std::string((char *)node->name) == match_;
-            GTEST_LOG_(INFO) << "node->name: " << node->name << " == " << match_ << " = " << std::boolalpha << result;
+            const std::string_view name = lxq::dom::localName(node);
+            bool result = (name == match_);
+            GTEST_LOG_(INFO) << "node->name: " << name << " == " << match_ << " = " << std::boolalpha << result;
             return result;
         }
         std::string toString() const override { return match_; }
@@ -34,7 +35,7 @@ namespace lxml2query
     {
     public:
         MockAlphaSelector(bool match) : match_(match) {}
-        bool matches(xmlNodePtr node) const override { return match_; }
+        bool matches(lxq::NativeNodePtr node) const override { return match_; }
         std::string toString() const override { return match_ ? "alpha" : "beta"; }
 
     private:
@@ -46,7 +47,7 @@ namespace lxml2query
         auto lselector = std::make_shared<MockSelector>(true);
         auto rselector = std::make_shared<MockSelector>(true);
         BinarySelector selector(BinarySelector::Operator::Union, lselector, rselector);
-        xmlNodePtr node = createNode("<test/>");
+        lxq::NativeNodePtr node = createNode("<test/>");
         EXPECT_TRUE(selector.matches(node));
         freeNode(node);
     }
@@ -56,7 +57,7 @@ namespace lxml2query
         auto lselector = std::make_shared<MockSelector>(true);
         auto rselector = std::make_shared<MockSelector>(false);
 
-        xmlNodePtr node = createNode("<test/>");
+        lxq::NativeNodePtr node = createNode("<test/>");
 
         BinarySelector selector1(BinarySelector::Operator::Union, lselector, rselector);
         EXPECT_TRUE(selector1.matches(node));
@@ -72,7 +73,7 @@ namespace lxml2query
         auto lselector = std::make_shared<MockSelector>(false);
         auto rselector = std::make_shared<MockSelector>(false);
         BinarySelector selector(BinarySelector::Operator::Union, lselector, rselector);
-        xmlNodePtr node = createNode("<test/>");
+        lxq::NativeNodePtr node = createNode("<test/>");
         EXPECT_FALSE(selector.matches(node));
         freeNode(node);
     }
@@ -82,7 +83,7 @@ namespace lxml2query
         auto lselector = std::make_shared<MockSelector>(true);
         auto rselector = std::make_shared<MockSelector>(true);
         BinarySelector selector(BinarySelector::Operator::Intersection, lselector, rselector);
-        xmlNodePtr node = createNode("<test/>");
+        lxq::NativeNodePtr node = createNode("<test/>");
         EXPECT_TRUE(selector.matches(node));
         freeNode(node);
     }
@@ -92,7 +93,7 @@ namespace lxml2query
         auto lselector = std::make_shared<MockSelector>(true);
         auto rselector = std::make_shared<MockSelector>(false);
         
-        xmlNodePtr node = createNode("<test/>");
+        lxq::NativeNodePtr node = createNode("<test/>");
 
         BinarySelector selector1(BinarySelector::Operator::Intersection, lselector, rselector);
         EXPECT_FALSE(selector1.matches(node));
@@ -108,15 +109,15 @@ namespace lxml2query
         auto lselector = std::make_shared<MockSelector>(false);
         auto rselector = std::make_shared<MockSelector>(false);
         BinarySelector selector(BinarySelector::Operator::Intersection, lselector, rselector);
-        xmlNodePtr node = createNode("<test/>");
+        lxq::NativeNodePtr node = createNode("<test/>");
         EXPECT_FALSE(selector.matches(node));
         freeNode(node);
     }
 
     TEST(BinarySelectorTest, Child_Match)
     {
-        xmlNodePtr node = createNode("<parent><child/></parent>");
-        xmlNodePtr child = node->children;
+        lxq::NativeNodePtr node = createNode("<parent><child></child></parent>");
+        lxq::NativeNodePtr child = lxq::dom::firstChild(node);
         auto lselector = std::make_shared<MockSelector>(true);
         auto rselector = std::make_shared<MockSelector>(true);
         BinarySelector selector(BinarySelector::Operator::Child, lselector, rselector);
@@ -126,8 +127,8 @@ namespace lxml2query
 
     TEST(BinarySelectorTest, Child_NoMatchParent)
     {
-        xmlNodePtr node = createNode("<parent><child/></parent>");
-        xmlNodePtr child = node->children;
+        lxq::NativeNodePtr node = createNode("<parent><child></child></parent>");
+        lxq::NativeNodePtr child = lxq::dom::firstChild(node);
         auto lselector = std::make_shared<MockSelector>(false);
         auto rselector = std::make_shared<MockSelector>(true);
         BinarySelector selector(BinarySelector::Operator::Child, lselector, rselector);
@@ -137,8 +138,8 @@ namespace lxml2query
 
     TEST(BinarySelectorTest, Child_NoMatchChild)
     {
-        xmlNodePtr node = createNode("<parent><child/></parent>");
-        xmlNodePtr child = node->children;
+        lxq::NativeNodePtr node = createNode("<parent><child></child></parent>");
+        lxq::NativeNodePtr child = lxq::dom::firstChild(node);
 
         auto lselector = std::make_shared<MockSelector>(true);
         auto rselector = std::make_shared<MockSelector>(false);
@@ -151,9 +152,9 @@ namespace lxml2query
 
     TEST(BinarySelectorTest, Descendant_Match)
     {
-        xmlNodePtr node = createNode("<parent><grandparent><child/></grandparent></parent>");
-        xmlNodePtr parent = node;
-        xmlNodePtr child = node->children->children;
+        lxq::NativeNodePtr node = createNode("<parent><grandparent><child></child></grandparent></parent>");
+        lxq::NativeNodePtr parent = node;
+        lxq::NativeNodePtr child = lxq::dom::firstChild(lxq::dom::firstChild(node));
 
         auto lselector = std::make_shared<MockName>("parent");
         auto rselector = std::make_shared<MockName>("child");
@@ -173,8 +174,8 @@ namespace lxml2query
 
     TEST(BinarySelectorTest, Descendant_NoMatchAncestor)
     {
-        xmlNodePtr node = createNode("<parent><grandparent><child/></grandparent></parent>");
-        xmlNodePtr child = node->children->children->children;
+        lxq::NativeNodePtr node = createNode("<parent><grandparent><child></child></grandparent></parent>");
+        lxq::NativeNodePtr child = lxq::dom::firstChild(lxq::dom::firstChild(node));
 
         auto lselector = std::make_shared<MockSelector>(false);
         auto rselector = std::make_shared<MockSelector>(true);
@@ -187,8 +188,8 @@ namespace lxml2query
 
     TEST(BinarySelectorTest, Descendant_NoMatchChild)
     {
-        xmlNodePtr node = createNode("<parent><grandparent><child/></grandparent></parent>");
-        xmlNodePtr child = node->children->children->children;
+        lxq::NativeNodePtr node = createNode("<parent><grandparent><child></child></grandparent></parent>");
+        lxq::NativeNodePtr child = lxq::dom::firstChild(lxq::dom::firstChild(node));
         auto lselector = std::make_shared<MockSelector>(true);
         auto rselector = std::make_shared<MockSelector>(false);
         BinarySelector selector(BinarySelector::Operator::Descendant, lselector, rselector);
@@ -198,8 +199,8 @@ namespace lxml2query
 
     TEST(BinarySelectorTest, Adjacent_Match)
     {
-        xmlNodePtr node = createNode("<parent><sibling1/><sibling2/></parent>");
-        xmlNodePtr sibling2 = node->children->next;
+        lxq::NativeNodePtr node = createNode("<parent><sibling1></sibling1><sibling2></sibling2></parent>");
+        lxq::NativeNodePtr sibling2 = lxq::dom::nextSibling(lxq::dom::firstChild(node));
         auto lselector = std::make_shared<MockSelector>(true);
         auto rselector = std::make_shared<MockSelector>(true);
         BinarySelector selector(lselector, rselector, true);
@@ -209,8 +210,8 @@ namespace lxml2query
 
     TEST(BinarySelectorTest, Adjacent_NoMatchSibling)
     {
-        xmlNodePtr node = createNode("<parent><sibling1/><sibling2/></parent>");
-        xmlNodePtr sibling2 = node->children->next;
+        lxq::NativeNodePtr node = createNode("<parent><sibling1></sibling1><sibling2></sibling2></parent>");
+        lxq::NativeNodePtr sibling2 = lxq::dom::nextSibling(lxq::dom::firstChild(node));
         auto lselector = std::make_shared<MockSelector>(false);
         auto rselector = std::make_shared<MockSelector>(true);
         BinarySelector selector(lselector, rselector, true);
@@ -220,8 +221,8 @@ namespace lxml2query
 
     TEST(BinarySelectorTest, Adjacent_NoMatchChild)
     {
-        xmlNodePtr node = createNode("<parent><sibling1/><sibling2/></parent>");
-        xmlNodePtr sibling2 = node->children->next;
+        lxq::NativeNodePtr node = createNode("<parent><sibling1></sibling1><sibling2></sibling2></parent>");
+        lxq::NativeNodePtr sibling2 = lxq::dom::nextSibling(lxq::dom::firstChild(node));
         auto lselector = std::make_shared<MockSelector>(true);
         auto rselector = std::make_shared<MockSelector>(false);
         BinarySelector selector(lselector, rselector, true);
@@ -231,8 +232,8 @@ namespace lxml2query
 
     TEST(BinarySelectorTest, GeneralSibling_Match)
     {
-        xmlNodePtr node = createNode("<parent><sibling1/><sibling2/><sibling3/></parent>");
-        xmlNodePtr sibling3 = node->children->next->next;
+        lxq::NativeNodePtr node = createNode("<parent><sibling1></sibling1><sibling2></sibling2><sibling3></sibling3></parent>");
+        lxq::NativeNodePtr sibling3 = lxq::dom::nextSibling(lxq::dom::nextSibling(lxq::dom::firstChild(node)));
         auto lselector = std::make_shared<MockSelector>(true);
         auto rselector = std::make_shared<MockSelector>(true);
         BinarySelector selector(lselector, rselector, false);
@@ -242,8 +243,8 @@ namespace lxml2query
 
     TEST(BinarySelectorTest, GeneralSibling_NoMatchSibling)
     {
-        xmlNodePtr node = createNode("<parent><sibling1/><sibling2/><sibling3/></parent>");
-        xmlNodePtr sibling3 = node->children->next->next;
+        lxq::NativeNodePtr node = createNode("<parent><sibling1></sibling1><sibling2></sibling2><sibling3></sibling3></parent>");
+        lxq::NativeNodePtr sibling3 = lxq::dom::nextSibling(lxq::dom::nextSibling(lxq::dom::firstChild(node)));
         auto lselector = std::make_shared<MockSelector>(false);
         auto rselector = std::make_shared<MockSelector>(true);
         BinarySelector selector(lselector, rselector, false);
@@ -253,8 +254,8 @@ namespace lxml2query
 
     TEST(BinarySelectorTest, GeneralSibling_NoMatchChild)
     {
-        xmlNodePtr node = createNode("<parent><sibling1/><sibling2/><sibling3/></parent>");
-        xmlNodePtr sibling3 = node->children->next->next;
+        lxq::NativeNodePtr node = createNode("<parent><sibling1></sibling1><sibling2></sibling2><sibling3></sibling3></parent>");
+        lxq::NativeNodePtr sibling3 = lxq::dom::nextSibling(lxq::dom::nextSibling(lxq::dom::firstChild(node)));
         auto lselector = std::make_shared<MockSelector>(true);
         auto rselector = std::make_shared<MockSelector>(false);
         BinarySelector selector(lselector, rselector, false);
@@ -315,8 +316,8 @@ namespace lxml2query
 
     TEST(BinarySelectorTest, Adjacent_NonElementSibling)
     {
-        xmlNodePtr node = createNode("<parent><sibling1/><sibling2/></parent>");
-        xmlNodePtr sibling2 = node->children->next;
+        lxq::NativeNodePtr node = createNode("<parent><sibling1></sibling1><sibling2></sibling2></parent>");
+        lxq::NativeNodePtr sibling2 = lxq::dom::nextSibling(lxq::dom::firstChild(node));
         auto lselector = std::make_shared<MockSelector>(true);
         auto rselector = std::make_shared<MockSelector>(true);
         BinarySelector selector(lselector, rselector, false);
@@ -326,8 +327,8 @@ namespace lxml2query
 
     TEST(BinarySelectorTest, Adjacent_NoPreviousSibling)
     {
-        xmlNodePtr node = createNode("<parent><sibling1/></parent>");
-        xmlNodePtr sibling1 = node->children;
+        lxq::NativeNodePtr node = createNode("<parent><sibling1></sibling1></parent>");
+        lxq::NativeNodePtr sibling1 = lxq::dom::firstChild(node);
         auto lselector = std::make_shared<MockSelector>(true);
         auto rselector = std::make_shared<MockSelector>(true);
         BinarySelector selector(lselector, rselector, true);
@@ -337,8 +338,8 @@ namespace lxml2query
 
     TEST(BinarySelectorTest, Descendant_NestedDescendant)
     {
-        xmlNodePtr node = createNode("<parent><grandparent><child><grandchild/></child></grandparent></parent>");
-        xmlNodePtr grandchild = node->children->children->children;
+        lxq::NativeNodePtr node = createNode("<parent><grandparent><child><grandchild></grandchild></child></grandparent></parent>");
+        lxq::NativeNodePtr grandchild = lxq::dom::firstChild(lxq::dom::firstChild(node));
 
         auto lselector = std::make_shared<MockSelector>(true);
         auto rselector = std::make_shared<MockSelector>(true);
@@ -352,8 +353,8 @@ namespace lxml2query
 
     TEST(BinarySelectorTest, Descendant_NoMatchInMiddle)
     {
-        xmlNodePtr node = createNode("<parent><grandparent><child><grandchild/></child></grandparent></parent>");
-        xmlNodePtr grandchild = node->children->children->children->children;
+        lxq::NativeNodePtr node = createNode("<parent><grandparent><child><grandchild></grandchild></child></grandparent></parent>");
+        lxq::NativeNodePtr grandchild = lxq::dom::firstChild(lxq::dom::firstChild(lxq::dom::firstChild(node)));
 
         auto lselector = std::make_shared<MockSelector>(true);
         auto rselector = std::make_shared<MockSelector>(false);
@@ -366,7 +367,7 @@ namespace lxml2query
 
     TEST(BinarySelectorTest, Child_NoParent)
     {
-        xmlNodePtr node = createNode("<test/>");
+        lxq::NativeNodePtr node = createNode("<html><body>text</body></html>");
 
         auto lselector = std::make_shared<MockSelector>(true);
         auto rselector = std::make_shared<MockSelector>(true);
@@ -378,8 +379,8 @@ namespace lxml2query
 
     TEST(BinarySelectorTest, Adjacent_MultipleSiblings)
     {
-        xmlNodePtr node = createNode("<parent><sibling1/><sibling2/><sibling3/></parent>");
-        xmlNodePtr sibling3 = node->children->next->next;
+        lxq::NativeNodePtr node = createNode("<parent><sibling1></sibling1><sibling2></sibling2><sibling3></sibling3></parent>");
+        lxq::NativeNodePtr sibling3 = lxq::dom::nextSibling(lxq::dom::nextSibling(lxq::dom::firstChild(node)));
 
         auto lselector = std::make_shared<MockName>("sibling1");
         auto rselector = std::make_shared<MockName>("sibling3");
@@ -396,8 +397,8 @@ namespace lxml2query
 
     TEST(BinarySelectorTest, Adjacent_CommentNodeSibling)
     {
-        xmlNodePtr node = createNode("<parent><sibling1/><sibling2/><sibling3/></parent>");
-        xmlNodePtr sibling2 = node->children->next->next;
+        lxq::NativeNodePtr node = createNode("<parent><sibling1></sibling1><sibling2></sibling2><sibling3></sibling3></parent>");
+        lxq::NativeNodePtr sibling2 = lxq::dom::nextSibling(lxq::dom::nextSibling(lxq::dom::firstChild(node)));
 
         auto lselector = std::make_shared<MockName>("sibling1");
         auto rselector = std::make_shared<MockName>("sibling3");
@@ -414,7 +415,7 @@ namespace lxml2query
     {
         // When node is root element, node->parent is the document node (type != XML_ELEMENT_NODE).
         // Child combinator should safely return false without calling matches on document node.
-        xmlNodePtr root = createNode("<html><body>text</body></html>");
+        lxq::NativeNodePtr root = createNode("<html><body>text</body></html>");
         auto lselector = std::make_shared<MockName>("doc");
         auto rselector = std::make_shared<MockName>("html");
         BinarySelector selector(BinarySelector::Operator::Child, lselector, rselector);
@@ -425,7 +426,7 @@ namespace lxml2query
 
     TEST(BinarySelectorTest, NullSelectorSafety)
     {
-        xmlNodePtr node = createNode("<test/>");
+        lxq::NativeNodePtr node = createNode("<test/>");
         BinarySelector selector(BinarySelector::Operator::Child, nullptr, nullptr);
         EXPECT_FALSE(selector.matches(node));
         EXPECT_FALSE(selector.matches(nullptr));

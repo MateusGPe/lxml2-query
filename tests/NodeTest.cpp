@@ -14,52 +14,55 @@ namespace lxml2query
 {
     TEST(NodeTest, Parent)
     {
-        xmlNodePtr node = createNode("<html><body><p>Test</p></body></html>");
-        xmlNodePtr pNode = node->children->children; // <p>
-        Node p(pNode);
-        auto parent = p.Parent();
+        Document doc;
+        ASSERT_TRUE(doc.parseMemory("<html><body><p>Test</p></body></html>"));
+        auto p = doc.Find("p").at(0);
+        auto body = doc.Find("body").at(0);
+        ASSERT_TRUE(p.has_value() && body.has_value());
+        auto parent = p->Parent();
         ASSERT_TRUE(parent.has_value());
-        EXPECT_EQ(parent.value()(), node->children); // <body>
-        freeNode(node);
+        EXPECT_EQ(parent.value()(), body.value()());
     }
 
     TEST(NodeTest, NextSibling)
     {
-        xmlNodePtr node = createNode("<html><body><p>Test</p><div>Test2</div></body></html>");
-        xmlNodePtr pNode = node->children->children; // <p>
-        Node p(pNode);
-        auto nextSibling = p.NextSibling();
+        Document doc;
+        ASSERT_TRUE(doc.parseMemory("<html><body><p>Test</p><div>Test2</div></body></html>"));
+        auto p = doc.Find("p").at(0);
+        auto div = doc.Find("div").at(0);
+        ASSERT_TRUE(p.has_value() && div.has_value());
+        auto nextSibling = p->NextSibling();
         ASSERT_TRUE(nextSibling.has_value());
-        EXPECT_EQ(nextSibling.value()(), node->children->children->next); // <div>
-        freeNode(node);
+        EXPECT_EQ(nextSibling.value()(), div.value()());
     }
 
     TEST(NodeTest, PrevSibling)
     {
-        xmlNodePtr node = createNode("<html><body><p>Test</p><div>Test2</div></body></html>");
-        xmlNodePtr divNode = node->children->children->next; // <div>
-        Node div(divNode);
-        auto prevSibling = div.PrevSibling();
+        Document doc;
+        ASSERT_TRUE(doc.parseMemory("<html><body><p>Test</p><div>Test2</div></body></html>"));
+        auto p = doc.Find("p").at(0);
+        auto div = doc.Find("div").at(0);
+        ASSERT_TRUE(p.has_value() && div.has_value());
+        auto prevSibling = div->PrevSibling();
         ASSERT_TRUE(prevSibling.has_value());
-        EXPECT_EQ(prevSibling.value()(), node->children->children); // <p>
-        freeNode(node);
+        EXPECT_EQ(prevSibling.value()(), p.value()());
     }
 
     TEST(NodeTest, ChildAt)
     {
-        xmlNodePtr node = createNode("<div><p>Test</p><span>Test2</span></div>");
+        lxq::NativeNodePtr node = createNode("<div><p>Test</p><span>Test2</span></div>");
         Node div(node);
 
         auto child = div.ChildAt(1);
 
         ASSERT_TRUE(child.has_value());
-        EXPECT_EQ(child.value()(), node->children->next); // <span>
+        EXPECT_EQ(child.value()(), lxq::dom::nextSibling(lxq::dom::firstChild(node))); // <span>
         freeNode(node);
     }
 
     TEST(NodeTest, ChildNum)
     {
-        xmlNodePtr node = createNode("<div><p>Test</p><span>Test2</span></div>");
+        lxq::NativeNodePtr node = createNode("<div><p>Test</p><span>Test2</span></div>");
 
         Node span(node);
 
@@ -70,7 +73,7 @@ namespace lxml2query
 
     TEST(NodeTest, Attribute)
     {
-        xmlNodePtr node = createNode("<div id='test' class='class1 class2'>Test</div>");
+        lxq::NativeNodePtr node = createNode("<div id='test' class='class1 class2'>Test</div>");
         Node div(node);
         auto id = div.Attribute("id");
         ASSERT_TRUE(id.has_value());
@@ -85,7 +88,7 @@ namespace lxml2query
 
     TEST(NodeTest, Text)
     {
-        xmlNodePtr node = createNode("<div>Test <p>Nested</p> text</div>");
+        lxq::NativeNodePtr node = createNode("<div>Test <p>Nested</p> text</div>");
         Node div(node);
         auto text = div.Text();
         ASSERT_TRUE(text.has_value());
@@ -95,7 +98,7 @@ namespace lxml2query
 
     TEST(NodeTest, OwnText)
     {
-        xmlNodePtr node = createNode("<div>Test <p>Nested</p> text</div>");
+        lxq::NativeNodePtr node = createNode("<div>Test <p>Nested</p> text</div>");
         Node div(node);
 
         auto ownText = div.OwnText();
@@ -106,7 +109,7 @@ namespace lxml2query
 
     TEST(NodeTest, TextNormalized)
     {
-        xmlNodePtr node = createNode("<div> Test  \n\t  Nested \t text\n </div>");
+        lxq::NativeNodePtr node = createNode("<div> Test  \n\t  Nested \t text\n </div>");
         Node div(node);
         auto textNormalized = div.TextNormalized();
         ASSERT_TRUE(textNormalized.has_value());
@@ -116,7 +119,7 @@ namespace lxml2query
 
     TEST(NodeTest, OwnTextNormalized)
     {
-        xmlNodePtr node = createNode("<div> Test  \n\t  <p>Nested</p> \t text\n </div>");
+        lxq::NativeNodePtr node = createNode("<div> Test  \n\t  <p>Nested</p> \t text\n </div>");
         Node div(node);
         auto ownTextNormalized = div.OwnTextNormalized();
         ASSERT_TRUE(ownTextNormalized.has_value());
@@ -126,7 +129,7 @@ namespace lxml2query
 
     TEST(NodeTest, TagName)
     {
-        xmlNodePtr node = createNode("<div>Test</div>");
+        lxq::NativeNodePtr node = createNode("<div>Test</div>");
         Node div(node);
         auto tagName = div.TagName();
         ASSERT_TRUE(tagName.has_value());
@@ -136,22 +139,25 @@ namespace lxml2query
 
     TEST(NodeTest, Siblings)
     {
-        xmlNodePtr node = createNode("<div><p>Test1</p><div>Test2</div><span>Test3</span></div>");
-        Node p(node->children);
+        lxq::NativeNodePtr node = createNode("<div><p>Test1</p><div>Test2</div><span>Test3</span></div>");
+        lxq::NativeNodePtr pNode = lxq::dom::firstChild(node);
+        lxq::NativeNodePtr divNode = lxq::dom::nextSibling(pNode);
+        lxq::NativeNodePtr spanNode = lxq::dom::nextSibling(divNode);
+        Node p(pNode);
         QueryResult siblings = p.Siblings();
 
         EXPECT_EQ(siblings.size(), 2);
         auto nodes = siblings();
-        EXPECT_TRUE(nodes.find(node->children->next) != nodes.end());
-        EXPECT_TRUE(nodes.find(node->children->next->next) != nodes.end());
-        
+        EXPECT_TRUE(nodes.find(divNode) != nodes.end());
+        EXPECT_TRUE(nodes.find(spanNode) != nodes.end());
+
         freeNode(node);
     }
 
     TEST(NodeTest, PrevSiblings)
     {
-        xmlNodePtr node = createNode("<div><p>Test1</p><div>Test2</div><span>Test3</span></div>");
-        Node span(node->children->next->next);
+        lxq::NativeNodePtr node = createNode("<div><p>Test1</p><div>Test2</div><span>Test3</span></div>");
+        Node span(lxq::dom::nextSibling(lxq::dom::nextSibling(lxq::dom::firstChild(node))));
         QueryResult prev = span.PrevSiblings();
 
         EXPECT_EQ(prev.size(), 2);
@@ -160,7 +166,7 @@ namespace lxml2query
 
     TEST(NodeTest, HasClassAndClasses)
     {
-        xmlNodePtr node = createNode("<div class='  alpha \t beta \n gamma  '>Content</div>");
+        lxq::NativeNodePtr node = createNode("<div class='  alpha \t beta \n gamma  '>Content</div>");
         Node div(node);
         EXPECT_TRUE(div.HasClass("alpha"));
         EXPECT_TRUE(div.HasClass("beta"));
@@ -177,8 +183,8 @@ namespace lxml2query
 
     TEST(NodeTest, Closest)
     {
-        xmlNodePtr node = createNode("<div id='grandparent' class='container'><section id='parent'><p id='child'><span id='target'>Inner</span></p></section></div>");
-        xmlNodePtr targetNode = node->children->children->children; // <span>
+        lxq::NativeNodePtr node = createNode("<div id='grandparent' class='container'><section id='parent'><p id='child'><span id='target'>Inner</span></p></section></div>");
+        lxq::NativeNodePtr targetNode = lxq::dom::firstChild(lxq::dom::firstChild(lxq::dom::firstChild(node))); // <span>
         Node span(targetNode);
 
         auto closestSpan = span.Closest("span");
@@ -201,30 +207,32 @@ namespace lxml2query
 
     TEST(NodeTest, FindStringSelector)
     {
-        xmlNodePtr node = createNode("<html><body><p class='test'>Test1</p><div class='test'>Test2</div></body></html>");
-        Node body(node->children);
-        QueryResult found = body.Find(".test");
+        Document doc;
+        ASSERT_TRUE(doc.parseMemory("<html><body><p class='test'>Test1</p><div class='test'>Test2</div></body></html>"));
+        auto body = doc.Find("body").at(0);
+        ASSERT_TRUE(body.has_value());
+        QueryResult found = body->Find(".test");
         EXPECT_EQ(found.size(), 2);
         auto nodes = found();
-        EXPECT_TRUE(nodes.find(node->children->children) != nodes.end());
-        EXPECT_TRUE(nodes.find(node->children->children->next) != nodes.end());
-        freeNode(node);
+        EXPECT_TRUE(nodes.find(doc.Find("p").at(0)->getRaw()) != nodes.end());
+        EXPECT_TRUE(nodes.find(doc.Find("div").at(0)->getRaw()) != nodes.end());
     }
 
     TEST(NodeTest, FindSelectorPtr)
     {
-        xmlNodePtr node = createNode("<html><body><p id='test'>Test1</p></body></html>");
-        Node body(node->children);
+        Document doc;
+        ASSERT_TRUE(doc.parseMemory("<html><body><p id='test'>Test1</p></body></html>"));
+        auto body = doc.Find("body").at(0);
+        ASSERT_TRUE(body.has_value());
         auto selector = std::make_shared<AttributeSelector>(AttributeSelector::Operator::Equals, "id", "test", true);
-        QueryResult found = body.Find(selector);
+        QueryResult found = body->Find(selector);
         EXPECT_EQ(found.size(), 1);
-        EXPECT_EQ(found.at(0).value()(), node->children->children);
-        freeNode(node);
+        EXPECT_EQ(found.at(0).value()(), doc.Find("p").at(0)->getRaw());
     }
 
     TEST(NodeTest, ValidNode)
     {
-        xmlNodePtr node = createNode("<div>Test</div>");
+        lxq::NativeNodePtr node = createNode("<div>Test</div>");
         Node validNode(node);
         EXPECT_TRUE(validNode.valid());
         freeNode(node);
@@ -260,7 +268,7 @@ namespace lxml2query
         EXPECT_FALSE(nil.Closest("div").has_value());
         EXPECT_FALSE(nil.Closest(SelectorParser::Create("div")).has_value());
 
-        xmlNodePtr node = createNode("<div id='only' data-flag='yes'>text</div>");
+        lxq::NativeNodePtr node = createNode("<div id='only' data-flag='yes'>text</div>");
         Node div(node);
         EXPECT_FALSE(div.ChildAt(0).has_value());
         EXPECT_FALSE(div.FirstElementChild().has_value());
@@ -283,7 +291,7 @@ namespace lxml2query
 
     TEST(NodeTest, ChildrenFirstLastAndNextSiblings)
     {
-        xmlNodePtr node = createNode("<div>text1<p id='a'>1</p>text2<span id='b'>2</span><em id='c'>3</em></div>");
+        lxq::NativeNodePtr node = createNode("<div>text1<p id='a'>1</p>text2<span id='b'>2</span><em id='c'>3</em></div>");
         Node div(node);
 
         auto children = div.Children();
@@ -321,12 +329,12 @@ namespace lxml2query
         EXPECT_THROW((void)nil.FindXPath(compiled), lxml2::DocumentException);
 
         Document doc;
-        ASSERT_TRUE(doc.parseXmlMemory("<root><box n='5'><p>Hello</p></box></root>"));
+        ASSERT_TRUE(doc.parseMemory("<root><box n='5'><p>Hello</p></box></root>"));
         auto boxOpt = doc.Find("box")[0];
         ASSERT_TRUE(boxOpt.has_value());
 
         EXPECT_EQ(boxOpt->FindXPath(compiled).size(), 1u);
-        lxml2::xpath::XPathContext ctx(lxml2::xpath::NodeHandle::fromNode((*boxOpt)()));
+        lxml2::xpath::XPathContext ctx(lxml2::xpath::NodeHandle::fromNativeNode((*boxOpt)()));
         ctx.setVariable("k", lxml2::xpath::XdmValue::fromInteger(7));
         auto sum = boxOpt->EvaluateXPath("xs:integer(@n) + $k", ctx);
         ASSERT_EQ(sum.size(), 1u);
@@ -336,6 +344,9 @@ namespace lxml2query
 
     TEST(NodeTest, NodeTypesAndRawNodeNavigation)
     {
+#ifdef LXQ_BACKEND_LEXBOR
+        GTEST_SKIP() << "XML-only test skipped on lexbor backend";
+#else
         Document doc;
         ASSERT_TRUE(doc.parseXmlMemory("<root>hello<!-- note --><item id='i1'>world</item><![CDATA[raw]]></root>"));
 
@@ -380,6 +391,7 @@ namespace lxml2query
         EXPECT_EQ(commentNode.PrevNode(), textNode);
         EXPECT_FALSE(textNode.PrevNode().has_value());
         EXPECT_FALSE(cdataNode.NextNode().has_value());
+#endif
     }
 
     TEST(NodeTest, TreeTraversalAncestorsDescendantsRoot)
@@ -417,6 +429,7 @@ namespace lxml2query
 
     TEST(NodeTest, NamespacesAndSerialization)
     {
+#ifdef LXQ_BACKEND_LIBXML2
         Document xmlDoc;
         ASSERT_TRUE(xmlDoc.parseXmlMemory("<ns:root xmlns:ns='urn:example'><ns:item>val</ns:item><empty/></ns:root>"));
         Node xmlRoot(xmlDoc.getRoot());
@@ -433,6 +446,7 @@ namespace lxml2query
 
         EXPECT_EQ(xmlRoot.OuterHtml(), "<ns:root xmlns:ns=\"urn:example\"><ns:item>val</ns:item><empty/></ns:root>");
         EXPECT_EQ(xmlRoot.InnerHtml(), "<ns:item>val</ns:item><empty/>");
+#endif
 
         Document htmlDoc;
         ASSERT_TRUE(htmlDoc.parseMemory("<div id='box'><span>Hi</span><!--c--></div>"));
@@ -449,7 +463,10 @@ namespace lxml2query
 
         EXPECT_TRUE(nil == nil2);
         EXPECT_FALSE(nil != nil2);
+        EXPECT_EQ(nil.GetNodeType(), lxq::NodeType::Unknown);
+#ifdef LXQ_BACKEND_LIBXML2
         EXPECT_FALSE(nil.NodeType().has_value());
+#endif
         EXPECT_FALSE(nil.IsElement());
         EXPECT_FALSE(nil.IsText());
         EXPECT_FALSE(nil.IsComment());
@@ -475,7 +492,7 @@ namespace lxml2query
 
 #ifdef LXQ_HAS_XPATH3
         Document doc;
-        ASSERT_TRUE(doc.parseXmlMemory("<root><item>1</item></root>"));
+        ASSERT_TRUE(doc.parseMemory("<root><item>1</item></root>"));
         auto boxOpt = doc.Find("item").front();
         ASSERT_TRUE(boxOpt.has_value());
         lxml2::xpath::XPathExprPtr nullExpr;

@@ -1,8 +1,5 @@
 #pragma once
 
-#include <libxml/tree.h>
-#include <libxml/HTMLparser.h>
-
 #include <optional>
 #include <string>
 #include <string_view>
@@ -10,6 +7,7 @@
 #include <unordered_map>
 
 #include "Platform.h"
+#include "DomBackend.h"
 #include "css/Selector.h"
 #include "Helpers.h"
 #ifdef LXQ_HAS_XPATH3
@@ -25,7 +23,7 @@ public:
 	using AttributeList = std::unordered_map<std::string, std::string>;
 
 	Node() = delete;
-	Node(xmlNodePtr node) noexcept : node_(node) {}
+	Node(lxq::NativeNodePtr node) noexcept : node_(node) {}
 	virtual ~Node() = default;
 
 	[[nodiscard]] std::optional<Node> Parent() const;
@@ -80,30 +78,34 @@ public:
 	[[nodiscard]] std::optional<Node> NextNode() const;
 	[[nodiscard]] std::optional<Node> PrevNode() const;
 
+	[[nodiscard]] lxq::NodeType GetNodeType() const noexcept { return lxq::dom::nodeType(node_); }
+#ifdef LXQ_BACKEND_LIBXML2
 	[[nodiscard]] std::optional<xmlElementType> NodeType() const noexcept;
-	[[nodiscard]] bool IsElement() const noexcept { return node_ != nullptr && node_->type == XML_ELEMENT_NODE; }
-	[[nodiscard]] bool IsText() const noexcept { return node_ != nullptr && node_->type == XML_TEXT_NODE; }
-	[[nodiscard]] bool IsComment() const noexcept { return node_ != nullptr && node_->type == XML_COMMENT_NODE; }
-	[[nodiscard]] bool IsCData() const noexcept { return node_ != nullptr && node_->type == XML_CDATA_SECTION_NODE; }
+#endif
+	[[nodiscard]] bool IsElement() const noexcept { return lxq::dom::nodeType(node_) == lxq::NodeType::Element; }
+	[[nodiscard]] bool IsText() const noexcept { return lxq::dom::nodeType(node_) == lxq::NodeType::Text; }
+	[[nodiscard]] bool IsComment() const noexcept { return lxq::dom::nodeType(node_) == lxq::NodeType::Comment; }
+	[[nodiscard]] bool IsCData() const noexcept { return lxq::dom::nodeType(node_) == lxq::NodeType::CData; }
 	[[nodiscard]] bool IsDocument() const noexcept
 	{
-		return node_ != nullptr && (node_->type == XML_DOCUMENT_NODE || node_->type == XML_HTML_DOCUMENT_NODE);
+		const lxq::NodeType t = lxq::dom::nodeType(node_);
+		return t == lxq::NodeType::Document || t == lxq::NodeType::HtmlDocument;
 	}
 	[[nodiscard]] bool IsEmpty() const { return NodeIsEmpty(node_); }
 
 	[[nodiscard]] friend bool operator==(const Node &a, const Node &b) noexcept { return a.node_ == b.node_; }
 	[[nodiscard]] friend bool operator!=(const Node &a, const Node &b) noexcept { return a.node_ != b.node_; }
-	[[nodiscard]] friend bool operator==(const Node &a, xmlNodePtr b) noexcept { return a.node_ == b; }
-	[[nodiscard]] friend bool operator!=(const Node &a, xmlNodePtr b) noexcept { return a.node_ != b; }
-	[[nodiscard]] friend bool operator==(xmlNodePtr a, const Node &b) noexcept { return a == b.node_; }
-	[[nodiscard]] friend bool operator!=(xmlNodePtr a, const Node &b) noexcept { return a != b.node_; }
+	[[nodiscard]] friend bool operator==(const Node &a, lxq::NativeNodePtr b) noexcept { return a.node_ == b; }
+	[[nodiscard]] friend bool operator!=(const Node &a, lxq::NativeNodePtr b) noexcept { return a.node_ != b; }
+	[[nodiscard]] friend bool operator==(lxq::NativeNodePtr a, const Node &b) noexcept { return a == b.node_; }
+	[[nodiscard]] friend bool operator!=(lxq::NativeNodePtr a, const Node &b) noexcept { return a != b.node_; }
 
-	[[nodiscard]] operator xmlNodePtr() const noexcept
+	[[nodiscard]] operator lxq::NativeNodePtr() const noexcept
 	{
 		return node_;
 	}
 
-	[[nodiscard]] xmlNodePtr operator()() const noexcept
+	[[nodiscard]] lxq::NativeNodePtr operator()() const noexcept
 	{
 		return node_;
 	}
@@ -113,11 +115,11 @@ public:
 		return node_ != nullptr;
 	}
 
-	[[nodiscard]] xmlNodePtr getRaw() const noexcept
+	[[nodiscard]] lxq::NativeNodePtr getRaw() const noexcept
 	{
 		return node_;
 	}
 
 protected:
-	xmlNodePtr node_;
+	lxq::NativeNodePtr node_;
 };

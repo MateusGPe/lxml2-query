@@ -36,6 +36,12 @@ option(LXML2_QUERY_XPATH3 "Build XPath 3.1 module" ON)
 option(LXML2_QUERY_PUBLIC_XPATH_DEPS "Link XPath third-party dependencies publicly" OFF)
 option(LXML2_QUERY_CSS_RE2 "Use RE2 instead of std::regex in CSS selectors" OFF)
 option(LXML2_QUERY_HTML5 "Use lexbor HTML5 parser backend in Document::parse/parseMemory" OFF)
+set(LXML2_QUERY_BACKEND "LIBXML2" CACHE STRING "DOM parser backend: LIBXML2 or LEXBOR")
+set_property(CACHE LXML2_QUERY_BACKEND PROPERTY STRINGS LIBXML2 LEXBOR)
+string(TOUPPER "${LXML2_QUERY_BACKEND}" LXML2_QUERY_BACKEND)
+if(NOT LXML2_QUERY_BACKEND STREQUAL "LIBXML2" AND NOT LXML2_QUERY_BACKEND STREQUAL "LEXBOR")
+  message(FATAL_ERROR "Invalid LXML2_QUERY_BACKEND='${LXML2_QUERY_BACKEND}'. Expected LIBXML2 or LEXBOR.")
+endif()
 
 set(LXQ_SOURCES
   ${PROJECT_SOURCE_DIR}/Document.cpp
@@ -71,20 +77,25 @@ if(LXML2_QUERY_XPATH3)
     ${PROJECT_SOURCE_DIR}/xpath/XPathFunctionsCollections.cpp)
 endif()
 
-if(LXML2_QUERY_HTML5)
+if(LXML2_QUERY_HTML5 AND LXML2_QUERY_BACKEND STREQUAL "LIBXML2")
   list(APPEND LXQ_SOURCES
     ${PROJECT_SOURCE_DIR}/Html5Parser.cpp)
 endif()
 
 add_library(${PROJECT_NAME} ${LXQ_SOURCES})
 
+if(LXML2_QUERY_BACKEND STREQUAL "LEXBOR")
+  target_compile_definitions(${PROJECT_NAME} PUBLIC LXQ_BACKEND_LEXBOR)
+else()
+  target_compile_definitions(${PROJECT_NAME} PUBLIC LXQ_BACKEND_LIBXML2)
+endif()
 if(LXML2_QUERY_XPATH3)
   target_compile_definitions(${PROJECT_NAME} PUBLIC LXQ_HAS_XPATH3)
 endif()
 if(LXML2_QUERY_CSS_RE2)
   target_compile_definitions(${PROJECT_NAME} PUBLIC LXQ_CSS_USE_RE2)
 endif()
-if(LXML2_QUERY_HTML5)
+if(LXML2_QUERY_HTML5 AND LXML2_QUERY_BACKEND STREQUAL "LIBXML2")
   target_compile_definitions(${PROJECT_NAME} PUBLIC LXQ_HAS_HTML5)
 endif()
 
@@ -140,6 +151,9 @@ target_include_directories(${PROJECT_NAME}
 
 set(LXQ_PUBLIC_HEADERS
     "${PROJECT_INCLUDE_DIR}/Platform.h"
+    "${PROJECT_INCLUDE_DIR}/DomBackend.h"
+    "${PROJECT_INCLUDE_DIR}/backend/DomLibXml2.h"
+    "${PROJECT_INCLUDE_DIR}/backend/DomLexbor.h"
     "${PROJECT_INCLUDE_DIR}/Document.h"
     "${PROJECT_INCLUDE_DIR}/Exceptions.h"
     "${PROJECT_INCLUDE_DIR}/Helpers.h"
@@ -204,42 +218,44 @@ else()
   string(APPEND CMAKE_CXX_FLAGS " -w")
 endif()
 
-set(LXQ_FETCH_LIBXML2 "AUTO" CACHE STRING
-  "Whether to fetch libxml2 from source: AUTO (fallback if not found), ON (always fetch), OFF (require system)")
-set_property(CACHE LXQ_FETCH_LIBXML2 PROPERTY STRINGS AUTO ON OFF)
+if(LXML2_QUERY_BACKEND STREQUAL "LIBXML2")
+  set(LXQ_FETCH_LIBXML2 "AUTO" CACHE STRING
+    "Whether to fetch libxml2 from source: AUTO (fallback if not found), ON (always fetch), OFF (require system)")
+  set_property(CACHE LXQ_FETCH_LIBXML2 PROPERTY STRINGS AUTO ON OFF)
 
-if(LXQ_FETCH_LIBXML2 STREQUAL "OFF")
-  find_package(LibXml2 REQUIRED)
-else()
-  if(LXQ_FETCH_LIBXML2 STREQUAL "AUTO" AND NOT CPM_DOWNLOAD_ALL AND NOT CPM_DOWNLOAD_LibXml2)
-    find_package(LibXml2 QUIET)
+  if(LXQ_FETCH_LIBXML2 STREQUAL "OFF")
+    find_package(LibXml2 REQUIRED)
+  else()
+    if(LXQ_FETCH_LIBXML2 STREQUAL "AUTO" AND NOT CPM_DOWNLOAD_ALL AND NOT CPM_DOWNLOAD_LibXml2)
+      find_package(LibXml2 QUIET)
+    endif()
+
+    if(NOT LibXml2_FOUND)
+      message(STATUS "lxml2-query: LibXml2 not found on system; fetching GNOME/libxml2 via CPM")
+      CPMAddPackage(
+        NAME LibXml2
+        GITHUB_REPOSITORY GNOME/libxml2
+        GIT_TAG v2.13.9
+        GIT_SHALLOW TRUE
+        SYSTEM ON
+        OPTIONS
+          "BUILD_SHARED_LIBS OFF"
+          "LIBXML2_WITH_ICONV OFF"
+          "LIBXML2_WITH_ICU OFF"
+          "LIBXML2_WITH_LZMA OFF"
+          "LIBXML2_WITH_ZLIB OFF"
+          "LIBXML2_WITH_MODULES OFF"
+          "LIBXML2_WITH_PYTHON OFF"
+          "LIBXML2_WITH_PROGRAMS OFF"
+          "LIBXML2_WITH_TESTS OFF")
+    endif()
   endif()
 
-  if(NOT LibXml2_FOUND)
-    message(STATUS "lxml2-query: LibXml2 not found on system; fetching GNOME/libxml2 via CPM")
-    CPMAddPackage(
-      NAME LibXml2
-      GITHUB_REPOSITORY GNOME/libxml2
-      GIT_TAG v2.13.9
-      GIT_SHALLOW TRUE
-      SYSTEM ON
-      OPTIONS
-        "BUILD_SHARED_LIBS OFF"
-        "LIBXML2_WITH_ICONV OFF"
-        "LIBXML2_WITH_ICU OFF"
-        "LIBXML2_WITH_LZMA OFF"
-        "LIBXML2_WITH_ZLIB OFF"
-        "LIBXML2_WITH_MODULES OFF"
-        "LIBXML2_WITH_PYTHON OFF"
-        "LIBXML2_WITH_PROGRAMS OFF"
-        "LIBXML2_WITH_TESTS OFF")
+  if(TARGET LibXml2::LibXml2)
+    target_link_libraries(${PROJECT_NAME} PUBLIC LibXml2::LibXml2)
+  elseif(TARGET LibXml2)
+    target_link_libraries(${PROJECT_NAME} PUBLIC LibXml2)
   endif()
-endif()
-
-if(TARGET LibXml2::LibXml2)
-  target_link_libraries(${PROJECT_NAME} PUBLIC LibXml2::LibXml2)
-elseif(TARGET LibXml2)
-  target_link_libraries(${PROJECT_NAME} PUBLIC LibXml2)
 endif()
 
 set(LXQ_XPATH_DEP_LINK PRIVATE)
@@ -309,29 +325,45 @@ if(LXML2_QUERY_XPATH3 OR LXML2_QUERY_CSS_RE2)
   endif()
 endif()
 
-if(LXML2_QUERY_HTML5)
-  find_package(lexbor QUIET)
-  if(NOT TARGET lexbor::lexbor_static AND NOT TARGET lexbor_static AND NOT TARGET lexbor)
-    CPMAddPackage(
-      NAME lexbor
-      GITHUB_REPOSITORY lexbor/lexbor
-      GIT_TAG v2.4.0
-      GIT_SHALLOW TRUE
-      OPTIONS
-        "LEXBOR_BUILD_SHARED OFF"
-        "LEXBOR_BUILD_STATIC ON"
-        "LEXBOR_BUILD_TESTS OFF"
-        "LEXBOR_BUILD_EXAMPLES OFF"
-    )
+if(LXML2_QUERY_BACKEND STREQUAL "LEXBOR" OR (LXML2_QUERY_HTML5 AND LXML2_QUERY_BACKEND STREQUAL "LIBXML2"))
+  set(LXQ_LEXBOR_LINK PRIVATE)
+  if(LXML2_QUERY_BACKEND STREQUAL "LEXBOR")
+    set(LXQ_LEXBOR_LINK PUBLIC)
+  endif()
+  set(LXQ_FETCH_LEXBOR "AUTO" CACHE STRING
+    "Whether to fetch lexbor from source: AUTO (fallback if not found), ON (always fetch), OFF (require system)")
+  set_property(CACHE LXQ_FETCH_LEXBOR PROPERTY STRINGS AUTO ON OFF)
+
+  if(LXQ_FETCH_LEXBOR STREQUAL "OFF")
+    find_package(lexbor REQUIRED)
+  else()
+    if(LXQ_FETCH_LEXBOR STREQUAL "AUTO" AND NOT CPM_DOWNLOAD_ALL AND NOT CPM_DOWNLOAD_lexbor)
+      find_package(lexbor QUIET)
+    endif()
+
+    if(NOT TARGET lexbor::lexbor_static AND NOT TARGET lexbor_static AND NOT TARGET lexbor)
+      message(STATUS "lxml2-query: lexbor not found on system; fetching lexbor/lexbor via CPM")
+      CPMAddPackage(
+        NAME lexbor
+        GITHUB_REPOSITORY lexbor/lexbor
+        GIT_TAG v2.4.0
+        GIT_SHALLOW TRUE
+        OPTIONS
+          "LEXBOR_BUILD_SHARED OFF"
+          "LEXBOR_BUILD_STATIC ON"
+          "LEXBOR_BUILD_TESTS OFF"
+          "LEXBOR_BUILD_EXAMPLES OFF"
+      )
+    endif()
   endif()
   if(TARGET lexbor_static)
-    target_link_libraries(${PROJECT_NAME} PRIVATE lexbor_static)
-    target_compile_definitions(${PROJECT_NAME} PRIVATE LEXBOR_STATIC)
+    target_link_libraries(${PROJECT_NAME} ${LXQ_LEXBOR_LINK} lexbor_static)
+    target_compile_definitions(${PROJECT_NAME} ${LXQ_LEXBOR_LINK} LEXBOR_STATIC)
   elseif(TARGET lexbor::lexbor_static)
-    target_link_libraries(${PROJECT_NAME} PRIVATE lexbor::lexbor_static)
-    target_compile_definitions(${PROJECT_NAME} PRIVATE LEXBOR_STATIC)
+    target_link_libraries(${PROJECT_NAME} ${LXQ_LEXBOR_LINK} lexbor::lexbor_static)
+    target_compile_definitions(${PROJECT_NAME} ${LXQ_LEXBOR_LINK} LEXBOR_STATIC)
   elseif(TARGET lexbor)
-    target_link_libraries(${PROJECT_NAME} PRIVATE lexbor)
+    target_link_libraries(${PROJECT_NAME} ${LXQ_LEXBOR_LINK} lexbor)
   endif()
 endif()
 

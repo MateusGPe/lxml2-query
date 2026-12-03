@@ -1,9 +1,8 @@
 #pragma once
 
 #include "Platform.h"
+#include "DomBackend.h"
 #include "Exceptions.h"
-
-#include <libxml/tree.h>
 
 #include <cstdint>
 #include <functional>
@@ -399,14 +398,21 @@ struct LXQ_API NodeHandle
     };
 
     Kind kind{Kind::Invalid};
-    xmlNodePtr node{nullptr};
-    xmlAttrPtr attr{nullptr};
+    lxq::NativeNodePtr node{nullptr};
+    lxq::NativeAttrPtr attr{nullptr};
+#ifdef LXQ_BACKEND_LIBXML2
     xmlNsPtr ns{nullptr};
+#endif
 
-    [[nodiscard]] static NodeHandle fromNode(xmlNodePtr n) noexcept;
-    [[nodiscard]] static NodeHandle fromDoc(xmlDocPtr d) noexcept;
-    [[nodiscard]] static NodeHandle fromAttr(xmlAttrPtr a) noexcept;
+    [[nodiscard]] static NodeHandle fromNativeNode(lxq::NativeNodePtr n) noexcept;
+    [[nodiscard]] static NodeHandle fromNativeDoc(lxq::NativeDocPtr d) noexcept;
+    [[nodiscard]] static NodeHandle fromNativeAttr(lxq::NativeAttrPtr a) noexcept;
+#ifdef LXQ_BACKEND_LIBXML2
+    [[nodiscard]] static NodeHandle fromNode(xmlNodePtr n) noexcept { return fromNativeNode(n); }
+    [[nodiscard]] static NodeHandle fromDoc(xmlDocPtr d) noexcept { return fromNativeDoc(d); }
+    [[nodiscard]] static NodeHandle fromAttr(xmlAttrPtr a) noexcept { return fromNativeAttr(a); }
     [[nodiscard]] static NodeHandle fromNs(xmlNsPtr n, xmlNodePtr owner) noexcept;
+#endif
 
     [[nodiscard]] bool isValid() const noexcept { return kind != Kind::Invalid; }
     [[nodiscard]] bool isElement() const noexcept { return kind == Kind::Element && node != nullptr; }
@@ -418,7 +424,7 @@ struct LXQ_API NodeHandle
     [[nodiscard]] std::string nodeName() const;
     [[nodiscard]] std::string stringValue() const;
 
-    [[nodiscard]] xmlDocPtr ownerDocument() const noexcept;
+    [[nodiscard]] lxq::NativeDocPtr ownerDocument() const noexcept;
     [[nodiscard]] NodeHandle parent() const noexcept;
 
     [[nodiscard]] bool operator==(const NodeHandle &other) const noexcept;

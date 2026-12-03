@@ -85,7 +85,7 @@ TEST(ResourceLimitsAuditTest, XPathLengthParserDepthEvalDepthAndOpLimit)
     }
 
     Document doc;
-    ASSERT_TRUE(doc.parseXmlMemory("<root/>"));
+    ASSERT_TRUE(doc.parseMemory("<root/>"));
 
     // XPathContext::MAX_OPS (1,000,000) via range expression
     try
@@ -134,7 +134,11 @@ TEST(ResourceLimitsAuditTest, DeepDomTreeDepthGuard)
         xml += "</div>";
 
     Document doc;
+#ifdef LXQ_BACKEND_LEXBOR
+    ASSERT_TRUE(doc.parseMemory(xml));
+#else
     ASSERT_TRUE(doc.parseXmlMemory(xml));
+#endif
 
     auto cssRes = doc.Find("span#leaf");
     ASSERT_EQ(cssRes.size(), 1u);

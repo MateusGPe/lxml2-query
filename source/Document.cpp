@@ -12,12 +12,12 @@
 namespace
 {
 template <typename DocPtr>
-bool finalizeDocument(DocPtr &htmldoc, xmlNodePtr &root, xmlDocPtr rawDoc) noexcept
+bool finalizeDocument(DocPtr &htmldoc, lxq::NativeNodePtr &root, lxq::NativeDocPtr rawDoc) noexcept
 {
 	htmldoc.reset(rawDoc);
 	if (htmldoc)
 	{
-		root = xmlDocGetRootElement(htmldoc.get());
+		root = lxq::dom::docRoot(htmldoc.get());
 		if (root)
 		{
 			return true;
@@ -34,10 +34,7 @@ bool Document::parse(std::string_view input)
 #ifdef LXQ_HAS_HTML5
 	return finalizeDocument(htmldoc_, root_, lxml2::parseHtml5FileToXmlDoc(input));
 #else
-	std::string filename(input);
-	return finalizeDocument(htmldoc_, root_,
-							htmlReadFile(filename.c_str(), "UTF-8",
-										 HTML_PARSE_NOBLANKS | HTML_PARSE_COMPACT | HTML_PARSE_NOERROR | HTML_PARSE_NOWARNING | HTML_PARSE_NONET));
+	return finalizeDocument(htmldoc_, root_, lxq::dom::parseHtmlFile(input));
 #endif
 }
 
@@ -51,18 +48,13 @@ bool Document::parseMemory(std::string_view input)
 #ifdef LXQ_HAS_HTML5
 	return finalizeDocument(htmldoc_, root_, lxml2::parseHtml5MemoryToXmlDoc(input));
 #else
-	return finalizeDocument(htmldoc_, root_,
-							htmlReadMemory(input.data(), static_cast<int>(input.length()), nullptr, "UTF-8",
-										   HTML_PARSE_NOBLANKS | HTML_PARSE_COMPACT | HTML_PARSE_NOERROR | HTML_PARSE_NOWARNING | HTML_PARSE_NONET));
+	return finalizeDocument(htmldoc_, root_, lxq::dom::parseHtmlMemory(input));
 #endif
 }
 
 bool Document::parseXml(std::string_view input)
 {
-	std::string filename(input);
-	return finalizeDocument(htmldoc_, root_,
-							xmlReadFile(filename.c_str(), "UTF-8",
-										XML_PARSE_NOBLANKS | XML_PARSE_COMPACT | XML_PARSE_NOERROR | XML_PARSE_NOWARNING | XML_PARSE_NONET | XML_PARSE_NODICT));
+	return finalizeDocument(htmldoc_, root_, lxq::dom::parseXmlFile(input));
 }
 
 bool Document::parseXmlMemory(std::string_view input)
@@ -72,9 +64,7 @@ bool Document::parseXmlMemory(std::string_view input)
 		return false;
 	}
 
-	return finalizeDocument(htmldoc_, root_,
-							xmlReadMemory(input.data(), static_cast<int>(input.length()), nullptr, "UTF-8",
-										  XML_PARSE_NOBLANKS | XML_PARSE_COMPACT | XML_PARSE_NOERROR | XML_PARSE_NOWARNING | XML_PARSE_NONET | XML_PARSE_NODICT));
+	return finalizeDocument(htmldoc_, root_, lxq::dom::parseXmlMemory(input));
 }
 
 QueryResult Document::Find(std::string_view strsel) const
@@ -111,7 +101,7 @@ lxml2::xpath::XdmValue Document::EvaluateXPath(const lxml2::xpath::XPathExprPtr 
 	{
 		throw lxml2::XPathException("XPath expression is null", "XPTY0004");
 	}
-	lxml2::xpath::XPathContext ctx(lxml2::xpath::NodeHandle::fromDoc(htmldoc_.get()));
+	lxml2::xpath::XPathContext ctx(lxml2::xpath::NodeHandle::fromNativeDoc(htmldoc_.get()));
 	return expr->evaluate(ctx);
 }
 

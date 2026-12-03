@@ -177,12 +177,14 @@ namespace lxml2query
         EXPECT_EQ(htmlDoc.Find("div[data-k='val']").size(), 0u);
         EXPECT_EQ(htmlDoc.Find("div[data-k='val' i]").size(), 1u);
 
+#ifdef LXQ_BACKEND_LIBXML2
         Document xmlDoc;
         ASSERT_TRUE(xmlDoc.parseXmlMemory("<Root><Item Code='AbC'/></Root>"));
         EXPECT_EQ(xmlDoc.Find("item[code='AbC']").size(), 1u);
         EXPECT_EQ(xmlDoc.Find("item").size(), 1u);
         EXPECT_EQ(xmlDoc.Find("item[code='abc' i]").size(), 1u);
         EXPECT_EQ(xmlDoc.Find("item[code='abc' s]").size(), 0u);
+#endif
     }
 
     TEST(CssEdgeCasesTest, HasRelativeSiblingCombinators)

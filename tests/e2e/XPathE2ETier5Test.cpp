@@ -61,6 +61,7 @@ TEST(XPathE2ETier5Test, Re2RejectsInvalidPatternsAndFlags)
 
 TEST(XPathE2ETier5Test, FindXPathStrictlyRejectsAllNonElementItems)
 {
+    LXQ_SKIP_XML_ON_LEXBOR();
     Document doc = parseXmlDoc("<?pi x?><r a=\"1\" xmlns:p=\"urn:p\"><!--c-->text<el/></r>");
     expectFindXPathTypeError(doc, "/");
     expectFindXPathTypeError(doc, "/r/@a");
@@ -92,14 +93,15 @@ TEST(XPathE2ETier5Test, ImmutableClosuresMapsAndArraysAreLeakFree)
 
 TEST(XPathE2ETier5Test, CrossDocumentSortAndDeduplicateMaintainsStrictWeakOrder)
 {
+    LXQ_SKIP_XML_ON_LEXBOR();
     Document d1 = parseXmlDoc("<r><a/><b/></r>");
     Document d2 = parseXmlDoc("<r><c/><d/></r>");
     Document d3 = parseHtmlDoc("<div><p/></div>");
 
-    lxml2::xpath::XPathContext ctx(lxml2::xpath::NodeHandle::fromDoc(d1.getDoc()));
-    ctx.setVariable("d1", lxml2::xpath::XdmValue::fromNode(lxml2::xpath::NodeHandle::fromDoc(d1.getDoc())));
-    ctx.setVariable("d2", lxml2::xpath::XdmValue::fromNode(lxml2::xpath::NodeHandle::fromDoc(d2.getDoc())));
-    ctx.setVariable("d3", lxml2::xpath::XdmValue::fromNode(lxml2::xpath::NodeHandle::fromDoc(d3.getDoc())));
+    lxml2::xpath::XPathContext ctx(lxml2::xpath::NodeHandle::fromNativeDoc(d1.getNativeDoc()));
+    ctx.setVariable("d1", lxml2::xpath::XdmValue::fromNode(lxml2::xpath::NodeHandle::fromNativeDoc(d1.getNativeDoc())));
+    ctx.setVariable("d2", lxml2::xpath::XdmValue::fromNode(lxml2::xpath::NodeHandle::fromNativeDoc(d2.getNativeDoc())));
+    ctx.setVariable("d3", lxml2::xpath::XdmValue::fromNode(lxml2::xpath::NodeHandle::fromNativeDoc(d3.getNativeDoc())));
 
     expectInteger(
         d1,

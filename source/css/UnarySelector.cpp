@@ -1,24 +1,24 @@
 #include "css/UnarySelector.h"
 
-static inline bool hasDescendantMatch(xmlNodePtr node, const SelectorPtr &selector, xmlNodePtr scope)
+static inline bool hasDescendantMatch(lxq::NativeNodePtr node, const SelectorPtr &selector, lxq::NativeNodePtr scope)
 {
-	if (node == nullptr || node->type != XML_ELEMENT_NODE || !selector)
+	if (node == nullptr || lxq::dom::nodeType(node) != lxq::NodeType::Element || !selector)
 	{
 		return false;
 	}
 
-	std::vector<xmlNodePtr> stack;
+	std::vector<lxq::NativeNodePtr> stack;
 	stack.reserve(256);
 	stack.push_back(node);
 
 	while (!stack.empty())
 	{
-		xmlNodePtr current = stack.back();
+		lxq::NativeNodePtr current = stack.back();
 		stack.pop_back();
 
-		for (xmlNodePtr child = current->children; child != nullptr; child = child->next)
+		for (lxq::NativeNodePtr child = lxq::dom::firstChild(current); child != nullptr; child = lxq::dom::nextSibling(child))
 		{
-			if (child->type != XML_ELEMENT_NODE)
+			if (lxq::dom::nodeType(child) != lxq::NodeType::Element)
 			{
 				continue;
 			}
@@ -35,16 +35,16 @@ static inline bool hasDescendantMatch(xmlNodePtr node, const SelectorPtr &select
 	return false;
 }
 
-static inline bool hasChildMatch(xmlNodePtr node, const SelectorPtr &selector, xmlNodePtr scope)
+static inline bool hasChildMatch(lxq::NativeNodePtr node, const SelectorPtr &selector, lxq::NativeNodePtr scope)
 {
-	if (node == nullptr || node->type != XML_ELEMENT_NODE || !selector)
+	if (node == nullptr || lxq::dom::nodeType(node) != lxq::NodeType::Element || !selector)
 	{
 		return false;
 	}
 
-	for (xmlNodePtr child = node->children; child != nullptr; child = child->next)
+	for (lxq::NativeNodePtr child = lxq::dom::firstChild(node); child != nullptr; child = lxq::dom::nextSibling(child))
 	{
-		if (child->type != XML_ELEMENT_NODE)
+		if (lxq::dom::nodeType(child) != lxq::NodeType::Element)
 		{
 			continue;
 		}
@@ -56,16 +56,16 @@ static inline bool hasChildMatch(xmlNodePtr node, const SelectorPtr &selector, x
 	return false;
 }
 
-static inline bool hasFollowingMatch(xmlNodePtr node, const SelectorPtr &selector, xmlNodePtr scope)
+static inline bool hasFollowingMatch(lxq::NativeNodePtr node, const SelectorPtr &selector, lxq::NativeNodePtr scope)
 {
-	if (node == nullptr || node->type != XML_ELEMENT_NODE || !selector)
+	if (node == nullptr || lxq::dom::nodeType(node) != lxq::NodeType::Element || !selector)
 	{
 		return false;
 	}
 
-	for (xmlNodePtr sib = node->next; sib != nullptr; sib = sib->next)
+	for (lxq::NativeNodePtr sib = lxq::dom::nextSibling(node); sib != nullptr; sib = lxq::dom::nextSibling(sib))
 	{
-		if (sib->type != XML_ELEMENT_NODE)
+		if (lxq::dom::nodeType(sib) != lxq::NodeType::Element)
 		{
 			continue;
 		}
@@ -77,14 +77,14 @@ static inline bool hasFollowingMatch(xmlNodePtr node, const SelectorPtr &selecto
 	return false;
 }
 
-bool UnarySelector::matches(xmlNodePtr node) const
+bool UnarySelector::matches(lxq::NativeNodePtr node) const
 {
 	return matches(node, nullptr);
 }
 
-bool UnarySelector::matches(xmlNodePtr node, xmlNodePtr scope) const
+bool UnarySelector::matches(lxq::NativeNodePtr node, lxq::NativeNodePtr scope) const
 {
-	if (!node || node->type != XML_ELEMENT_NODE)
+	if (!node || lxq::dom::nodeType(node) != lxq::NodeType::Element)
 	{
 		return false;
 	}
@@ -97,7 +97,7 @@ bool UnarySelector::matches(xmlNodePtr node, xmlNodePtr scope) const
 	case Operator::Where:
 		return selector_ ? selector_->matches(node, scope) : false;
 	case Operator::HasDescendant:
-		if (!selector_ || node->children == nullptr)
+		if (!selector_ || lxq::dom::firstChild(node) == nullptr)
 		{
 			return false;
 		}
@@ -120,7 +120,7 @@ bool UnarySelector::matches(xmlNodePtr node, xmlNodePtr scope) const
 			}
 			else
 			{
-				if (node->children != nullptr && hasDescendantMatch(node, branch.selector, node))
+				if (lxq::dom::firstChild(node) != nullptr && hasDescendantMatch(node, branch.selector, node))
 				{
 					return true;
 				}

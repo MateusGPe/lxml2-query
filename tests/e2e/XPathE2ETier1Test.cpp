@@ -104,6 +104,7 @@ TEST(XPathE2ETier1Test, G2_T1_07_FunctionTypeVariance)
 
 TEST(XPathE2ETier1Test, G3_T1_01_All13AxesTraversal)
 {
+    LXQ_SKIP_XML_ON_LEXBOR();
     Document doc = parseXmlDoc("<r><a><b id=\"1\"/></a><c/><d><e/></d></r>");
     expectStrings(doc, "//b/ancestor::* ! name()", {"r", "a"});
     expectStrings(doc, "//b/ancestor-or-self::* ! name()", {"r", "a", "b"});
@@ -121,6 +122,7 @@ TEST(XPathE2ETier1Test, G3_T1_01_All13AxesTraversal)
 
 TEST(XPathE2ETier1Test, G3_T1_02_InheritedNamespaceAndImplicitXml)
 {
+    LXQ_SKIP_XML_ON_LEXBOR();
     Document doc = parseXmlDoc("<r xmlns:a=\"urn:a\"><c xmlns:b=\"urn:b\"/></r>");
     expectString(doc, "string(/r/c/namespace::a)", "urn:a");
     expectString(doc, "string(/r/c/namespace::b)", "urn:b");
@@ -129,6 +131,7 @@ TEST(XPathE2ETier1Test, G3_T1_02_InheritedNamespaceAndImplicitXml)
 
 TEST(XPathE2ETier1Test, G3_T1_04_HtmlCaseInsensitiveVsXmlCaseSensitive)
 {
+    LXQ_SKIP_XML_ON_LEXBOR();
     Document htmlDoc = parseHtmlDoc("<DIV Class=\"hero\"><Span DATA-X=\"1\">hi</Span></DIV>");
     expectString(htmlDoc, "string(//div/span/@data-x)", "1");
     expectString(htmlDoc, "string(//Q{}SPAN)", "hi");
@@ -140,6 +143,7 @@ TEST(XPathE2ETier1Test, G3_T1_04_HtmlCaseInsensitiveVsXmlCaseSensitive)
 
 TEST(XPathE2ETier1Test, G3_T1_05_EQNameWildcardAndPrefixWildcard)
 {
+    LXQ_SKIP_XML_ON_LEXBOR();
     Document doc = parseXmlDoc("<r xmlns:x=\"urn:x\"><x:a/><x:b/><y/></r>");
     expectStrings(doc, "//Q{urn:x}* ! local-name()", {"a", "b"});
     expectStrings(doc, "//*:a ! name()", {"x:a"});
@@ -147,6 +151,7 @@ TEST(XPathE2ETier1Test, G3_T1_05_EQNameWildcardAndPrefixWildcard)
 
 TEST(XPathE2ETier1Test, G3_T1_06_ProcessingInstructionTargetKindTest)
 {
+    LXQ_SKIP_XML_ON_LEXBOR();
     Document doc = parseXmlDoc("<r><?php echo 1;?><?xml-stylesheet href=\"a.css\"?></r>");
     expectInteger(doc, "count(//processing-instruction('php'))", 1);
     expectString(doc, "string(//processing-instruction(xml-stylesheet))", "href=\"a.css\"");
@@ -154,6 +159,7 @@ TEST(XPathE2ETier1Test, G3_T1_06_ProcessingInstructionTargetKindTest)
 
 TEST(XPathE2ETier1Test, G3_T1_07_DocumentNodeElementWithCommentsAndPIs)
 {
+    LXQ_SKIP_XML_ON_LEXBOR();
     Document doc = parseXmlDoc("<?pi x?>\n<!--c-->\n<root><child/></root>\n<!--end-->");
     expectInteger(doc, "count(/self::document-node(element(root)))", 1);
     expectTrue(doc, "/ instance of document-node(element(root))");
@@ -161,6 +167,7 @@ TEST(XPathE2ETier1Test, G3_T1_07_DocumentNodeElementWithCommentsAndPIs)
 
 TEST(XPathE2ETier1Test, G3_T1_08_DocumentOrderHierarchy)
 {
+    LXQ_SKIP_XML_ON_LEXBOR();
     Document doc = parseXmlDoc("<r xmlns:p=\"urn:p\" a=\"1\"><child/></r>");
     expectBooleans(
         doc,
@@ -213,6 +220,7 @@ TEST(XPathE2ETier1Test, G4_T1_07_PlaceholderPartialApplication)
 
 TEST(XPathE2ETier1Test, G4_T1_08_NestedCommentsEQNamesKeywordStepsAndSlashAnd)
 {
+    LXQ_SKIP_XML_ON_LEXBOR();
     Document doc = parseXmlDoc("<root><if><for>ok</for></if></root>");
     expectString(
         doc,
@@ -249,12 +257,14 @@ TEST(XPathE2ETier1Test, G5_T1_03_XSFloatSinglePrecisionRounding)
 
 TEST(XPathE2ETier1Test, G5_T1_04_UntypedAtomicGeneralVsValueComparison)
 {
+    LXQ_SKIP_XML_ON_LEXBOR();
     Document doc = parseXmlDoc("<r><n>01</n><s>01</s></r>");
     expectBooleans(doc, "(/r/n = 1, /r/n eq '01', /r/n = 1.0)", {true, true, true});
 }
 
 TEST(XPathE2ETier1Test, G5_T1_05_ReverseAxisPredicateVsParenthesized)
 {
+    LXQ_SKIP_XML_ON_LEXBOR();
     Document doc = parseXmlDoc("<a><b><c/></b></a>");
     expectStrings(
         doc,
@@ -264,6 +274,7 @@ TEST(XPathE2ETier1Test, G5_T1_05_ReverseAxisPredicateVsParenthesized)
 
 TEST(XPathE2ETier1Test, G5_T1_06_NodeOrderOperatorsIsLtGtWithEmpty)
 {
+    LXQ_SKIP_XML_ON_LEXBOR();
     Document doc = parseXmlDoc("<r><a/><b/></r>");
     expectBooleans(
         doc,
@@ -345,6 +356,7 @@ TEST(XPathE2ETier1Test, G9_T1_02_ParseJsonDuplicatesUseFirstAndUseLast)
 
 TEST(XPathE2ETier1Test, G9_T1_05_XmlToJsonRoundTripAndIndent)
 {
+    LXQ_SKIP_XML_ON_LEXBOR();
     Document doc = parseXmlDoc(
         "<fn:map xmlns:fn=\"http://www.w3.org/2005/xpath-functions\">"
         "  <fn:array key=\"a\">"
@@ -418,6 +430,7 @@ TEST(XPathE2ETier1Test, G10_T1_05_ApplyAndDeepEqual)
 
 TEST(XPathE2ETier1Test, G10_T1_06_GenerateId)
 {
+    LXQ_SKIP_XML_ON_LEXBOR();
     Document doc = parseXmlDoc("<r><item xml:id=\"i1\"/><item xml:id=\"i2\"/></r>");
     expectTrue(doc, "fn:generate-id(/r/item[1]) ne fn:generate-id(/r/item[2])");
     expectTrue(doc, "fn:generate-id(/r/item[1]) castable as xs:NCName");
@@ -611,7 +624,7 @@ TEST(XPathE2ETier1Test, G14_T1_01_HtmlAsciiCaseInsensitiveStringOps)
 {
     constexpr const char *kHtmlCi = "http://www.w3.org/2005/xpath-functions/collation/html-ascii-case-insensitive";
     Document doc = makeStubDoc();
-    lxml2::xpath::XPathContext ctx(lxml2::xpath::NodeHandle::fromDoc(doc.getDoc()));
+    lxml2::xpath::XPathContext ctx(lxml2::xpath::NodeHandle::fromNativeDoc(doc.getNativeDoc()));
     ctx.setVariable("u", lxml2::xpath::XdmValue::fromString(kHtmlCi));
     expectInteger(doc, "fn:compare('Hello', 'hELLO', $u)", ctx, 0);
     expectTrue(doc, "fn:contains('Hello World', 'world', $u)", ctx);
@@ -623,7 +636,7 @@ TEST(XPathE2ETier1Test, G14_T1_02_HtmlAsciiCISubstringBeforeAndAfter)
 {
     constexpr const char *kHtmlCi = "http://www.w3.org/2005/xpath-functions/collation/html-ascii-case-insensitive";
     Document doc = makeStubDoc();
-    lxml2::xpath::XPathContext ctx(lxml2::xpath::NodeHandle::fromDoc(doc.getDoc()));
+    lxml2::xpath::XPathContext ctx(lxml2::xpath::NodeHandle::fromNativeDoc(doc.getNativeDoc()));
     ctx.setVariable("u", lxml2::xpath::XdmValue::fromString(kHtmlCi));
     expectString(doc, "fn:substring-before('Key=Value', 'key=', $u)", ctx, "");
     expectString(doc, "fn:substring-after('Key=Value', 'key=', $u)", ctx, "Value");
@@ -633,7 +646,7 @@ TEST(XPathE2ETier1Test, G14_T1_04_UnicodeCaseFoldDistinctAndIndexOf)
 {
     constexpr const char *kCaseFold = "http://www.w3.org/2010/09/qt-fots-catalog/collation/caseblind";
     Document doc = makeStubDoc();
-    lxml2::xpath::XPathContext ctx(lxml2::xpath::NodeHandle::fromDoc(doc.getDoc()));
+    lxml2::xpath::XPathContext ctx(lxml2::xpath::NodeHandle::fromNativeDoc(doc.getNativeDoc()));
     ctx.setVariable("cf", lxml2::xpath::XdmValue::fromString(kCaseFold));
     expectInteger(doc, "count(fn:distinct-values(('Caf\xC3\xA9', 'caf\xC3\xA9', 'CAF\xC3\x89'), $cf))", ctx, 1);
     expectInteger(doc, "fn:index-of(('alpha', 'Beta'), 'beta', $cf)", ctx, 2);
@@ -652,6 +665,7 @@ TEST(XPathE2ETier1Test, G14_T1_06_DeepEqualWithCollation)
 
 TEST(XPathE2ETier1Test, G15_T1_01_DocumentAndNodeFindXPath)
 {
+    LXQ_SKIP_XML_ON_LEXBOR();
     Document doc = parseXmlDoc("<root><sec id=\"1\"><p>a</p><p>b</p></sec><sec id=\"2\"><p>c</p></sec></root>");
     QueryResult res = doc.FindXPath("//sec[@id='1']/p");
     ASSERT_EQ(res.size(), 2u);
@@ -668,6 +682,7 @@ TEST(XPathE2ETier1Test, G15_T1_01_DocumentAndNodeFindXPath)
 
 TEST(XPathE2ETier1Test, G15_T1_02_XPathExprPtrPrecompilationAndReuse)
 {
+    LXQ_SKIP_XML_ON_LEXBOR();
     auto expr = lxml2::xpath::XPathParser::Create("//item[@active='true']");
     ASSERT_NE(expr, nullptr);
 
@@ -689,13 +704,14 @@ TEST(XPathE2ETier1Test, G15_T1_02_XPathExprPtrPrecompilationAndReuse)
 
 TEST(XPathE2ETier1Test, G15_T1_03_ContextVarsNamespacesAndCustomFunction)
 {
+    LXQ_SKIP_XML_ON_LEXBOR();
     Document doc = parseXmlDoc(
         "<shop xmlns:ns=\"urn:shop\">"
         "<ns:item><ns:price>40</ns:price></ns:item>"
         "<ns:item><ns:price>100</ns:price></ns:item>"
         "</shop>");
 
-    lxml2::xpath::XPathContext ctx(lxml2::xpath::NodeHandle::fromDoc(doc.getDoc()));
+    lxml2::xpath::XPathContext ctx(lxml2::xpath::NodeHandle::fromNativeDoc(doc.getNativeDoc()));
     ctx.setVariable("threshold", lxml2::xpath::XdmValue::fromInteger(50));
     ctx.setNamespace("ns", "urn:shop");
     ctx.registerFunction("local:tax", 1, [](const std::vector<lxml2::xpath::XdmValue> &args, lxml2::xpath::XPathContext &) {
@@ -710,6 +726,7 @@ TEST(XPathE2ETier1Test, G15_T1_03_ContextVarsNamespacesAndCustomFunction)
 
 TEST(XPathE2ETier1Test, G15_T1_04_BaselineSetOpsRangeAndConcat)
 {
+    LXQ_SKIP_XML_ON_LEXBOR();
     Document doc = parseXmlDoc("<r><a k=\"1\"/><b k=\"2\"/><c k=\"3\"/></r>");
     expectStrings(doc, "(/r/* except /r/b)/@k ! string(.)", {"1", "3"});
     expectStrings(doc, "((1 to 3) ! ('n' || .))", {"n1", "n2", "n3"});
@@ -727,6 +744,7 @@ TEST(XPathE2ETier1Test, G15_T1_05_QuantifiersSomeEveryAndIfThenElse)
 
 TEST(XPathE2ETier1Test, G15_T1_06_NodeEvaluateXPathRelativeVsRoot)
 {
+    LXQ_SKIP_XML_ON_LEXBOR();
     Document doc = parseXmlDoc("<root version=\"3\"><mid><leaf>hi</leaf></mid></root>");
     QueryResult leaves = doc.FindXPath("//leaf");
     ASSERT_EQ(leaves.size(), 1u);

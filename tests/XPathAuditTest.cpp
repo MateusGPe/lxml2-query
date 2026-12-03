@@ -53,6 +53,9 @@ std::vector<std::string> collectNames(const lxml2::xpath::XdmValue &val)
 
 TEST(XPathAuditTest, All13AxesAcrossAllNodeKindsAndEmptyContext)
 {
+#ifdef LXQ_BACKEND_LEXBOR
+    GTEST_SKIP() << "XML-only test skipped on lexbor backend";
+#else
     Document doc;
     ASSERT_TRUE(doc.parseXmlMemory(
         "<root xmlns:ns='urn:test'>"
@@ -114,12 +117,13 @@ TEST(XPathAuditTest, All13AxesAcrossAllNodeKindsAndEmptyContext)
     lxml2::xpath::XPathContext emptyCtx;
     expectXPathCodeWithCtx(doc, ".", emptyCtx, "XPDY0002");
     expectXPathCodeWithCtx(doc, "child::a", emptyCtx, "XPDY0002");
+#endif
 }
 
 TEST(XPathAuditTest, ArithmeticComparisonsNodeOrderAndErrorCodes)
 {
     Document doc;
-    ASSERT_TRUE(doc.parseXmlMemory("<root><n v='10'/><n v='20'/><n v='30'/></root>"));
+    ASSERT_TRUE(doc.parseMemory("<root><n v='10'></n><n v='20'></n><n v='30'></n></root>"));
 
     // Arithmetic precedence & operators
     EXPECT_EQ(doc.EvaluateXPath("2 + 3 * 4 - 10 idiv 3 + 7 mod 4")[0].asAtomic().asInteger(), 14);
@@ -161,7 +165,7 @@ TEST(XPathAuditTest, ArithmeticComparisonsNodeOrderAndErrorCodes)
     EXPECT_TRUE(doc.EvaluateXPath("//n[3] >> //n[1]").effectiveBooleanValue());
 
     Document doc2;
-    ASSERT_TRUE(doc2.parseXmlMemory("<other><x/></other>"));
+    ASSERT_TRUE(doc2.parseMemory("<other><x></x></other>"));
     lxml2::xpath::XPathContext crossCtx(doc.EvaluateXPath("//n[1]")[0].asNode());
     crossCtx.setVariable("otherNode", doc2.EvaluateXPath("//x"));
     bool ltCross = doc.EvaluateXPath(". << $otherNode", crossCtx).effectiveBooleanValue();
@@ -178,7 +182,7 @@ TEST(XPathAuditTest, ArithmeticComparisonsNodeOrderAndErrorCodes)
 TEST(XPathAuditTest, XPath31OperatorsFlworTryCatchAndSequenceTypes)
 {
     Document doc;
-    ASSERT_TRUE(doc.parseXmlMemory("<root/>"));
+    ASSERT_TRUE(doc.parseMemory("<root/>"));
 
     // to, ||, =>, !, ? lookup, map{}, array{}/[]
     EXPECT_EQ(doc.EvaluateXPath("string-join((1 to 4) ! string(. * 2), ',')").stringValue(), "2,4,6,8");
@@ -223,7 +227,7 @@ TEST(XPathAuditTest, XPath31OperatorsFlworTryCatchAndSequenceTypes)
 TEST(XPathAuditTest, BuiltinsBoundaryInputsIEEE754RegexJsonUnicode)
 {
     Document doc;
-    ASSERT_TRUE(doc.parseXmlMemory("<root/>"));
+    ASSERT_TRUE(doc.parseMemory("<root/>"));
 
     // Empty sequence () boundaries
     EXPECT_TRUE(doc.EvaluateXPath("empty(())").effectiveBooleanValue());

@@ -1,7 +1,9 @@
 #include "xpath/XPathNodeAdapter.h"
 #include "Helpers.h"
 
+#ifdef LXQ_BACKEND_LIBXML2
 #include <libxml/xpathInternals.h>
+#endif
 
 #include <algorithm>
 
@@ -11,6 +13,7 @@ namespace lxml2::xpath
 namespace
 {
 
+#ifdef LXQ_BACKEND_LIBXML2
 const xmlNs &getImplicitXmlNs() noexcept
 {
     static const xmlNs xmlNamespace = {
@@ -22,30 +25,31 @@ const xmlNs &getImplicitXmlNs() noexcept
         nullptr};
     return xmlNamespace;
 }
+#endif
 
-void collectDescendants(xmlNodePtr parent, std::vector<NodeHandle> &out)
+void collectDescendants(lxq::NativeNodePtr parent, std::vector<NodeHandle> &out)
 {
     if (parent == nullptr)
     {
         return;
     }
-    std::vector<xmlNodePtr> stack;
-    for (xmlNodePtr child = parent->last; child != nullptr; child = child->prev)
+    std::vector<lxq::NativeNodePtr> stack;
+    for (lxq::NativeNodePtr child = lxq::dom::lastChild(parent); child != nullptr; child = lxq::dom::prevSibling(child))
     {
         stack.push_back(child);
     }
     while (!stack.empty())
     {
-        xmlNodePtr cur = stack.back();
+        lxq::NativeNodePtr cur = stack.back();
         stack.pop_back();
-        NodeHandle h = NodeHandle::fromNode(cur);
+        NodeHandle h = NodeHandle::fromNativeNode(cur);
         if (h.isValid())
         {
             out.push_back(h);
         }
-        if (cur->type == XML_ELEMENT_NODE)
+        if (lxq::dom::nodeType(cur) == lxq::NodeType::Element)
         {
-            for (xmlNodePtr child = cur->last; child != nullptr; child = child->prev)
+            for (lxq::NativeNodePtr child = lxq::dom::lastChild(cur); child != nullptr; child = lxq::dom::prevSibling(child))
             {
                 stack.push_back(child);
             }
@@ -53,7 +57,7 @@ void collectDescendants(xmlNodePtr parent, std::vector<NodeHandle> &out)
     }
 }
 
-void collectDescendantsReverse(xmlNodePtr parent, std::vector<NodeHandle> &out)
+void collectDescendantsReverse(lxq::NativeNodePtr parent, std::vector<NodeHandle> &out)
 {
     if (parent == nullptr)
     {
@@ -61,11 +65,11 @@ void collectDescendantsReverse(xmlNodePtr parent, std::vector<NodeHandle> &out)
     }
     struct Frame
     {
-        xmlNodePtr node;
+        lxq::NativeNodePtr node;
         bool expanded;
     };
     std::vector<Frame> stack;
-    for (xmlNodePtr child = parent->children; child != nullptr; child = child->next)
+    for (lxq::NativeNodePtr child = lxq::dom::firstChild(parent); child != nullptr; child = lxq::dom::nextSibling(child))
     {
         stack.push_back({child, false});
     }
@@ -73,9 +77,9 @@ void collectDescendantsReverse(xmlNodePtr parent, std::vector<NodeHandle> &out)
     {
         Frame frame = stack.back();
         stack.pop_back();
-        if (frame.expanded || frame.node->type != XML_ELEMENT_NODE)
+        if (frame.expanded || lxq::dom::nodeType(frame.node) != lxq::NodeType::Element)
         {
-            NodeHandle h = NodeHandle::fromNode(frame.node);
+            NodeHandle h = NodeHandle::fromNativeNode(frame.node);
             if (h.isValid())
             {
                 out.push_back(h);
@@ -84,7 +88,7 @@ void collectDescendantsReverse(xmlNodePtr parent, std::vector<NodeHandle> &out)
         else
         {
             stack.push_back({frame.node, true});
-            for (xmlNodePtr child = frame.node->children; child != nullptr; child = child->next)
+            for (lxq::NativeNodePtr child = lxq::dom::firstChild(frame.node); child != nullptr; child = lxq::dom::nextSibling(child))
             {
                 stack.push_back({child, false});
             }
@@ -92,9 +96,9 @@ void collectDescendantsReverse(xmlNodePtr parent, std::vector<NodeHandle> &out)
     }
 }
 
-bool isAncestor(xmlNodePtr ancestor, xmlNodePtr node) noexcept
+bool isAncestor(lxq::NativeNodePtr ancestor, lxq::NativeNodePtr node) noexcept
 {
-    for (xmlNodePtr cur = node ? node->parent : nullptr; cur != nullptr; cur = cur->parent)
+    for (lxq::NativeNodePtr cur = node ? lxq::dom::parent(node) : nullptr; cur != nullptr; cur = lxq::dom::parent(cur))
     {
         if (cur == ancestor)
         {
@@ -117,17 +121,17 @@ int intraElementRank(const NodeHandle &h) noexcept
     }
 }
 
-xmlNodePtr anchorNode(const NodeHandle &h) noexcept
+lxq::NativeNodePtr anchorNode(const NodeHandle &h) noexcept
 {
     return h.node;
 }
 
-xmlNodePtr rootOf(xmlNodePtr node) noexcept
+lxq::NativeNodePtr rootOf(lxq::NativeNodePtr node) noexcept
 {
-    xmlNodePtr cur = node;
-    while (cur != nullptr && cur->parent != nullptr)
+    lxq::NativeNodePtr cur = node;
+    while (cur != nullptr && lxq::dom::parent(cur) != nullptr)
     {
-        cur = cur->parent;
+        cur = lxq::dom::parent(cur);
     }
     return cur;
 }
@@ -179,14 +183,16 @@ bool matchesKindQName(
     }
     if (axis == Axis::Attribute)
     {
-        return node.namespaceUri().empty();
+        const std::string uri = node.namespaceUri();
+    return uri.empty() || (node.isHtml() && uri == "http://www.w3.org/1999/xhtml");
     }
     auto it = nsBindings.find("");
     if (it != nsBindings.end())
     {
         return node.namespaceUri() == it->second;
     }
-    return node.namespaceUri().empty();
+    const std::string uri = node.namespaceUri();
+    return uri.empty() || (node.isHtml() && uri == "http://www.w3.org/1999/xhtml");
 }
 
 bool matchesTypeAnnotation(std::string_view typeName, bool isAttribute) noexcept
@@ -255,9 +261,9 @@ std::vector<NodeHandle> traverseAxis(const NodeHandle &origin, Axis axis)
     case Axis::Child:
         if (origin.kind == NodeHandle::Kind::Document || origin.kind == NodeHandle::Kind::Element)
         {
-            for (xmlNodePtr child = origin.node->children; child != nullptr; child = child->next)
+            for (lxq::NativeNodePtr child = lxq::dom::firstChild(origin.node); child != nullptr; child = lxq::dom::nextSibling(child))
             {
-                NodeHandle h = NodeHandle::fromNode(child);
+                NodeHandle h = NodeHandle::fromNativeNode(child);
                 if (h.isValid())
                 {
                     out.push_back(h);
@@ -310,9 +316,9 @@ std::vector<NodeHandle> traverseAxis(const NodeHandle &origin, Axis axis)
             origin.kind != NodeHandle::Kind::Document &&
             origin.node != nullptr)
         {
-            for (xmlNodePtr sib = origin.node->next; sib != nullptr; sib = sib->next)
+            for (lxq::NativeNodePtr sib = lxq::dom::nextSibling(origin.node); sib != nullptr; sib = lxq::dom::nextSibling(sib))
             {
-                NodeHandle h = NodeHandle::fromNode(sib);
+                NodeHandle h = NodeHandle::fromNativeNode(sib);
                 if (h.isValid())
                 {
                     out.push_back(h);
@@ -327,9 +333,9 @@ std::vector<NodeHandle> traverseAxis(const NodeHandle &origin, Axis axis)
             origin.kind != NodeHandle::Kind::Document &&
             origin.node != nullptr)
         {
-            for (xmlNodePtr sib = origin.node->prev; sib != nullptr; sib = sib->prev)
+            for (lxq::NativeNodePtr sib = lxq::dom::prevSibling(origin.node); sib != nullptr; sib = lxq::dom::prevSibling(sib))
             {
-                NodeHandle h = NodeHandle::fromNode(sib);
+                NodeHandle h = NodeHandle::fromNativeNode(sib);
                 if (h.isValid())
                 {
                     out.push_back(h);
@@ -340,51 +346,52 @@ std::vector<NodeHandle> traverseAxis(const NodeHandle &origin, Axis axis)
 
     case Axis::Following:
     {
-        xmlNodePtr cur = origin.node;
+        lxq::NativeNodePtr cur = origin.node;
         if (origin.kind == NodeHandle::Kind::Attribute || origin.kind == NodeHandle::Kind::Namespace)
         {
-            if (cur != nullptr && (cur->type == XML_ELEMENT_NODE || cur->type == XML_DOCUMENT_NODE || cur->type == XML_HTML_DOCUMENT_NODE))
+            const lxq::NodeType ct = lxq::dom::nodeType(cur);
+            if (cur != nullptr && (ct == lxq::NodeType::Element || ct == lxq::NodeType::Document || ct == lxq::NodeType::HtmlDocument))
             {
                 collectDescendants(cur, out);
             }
         }
         while (cur != nullptr)
         {
-            for (xmlNodePtr sib = cur->next; sib != nullptr; sib = sib->next)
+            for (lxq::NativeNodePtr sib = lxq::dom::nextSibling(cur); sib != nullptr; sib = lxq::dom::nextSibling(sib))
             {
-                NodeHandle h = NodeHandle::fromNode(sib);
+                NodeHandle h = NodeHandle::fromNativeNode(sib);
                 if (h.isValid())
                 {
                     out.push_back(h);
                 }
-                if (sib->type == XML_ELEMENT_NODE)
+                if (lxq::dom::nodeType(sib) == lxq::NodeType::Element)
                 {
                     collectDescendants(sib, out);
                 }
             }
-            cur = cur->parent;
+            cur = lxq::dom::parent(cur);
         }
         break;
     }
 
     case Axis::Preceding:
     {
-        xmlNodePtr cur = origin.node;
+        lxq::NativeNodePtr cur = origin.node;
         while (cur != nullptr)
         {
-            for (xmlNodePtr sib = cur->prev; sib != nullptr; sib = sib->prev)
+            for (lxq::NativeNodePtr sib = lxq::dom::prevSibling(cur); sib != nullptr; sib = lxq::dom::prevSibling(sib))
             {
-                if (sib->type == XML_ELEMENT_NODE)
+                if (lxq::dom::nodeType(sib) == lxq::NodeType::Element)
                 {
                     collectDescendantsReverse(sib, out);
                 }
-                NodeHandle h = NodeHandle::fromNode(sib);
+                NodeHandle h = NodeHandle::fromNativeNode(sib);
                 if (h.isValid())
                 {
                     out.push_back(h);
                 }
             }
-            cur = cur->parent;
+            cur = lxq::dom::parent(cur);
         }
         break;
     }
@@ -392,9 +399,9 @@ std::vector<NodeHandle> traverseAxis(const NodeHandle &origin, Axis axis)
     case Axis::Attribute:
         if (origin.kind == NodeHandle::Kind::Element && origin.node != nullptr)
         {
-            for (xmlAttrPtr a = origin.node->properties; a != nullptr; a = a->next)
+            for (lxq::NativeAttrPtr a = lxq::dom::firstAttr(origin.node); a != nullptr; a = lxq::dom::nextAttr(a))
             {
-                NodeHandle h = NodeHandle::fromAttr(a);
+                NodeHandle h = NodeHandle::fromNativeAttr(a);
                 if (h.isValid())
                 {
                     out.push_back(h);
@@ -404,6 +411,7 @@ std::vector<NodeHandle> traverseAxis(const NodeHandle &origin, Axis axis)
         break;
 
     case Axis::Namespace:
+#ifdef LXQ_BACKEND_LIBXML2
         if (origin.kind == NodeHandle::Kind::Element && origin.node != nullptr)
         {
             xmlNsPtr *nsList = xmlGetNsList(origin.ownerDocument(), origin.node);
@@ -426,6 +434,7 @@ std::vector<NodeHandle> traverseAxis(const NodeHandle &origin, Axis axis)
                 out.push_back(NodeHandle::fromNs(const_cast<xmlNsPtr>(&getImplicitXmlNs()), origin.node));
             }
         }
+#endif
         break;
     }
 
@@ -471,16 +480,16 @@ bool matchesNodeTest(
             return true;
         }
         {
-            xmlNodePtr docNode = node.node;
+            lxq::NativeNodePtr docNode = node.node;
             if (docNode == nullptr)
             {
                 return false;
             }
-            xmlNodePtr singleElem = nullptr;
+            lxq::NativeNodePtr singleElem = nullptr;
             int elemCount = 0;
-            for (xmlNodePtr ch = docNode->children; ch != nullptr; ch = ch->next)
+            for (lxq::NativeNodePtr ch = lxq::dom::firstChild(docNode); ch != nullptr; ch = lxq::dom::nextSibling(ch))
             {
-                if (ch->type == XML_ELEMENT_NODE)
+                if (lxq::dom::nodeType(ch) == lxq::NodeType::Element)
                 {
                     singleElem = ch;
                     ++elemCount;
@@ -490,7 +499,7 @@ bool matchesNodeTest(
             {
                 return false;
             }
-            return matchesNodeTest(NodeHandle::fromNode(singleElem), *test.innerTest, Axis::Child, nsBindings);
+            return matchesNodeTest(NodeHandle::fromNativeNode(singleElem), *test.innerTest, Axis::Child, nsBindings);
         }
 
     case NodeTest::Kind::NamespaceNode:
@@ -556,7 +565,10 @@ bool matchesNodeTest(
         {
             return false;
         }
-        return node.namespaceUri() == test.nsUri &&
+        const std::string uri = node.namespaceUri();
+        const bool nsOk = (uri == test.nsUri) ||
+                          (test.nsUri.empty() && node.isHtml() && uri == "http://www.w3.org/1999/xhtml");
+        return nsOk &&
                namesEqual(node.localName(), test.local, node.isHtml());
     }
 
@@ -594,14 +606,16 @@ bool matchesNodeTest(
         {
             if (axis == Axis::Attribute)
             {
-                return node.namespaceUri().empty();
+                const std::string uri = node.namespaceUri();
+    return uri.empty() || (node.isHtml() && uri == "http://www.w3.org/1999/xhtml");
             }
             auto it = nsBindings.find("");
             if (it != nsBindings.end())
             {
                 return node.namespaceUri() == it->second;
             }
-            return node.namespaceUri().empty();
+            const std::string uri = node.namespaceUri();
+    return uri.empty() || (node.isHtml() && uri == "http://www.w3.org/1999/xhtml");
         }
 
         auto it = nsBindings.find(test.prefix);
@@ -631,15 +645,15 @@ int compareDocumentOrder(const NodeHandle &a, const NodeHandle &b) noexcept
         return 1;
     }
 
-    xmlDocPtr docA = a.ownerDocument();
-    xmlDocPtr docB = b.ownerDocument();
+    lxq::NativeDocPtr docA = a.ownerDocument();
+    lxq::NativeDocPtr docB = b.ownerDocument();
     if (docA != docB)
     {
         return docA < docB ? -1 : 1;
     }
 
-    xmlNodePtr anchorA = anchorNode(a);
-    xmlNodePtr anchorB = anchorNode(b);
+    lxq::NativeNodePtr anchorA = anchorNode(a);
+    lxq::NativeNodePtr anchorB = anchorNode(b);
 
     if (anchorA == anchorB)
     {
@@ -651,7 +665,7 @@ int compareDocumentOrder(const NodeHandle &a, const NodeHandle &b) noexcept
         }
         if (a.kind == NodeHandle::Kind::Attribute && anchorA != nullptr)
         {
-            for (xmlAttrPtr cur = anchorA->properties; cur != nullptr; cur = cur->next)
+            for (lxq::NativeAttrPtr cur = lxq::dom::firstAttr(anchorA); cur != nullptr; cur = lxq::dom::nextAttr(cur))
             {
                 if (cur == a.attr)
                 {
@@ -672,8 +686,8 @@ int compareDocumentOrder(const NodeHandle &a, const NodeHandle &b) noexcept
 
     if (anchorA != nullptr && anchorB != nullptr)
     {
-        xmlNodePtr rootA = rootOf(anchorA);
-        xmlNodePtr rootB = rootOf(anchorB);
+        lxq::NativeNodePtr rootA = rootOf(anchorA);
+        lxq::NativeNodePtr rootB = rootOf(anchorB);
         if (rootA != rootB)
         {
             return rootA < rootB ? -1 : 1;
@@ -686,6 +700,7 @@ int compareDocumentOrder(const NodeHandle &a, const NodeHandle &b) noexcept
         {
             return 1;
         }
+#ifdef LXQ_BACKEND_LIBXML2
         int cmp = xmlXPathCmpNodes(anchorA, anchorB);
         if (cmp == 1)
         {
@@ -695,6 +710,38 @@ int compareDocumentOrder(const NodeHandle &a, const NodeHandle &b) noexcept
         {
             return 1;
         }
+#else
+        std::vector<lxq::NativeNodePtr> pathA;
+        std::vector<lxq::NativeNodePtr> pathB;
+        for (lxq::NativeNodePtr cur = anchorA; cur != nullptr; cur = lxq::dom::parent(cur))
+        {
+            pathA.push_back(cur);
+        }
+        for (lxq::NativeNodePtr cur = anchorB; cur != nullptr; cur = lxq::dom::parent(cur))
+        {
+            pathB.push_back(cur);
+        }
+        std::size_t ia = pathA.size();
+        std::size_t ib = pathB.size();
+        while (ia > 0 && ib > 0 && pathA[ia - 1] == pathB[ib - 1])
+        {
+            --ia;
+            --ib;
+        }
+        if (ia > 0 && ib > 0)
+        {
+            lxq::NativeNodePtr childA = pathA[ia - 1];
+            lxq::NativeNodePtr childB = pathB[ib - 1];
+            for (lxq::NativeNodePtr sib = lxq::dom::nextSibling(childA); sib != nullptr; sib = lxq::dom::nextSibling(sib))
+            {
+                if (sib == childB)
+                {
+                    return -1;
+                }
+            }
+            return 1;
+        }
+#endif
     }
 
     return anchorA < anchorB ? -1 : 1;

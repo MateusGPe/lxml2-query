@@ -171,6 +171,9 @@ namespace lxml2query
 
     TEST(Css4SelectorTest, NamespacesAndAttributeCaseSensitivity)
     {
+#ifdef LXQ_BACKEND_LEXBOR
+        GTEST_SKIP() << "XML-only test skipped on lexbor backend";
+#else
         Document xmlDoc;
         ASSERT_TRUE(xmlDoc.parseXmlMemory(R"(
             <root xmlns:svg="http://www.w3.org/2000/svg" xmlns:xml="http://www.w3.org/XML/1998/namespace">
@@ -208,6 +211,7 @@ namespace lxml2query
         auto langMulti = xmlDoc.Find(":lang(fr, '*-CH')");
         ASSERT_EQ(langMulti.size(), 1u);
         EXPECT_EQ(langMulti[0]->Attribute("id"), "r1");
+#endif
     }
 
     TEST(Css4SelectorTest, DirFormAndCss5PseudoClasses)
