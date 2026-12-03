@@ -443,5 +443,15 @@ inline lxb_status_t serializeAppendCb(const lxb_char_t *data, size_t len, void *
 	return out;
 }
 
+[[nodiscard]] inline std::string outerXml(NativeNodePtr node)
+{
+	return outerHtml(node);
+}
+
+[[nodiscard]] inline std::string innerXml(NativeNodePtr node)
+{
+	return innerHtml(node);
+}
+
 } // namespace dom
 } // namespace lxq

@@ -120,6 +120,47 @@ unsigned long Node::ChildNum() const
 	return count;
 }
 
+std::optional<std::size_t> Node::ElementIndex() const noexcept
+{
+	if (node_ == nullptr || lxq::dom::nodeType(node_) != lxq::NodeType::Element)
+	{
+		return std::nullopt;
+	}
+	std::size_t idx = 0;
+	for (lxq::NativeNodePtr prev = lxq::dom::prevSibling(node_); prev != nullptr; prev = lxq::dom::prevSibling(prev))
+	{
+		if (lxq::dom::nodeType(prev) == lxq::NodeType::Element)
+		{
+			++idx;
+		}
+	}
+	return idx;
+}
+
+std::size_t Node::Depth() const noexcept
+{
+	if (node_ == nullptr)
+	{
+		return 0;
+	}
+	const lxq::NodeType selfType = lxq::dom::nodeType(node_);
+	if (selfType == lxq::NodeType::Document || selfType == lxq::NodeType::HtmlDocument)
+	{
+		return 0;
+	}
+	std::size_t depth = 0;
+	for (lxq::NativeNodePtr cur = lxq::dom::parent(node_); cur != nullptr; cur = lxq::dom::parent(cur))
+	{
+		const lxq::NodeType t = lxq::dom::nodeType(cur);
+		if (t == lxq::NodeType::Document || t == lxq::NodeType::HtmlDocument)
+		{
+			break;
+		}
+		++depth;
+	}
+	return depth;
+}
+
 std::optional<std::string> Node::Attribute(std::string_view key) const
 {
 	if (node_ == nullptr || lxq::dom::nodeType(node_) != lxq::NodeType::Element)
@@ -259,6 +300,24 @@ std::optional<std::string> Node::InnerHtml() const
 	return lxq::dom::innerHtml(node_);
 }
 
+std::optional<std::string> Node::OuterXml() const
+{
+	if (node_ == nullptr)
+	{
+		return std::nullopt;
+	}
+	return lxq::dom::outerXml(node_);
+}
+
+std::optional<std::string> Node::InnerXml() const
+{
+	if (node_ == nullptr)
+	{
+		return std::nullopt;
+	}
+	return lxq::dom::innerXml(node_);
+}
+
 Node::AttributeList Node::Attributes() const
 {
 	AttributeList attributes;
@@ -328,6 +387,62 @@ QueryResult Node::Find(std::string_view selector) const
 QueryResult Node::Find(const SelectorPtr &selector) const
 {
 	return QueryResult::Find(node_, selector);
+}
+
+std::optional<Node> Node::FindFirst(std::string_view selector) const
+{
+	return FindFirst(SelectorParser::Create(selector));
+}
+
+std::optional<Node> Node::FindFirst(const SelectorPtr &selector) const
+{
+	if (node_ == nullptr || !selector)
+	{
+		return std::nullopt;
+	}
+	lxq::NativeNodePtr cur = node_;
+	while (cur != nullptr)
+	{
+		if (lxq::dom::nodeType(cur) == lxq::NodeType::Element && selector->matches(cur, node_))
+		{
+			return Node(cur);
+		}
+		if (lxq::NativeNodePtr child = lxq::dom::firstChild(cur))
+		{
+			cur = child;
+		}
+		else
+		{
+			while (cur != node_ && cur != nullptr && lxq::dom::nextSibling(cur) == nullptr)
+			{
+				cur = lxq::dom::parent(cur);
+			}
+			if (cur == node_ || cur == nullptr)
+			{
+				break;
+			}
+			cur = lxq::dom::nextSibling(cur);
+		}
+	}
+	return std::nullopt;
+}
+
+bool Node::Matches(std::string_view selector) const
+{
+	if (node_ == nullptr || lxq::dom::nodeType(node_) != lxq::NodeType::Element)
+	{
+		return false;
+	}
+	return Matches(SelectorParser::Create(selector));
+}
+
+bool Node::Matches(const SelectorPtr &selector) const
+{
+	if (node_ == nullptr || lxq::dom::nodeType(node_) != lxq::NodeType::Element || !selector)
+	{
+		return false;
+	}
+	return selector->matches(node_);
 }
 
 QueryResult Node::PrevSiblings() const

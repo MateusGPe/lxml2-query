@@ -168,4 +168,51 @@ namespace lxml2query
         }
         EXPECT_EQ(depth, 0u);
     }
+
+    TEST(HtmlUtilsTest, ZeroAllocTraversalHelpers)
+    {
+        Document doc;
+        ASSERT_TRUE(doc.parseMemory("<div id='r'>t1<a/>t2<b/><c/></div>"));
+        auto r = doc.Find("#r")[0];
+        ASSERT_TRUE(r.has_value());
+
+        std::vector<std::string> elems;
+        forEachElementChild(r->getRaw(), [&elems](lxq::NativeNodePtr c)
+                            { elems.emplace_back(lxq::dom::localName(c)); });
+        ASSERT_EQ(elems.size(), 3u);
+        EXPECT_EQ(elems[0], "a");
+        EXPECT_EQ(elems[1], "b");
+        EXPECT_EQ(elems[2], "c");
+
+        std::vector<lxq::NativeNodePtr> stack;
+        pushElementChildrenReverse(r->getRaw(), stack);
+        ASSERT_EQ(stack.size(), 3u);
+        // Popping from stack yields document order: a, b, c
+        EXPECT_EQ(lxq::dom::localName(stack.back()), "a");
+        stack.pop_back();
+        EXPECT_EQ(lxq::dom::localName(stack.back()), "b");
+        stack.pop_back();
+        EXPECT_EQ(lxq::dom::localName(stack.back()), "c");
+
+        // Nullptr safety
+        forEachChild(nullptr, [](lxq::NativeNodePtr) {});
+        forEachChildReverse(nullptr, [](lxq::NativeNodePtr) {});
+        forEachElementChild(nullptr, [](lxq::NativeNodePtr) {});
+        forEachElementChildReverse(nullptr, [](lxq::NativeNodePtr) {});
+        pushElementChildrenReverse(nullptr, stack);
+        EXPECT_EQ(stack.size(), 1u);
+
+        // forEachDescendant / forEachElementDescendant / forEachAttribute
+        std::vector<std::string> descTags;
+        forEachElementDescendant(r->getRaw(), [&descTags](lxq::NativeNodePtr c)
+                                 { descTags.emplace_back(lxq::dom::localName(c)); });
+        ASSERT_EQ(descTags.size(), 3u);
+
+        std::vector<std::pair<std::string, std::string>> attrs;
+        forEachAttribute(r->getRaw(), [&attrs](std::string_view k, const std::string &v)
+                         { attrs.emplace_back(std::string(k), v); });
+        ASSERT_EQ(attrs.size(), 1u);
+        EXPECT_EQ(attrs[0].first, "id");
+        EXPECT_EQ(attrs[0].second, "r");
+    }
 }

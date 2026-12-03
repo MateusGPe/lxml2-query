@@ -29,10 +29,17 @@ public:
 	[[nodiscard]] std::optional<Node> Parent() const;
 	[[nodiscard]] std::optional<Node> ParentElement() const;
 	[[nodiscard]] std::optional<Node> Root() const;
+	[[nodiscard]] std::optional<Node> DocumentNode() const noexcept
+	{
+		lxq::NativeNodePtr dn = lxq::dom::docAsNode(lxq::dom::ownerDoc(node_));
+		return dn != nullptr ? std::optional<Node>(Node(dn)) : std::nullopt;
+	}
 	[[nodiscard]] std::optional<Node> NextSibling() const;
 	[[nodiscard]] std::optional<Node> PrevSibling() const;
 	[[nodiscard]] std::optional<Node> ChildAt(std::size_t i) const;
 	[[nodiscard]] unsigned long ChildNum() const;
+	[[nodiscard]] std::optional<std::size_t> ElementIndex() const noexcept;
+	[[nodiscard]] std::size_t Depth() const noexcept;
 	[[nodiscard]] std::optional<std::string> Attribute(std::string_view key) const;
 	[[nodiscard]] std::optional<std::string> Id() const;
 	[[nodiscard]] std::optional<std::string> Text() const;
@@ -40,17 +47,28 @@ public:
 	[[nodiscard]] std::optional<std::string> TextNormalized() const;
 	[[nodiscard]] std::optional<std::string> OwnTextNormalized() const;
 	[[nodiscard]] std::optional<std::string> Content() const;
+	[[nodiscard]] std::string_view TextData() const noexcept { return lxq::dom::textData(node_); }
 	[[nodiscard]] std::optional<std::string> TagName() const;
 	[[nodiscard]] std::optional<std::string> LocalName() const;
+	[[nodiscard]] std::string_view LocalNameView() const noexcept
+	{
+		return IsElement() ? lxq::dom::localName(node_) : std::string_view{};
+	}
 	[[nodiscard]] std::optional<std::string> Prefix() const;
 	[[nodiscard]] std::optional<std::string> NamespaceUri() const;
 	[[nodiscard]] std::optional<std::string> OuterHtml() const;
 	[[nodiscard]] std::optional<std::string> InnerHtml() const;
+	[[nodiscard]] std::optional<std::string> OuterXml() const;
+	[[nodiscard]] std::optional<std::string> InnerXml() const;
 	[[nodiscard]] AttributeList Attributes() const;
 	[[nodiscard]] QueryResult NextSiblings() const;
 	[[nodiscard]] QueryResult Siblings() const;
 	[[nodiscard]] QueryResult Find(std::string_view selector) const;
 	[[nodiscard]] QueryResult Find(const SelectorPtr &selector) const;
+	[[nodiscard]] std::optional<Node> FindFirst(std::string_view selector) const;
+	[[nodiscard]] std::optional<Node> FindFirst(const SelectorPtr &selector) const;
+	[[nodiscard]] bool Matches(std::string_view selector) const;
+	[[nodiscard]] bool Matches(const SelectorPtr &selector) const;
 #ifdef LXQ_HAS_XPATH3
 	[[nodiscard]] lxml2::xpath::XdmValue EvaluateXPath(std::string_view expr) const;
 	[[nodiscard]] lxml2::xpath::XdmValue EvaluateXPath(const lxml2::xpath::XPathExprPtr &expr) const;
@@ -78,6 +96,120 @@ public:
 	[[nodiscard]] std::optional<Node> NextNode() const;
 	[[nodiscard]] std::optional<Node> PrevNode() const;
 
+	template <typename Fn>
+	void ForEachChild(Fn &&fn) const
+	{
+		forEachChild(node_, [&fn](lxq::NativeNodePtr child)
+					 {
+						 Node childNode(child);
+						 if constexpr (std::is_convertible_v<decltype(fn(childNode)), bool>)
+						 {
+							 return static_cast<bool>(fn(childNode));
+						 }
+						 else
+						 {
+							 fn(childNode);
+							 return true;
+						 }
+					 });
+	}
+
+	template <typename Fn>
+	void ForEachChildReverse(Fn &&fn) const
+	{
+		forEachChildReverse(node_, [&fn](lxq::NativeNodePtr child)
+							{
+								Node childNode(child);
+								if constexpr (std::is_convertible_v<decltype(fn(childNode)), bool>)
+								{
+									return static_cast<bool>(fn(childNode));
+								}
+								else
+								{
+									fn(childNode);
+									return true;
+								}
+							});
+	}
+
+	template <typename Fn>
+	void ForEachElementChild(Fn &&fn) const
+	{
+		forEachElementChild(node_, [&fn](lxq::NativeNodePtr child)
+							{
+								Node childNode(child);
+								if constexpr (std::is_convertible_v<decltype(fn(childNode)), bool>)
+								{
+									return static_cast<bool>(fn(childNode));
+								}
+								else
+								{
+									fn(childNode);
+									return true;
+								}
+							});
+	}
+
+	template <typename Fn>
+	void ForEachElementChildReverse(Fn &&fn) const
+	{
+		forEachElementChildReverse(node_, [&fn](lxq::NativeNodePtr child)
+								   {
+									   Node childNode(child);
+									   if constexpr (std::is_convertible_v<decltype(fn(childNode)), bool>)
+									   {
+										   return static_cast<bool>(fn(childNode));
+									   }
+									   else
+									   {
+										   fn(childNode);
+										   return true;
+									   }
+								   });
+	}
+
+	template <typename Fn>
+	void ForEachDescendant(Fn &&fn) const
+	{
+		forEachDescendant(node_, [&fn](lxq::NativeNodePtr cur)
+						  {
+							  Node curNode(cur);
+							  if constexpr (std::is_convertible_v<decltype(fn(curNode)), bool>)
+							  {
+								  return static_cast<bool>(fn(curNode));
+							  }
+							  else
+							  {
+								  fn(curNode);
+								  return true;
+							  }
+						  });
+	}
+
+	template <typename Fn>
+	void ForEachElementDescendant(Fn &&fn) const
+	{
+		forEachElementDescendant(node_, [&fn](lxq::NativeNodePtr cur)
+								 {
+									 Node curNode(cur);
+									 if constexpr (std::is_convertible_v<decltype(fn(curNode)), bool>)
+									 {
+										 return static_cast<bool>(fn(curNode));
+									 }
+									 else
+									 {
+										 fn(curNode);
+										 return true;
+									 }
+								 });
+	}
+
+	template <typename Fn>
+	void ForEachAttribute(Fn &&fn) const
+	{
+		forEachAttribute(node_, std::forward<Fn>(fn));
+	}
+
 	[[nodiscard]] lxq::NodeType GetNodeType() const noexcept { return lxq::dom::nodeType(node_); }
 #ifdef LXQ_BACKEND_LIBXML2
 	[[nodiscard]] std::optional<xmlElementType> NodeType() const noexcept;
@@ -90,6 +222,22 @@ public:
 	{
 		const lxq::NodeType t = lxq::dom::nodeType(node_);
 		return t == lxq::NodeType::Document || t == lxq::NodeType::HtmlDocument;
+	}
+	[[nodiscard]] bool IsNamespace() const noexcept { return lxq::dom::nodeType(node_) == lxq::NodeType::Namespace; }
+	[[nodiscard]] bool IsBlank() const noexcept { return lxq::dom::isBlankNode(node_); }
+	[[nodiscard]] bool IsHtml() const noexcept { return lxq::dom::isHtmlDoc(lxq::dom::ownerDoc(node_)); }
+	[[nodiscard]] bool IsTag(std::string_view name) const noexcept { return IsEqualElement(node_, name); }
+	[[nodiscard]] bool HasChildren() const noexcept { return lxq::dom::firstChild(node_) != nullptr; }
+	[[nodiscard]] bool HasElementChildren() const noexcept
+	{
+		for (lxq::NativeNodePtr child = lxq::dom::firstChild(node_); child != nullptr; child = lxq::dom::nextSibling(child))
+		{
+			if (lxq::dom::nodeType(child) == lxq::NodeType::Element)
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 	[[nodiscard]] bool IsEmpty() const { return NodeIsEmpty(node_); }
 

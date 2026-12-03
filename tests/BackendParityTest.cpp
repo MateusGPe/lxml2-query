@@ -159,4 +159,25 @@ namespace lxml2query
 		EXPECT_EQ(attrMatch[0]->Text(), "Gamma");
 	}
 #endif
+
+	TEST(BackendParityTest, NewNodeAndDocumentHelpersParity)
+	{
+		Document doc;
+		ASSERT_TRUE(doc.parseMemory("<html><body><div id='p'><span>1</span><b>2</b></div></body></html>"));
+
+		EXPECT_TRUE(doc.isHtml());
+		ASSERT_TRUE(doc.root().has_value());
+		EXPECT_TRUE(doc.root()->IsTag("html"));
+		ASSERT_TRUE(doc.documentNode().has_value());
+		EXPECT_TRUE(doc.documentNode()->IsDocument());
+
+		auto p = doc.Find("#p")[0];
+		ASSERT_TRUE(p.has_value());
+		EXPECT_TRUE(p->IsTag("DIV"));
+		EXPECT_EQ(p->LocalNameView(), "div");
+		EXPECT_TRUE(p->IsHtml());
+		EXPECT_EQ(lxq::dom::outerXml(p->getRaw()), p->OuterXml());
+		EXPECT_EQ(lxq::dom::innerXml(p->getRaw()), p->InnerXml());
+		EXPECT_NE(p->InnerXml()->find("<span>1</span>"), std::string::npos);
+	}
 } // namespace lxml2query

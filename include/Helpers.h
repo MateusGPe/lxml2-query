@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -337,6 +338,191 @@
 [[nodiscard]] inline bool hasAttribute(lxq::NativeNodePtr node, std::string_view name) noexcept
 {
     return lxq::dom::hasAttribute(node, name);
+}
+
+template <typename Fn>
+inline void forEachChild(lxq::NativeNodePtr node, Fn &&fn)
+{
+    if (node == nullptr)
+    {
+        return;
+    }
+    for (lxq::NativeNodePtr child = lxq::dom::firstChild(node); child != nullptr; child = lxq::dom::nextSibling(child))
+    {
+        if constexpr (std::is_convertible_v<decltype(fn(child)), bool>)
+        {
+            if (!fn(child))
+            {
+                return;
+            }
+        }
+        else
+        {
+            fn(child);
+        }
+    }
+}
+
+template <typename Fn>
+inline void forEachChildReverse(lxq::NativeNodePtr node, Fn &&fn)
+{
+    if (node == nullptr)
+    {
+        return;
+    }
+    for (lxq::NativeNodePtr child = lxq::dom::lastChild(node); child != nullptr; child = lxq::dom::prevSibling(child))
+    {
+        if constexpr (std::is_convertible_v<decltype(fn(child)), bool>)
+        {
+            if (!fn(child))
+            {
+                return;
+            }
+        }
+        else
+        {
+            fn(child);
+        }
+    }
+}
+
+template <typename Fn>
+inline void forEachElementChild(lxq::NativeNodePtr node, Fn &&fn)
+{
+    forEachChild(node, [&fn](lxq::NativeNodePtr child)
+                 {
+                     if (lxq::dom::nodeType(child) != lxq::NodeType::Element)
+                     {
+                         return true;
+                     }
+                     if constexpr (std::is_convertible_v<decltype(fn(child)), bool>)
+                     {
+                         return static_cast<bool>(fn(child));
+                     }
+                     else
+                     {
+                         fn(child);
+                         return true;
+                     }
+                 });
+}
+
+template <typename Fn>
+inline void forEachElementChildReverse(lxq::NativeNodePtr node, Fn &&fn)
+{
+    forEachChildReverse(node, [&fn](lxq::NativeNodePtr child)
+                        {
+                            if (lxq::dom::nodeType(child) != lxq::NodeType::Element)
+                            {
+                                return true;
+                            }
+                            if constexpr (std::is_convertible_v<decltype(fn(child)), bool>)
+                            {
+                                return static_cast<bool>(fn(child));
+                            }
+                            else
+                            {
+                                fn(child);
+                                return true;
+                            }
+                        });
+}
+
+inline void pushElementChildrenReverse(lxq::NativeNodePtr cur, std::vector<lxq::NativeNodePtr> &stack)
+{
+    forEachElementChildReverse(cur, [&stack](lxq::NativeNodePtr child)
+                               { stack.push_back(child); });
+}
+
+template <typename Fn>
+inline void forEachDescendant(lxq::NativeNodePtr root, Fn &&fn)
+{
+    if (root == nullptr)
+    {
+        return;
+    }
+    lxq::NativeNodePtr cur = lxq::dom::firstChild(root);
+    while (cur != nullptr)
+    {
+        if constexpr (std::is_convertible_v<decltype(fn(cur)), bool>)
+        {
+            if (!fn(cur))
+            {
+                return;
+            }
+        }
+        else
+        {
+            fn(cur);
+        }
+        if (lxq::NativeNodePtr child = lxq::dom::firstChild(cur))
+        {
+            cur = child;
+        }
+        else
+        {
+            while (cur != root && cur != nullptr && lxq::dom::nextSibling(cur) == nullptr)
+            {
+                cur = lxq::dom::parent(cur);
+            }
+            if (cur == root || cur == nullptr)
+            {
+                break;
+            }
+            cur = lxq::dom::nextSibling(cur);
+        }
+    }
+}
+
+template <typename Fn>
+inline void forEachElementDescendant(lxq::NativeNodePtr root, Fn &&fn)
+{
+    forEachDescendant(root, [&fn](lxq::NativeNodePtr cur)
+                      {
+                          if (lxq::dom::nodeType(cur) != lxq::NodeType::Element)
+                          {
+                              return true;
+                          }
+                          if constexpr (std::is_convertible_v<decltype(fn(cur)), bool>)
+                          {
+                              return static_cast<bool>(fn(cur));
+                          }
+                          else
+                          {
+                              fn(cur);
+                              return true;
+                          }
+                      });
+}
+
+template <typename Fn>
+inline void forEachAttribute(lxq::NativeNodePtr node, Fn &&fn)
+{
+    if (node == nullptr || lxq::dom::nodeType(node) != lxq::NodeType::Element)
+    {
+        return;
+    }
+    lxq::NativeDocPtr doc = lxq::dom::ownerDoc(node);
+    for (lxq::NativeAttrPtr attr = lxq::dom::firstAttr(node); attr != nullptr; attr = lxq::dom::nextAttr(attr))
+    {
+        const std::string_view name = lxq::dom::attrLocalName(attr);
+        if (name.empty())
+        {
+            continue;
+        }
+        const std::string val = lxq::dom::attrValue(attr, doc);
+        if constexpr (std::is_convertible_v<decltype(fn(name, val)), bool>)
+        {
+            if (!fn(name, val))
+            {
+                return;
+            }
+        }
+        else
+        {
+            fn(name, val);
+        }
+    }
 }
 
 template <typename Fn>

@@ -62,6 +62,8 @@ public:
 
 	[[nodiscard]] QueryResult Find(std::string_view) const;
 	[[nodiscard]] QueryResult Find(const SelectorPtr &) const;
+	[[nodiscard]] std::optional<Node> FindFirst(std::string_view) const;
+	[[nodiscard]] std::optional<Node> FindFirst(const SelectorPtr &) const;
 
 #ifdef LXQ_HAS_XPATH3
 	[[nodiscard]] lxml2::xpath::XdmValue EvaluateXPath(std::string_view expr) const;
@@ -71,6 +73,17 @@ public:
 	[[nodiscard]] QueryResult FindXPath(std::string_view expr) const;
 	[[nodiscard]] QueryResult FindXPath(const lxml2::xpath::XPathExprPtr &expr) const;
 #endif
+
+	[[nodiscard]] std::optional<Node> root() const noexcept
+	{
+		return root_ != nullptr ? std::optional<Node>(Node(root_)) : std::nullopt;
+	}
+	[[nodiscard]] std::optional<Node> documentNode() const noexcept
+	{
+		lxq::NativeNodePtr dn = lxq::dom::docAsNode(htmldoc_.get());
+		return dn != nullptr ? std::optional<Node>(Node(dn)) : std::nullopt;
+	}
+	[[nodiscard]] bool isHtml() const noexcept { return lxq::dom::isHtmlDoc(htmldoc_.get()); }
 
 	[[nodiscard]] lxq::NativeNodePtr getNativeRoot() const noexcept { return root_; }
 	[[nodiscard]] lxq::NativeDocPtr getNativeDoc() const noexcept { return htmldoc_.get(); }

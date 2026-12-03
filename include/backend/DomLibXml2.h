@@ -365,5 +365,23 @@ namespace detail
 	return detail::serializeNodes(node->children, false, isHtmlDoc(node->doc));
 }
 
+[[nodiscard]] inline std::string outerXml(NativeNodePtr node)
+{
+	if (node == nullptr)
+	{
+		return {};
+	}
+	return detail::serializeNodes(node, true, false);
+}
+
+[[nodiscard]] inline std::string innerXml(NativeNodePtr node)
+{
+	if (node == nullptr)
+	{
+		return {};
+	}
+	return detail::serializeNodes(node->children, false, false);
+}
+
 } // namespace dom
 } // namespace lxq

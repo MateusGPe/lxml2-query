@@ -85,6 +85,24 @@ QueryResult Document::Find(const SelectorPtr &selector) const
 	return QueryResult::Find(root_, selector);
 }
 
+std::optional<Node> Document::FindFirst(std::string_view strsel) const
+{
+	if (!htmldoc_ || !root_)
+	{
+		throw lxml2::DocumentException("Document not initialized");
+	}
+	return Node(root_).FindFirst(strsel);
+}
+
+std::optional<Node> Document::FindFirst(const SelectorPtr &selector) const
+{
+	if (!htmldoc_ || !root_)
+	{
+		throw lxml2::DocumentException("Document not initialized");
+	}
+	return Node(root_).FindFirst(selector);
+}
+
 #ifdef LXQ_HAS_XPATH3
 lxml2::xpath::XdmValue Document::EvaluateXPath(std::string_view expr) const
 {

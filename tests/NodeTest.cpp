@@ -542,4 +542,137 @@ namespace lxml2query
         EXPECT_EQ(b->PrevSiblings().size(), 1u);
         EXPECT_EQ(b->NextSiblings().size(), 1u);
     }
+
+    TEST(NodeTest, ZeroAllocPredicatesViewsAndTraversal)
+    {
+        Document doc;
+        ASSERT_TRUE(doc.parseMemory(
+            "<html><body>"
+            "<div id='box'>hello<!--c--><span>world</span><em>!</em></div>"
+            "</body></html>"));
+
+        auto box = doc.Find("#box")[0];
+        ASSERT_TRUE(box.has_value());
+
+        EXPECT_TRUE(box->IsTag("DIV"));
+        EXPECT_TRUE(box->IsTag("div"));
+        EXPECT_FALSE(box->IsTag("span"));
+        EXPECT_EQ(box->LocalNameView(), "div");
+        EXPECT_TRUE(box->IsHtml());
+        EXPECT_FALSE(box->IsNamespace());
+        EXPECT_FALSE(box->IsBlank());
+
+        auto docNode = box->DocumentNode();
+        ASSERT_TRUE(docNode.has_value());
+        EXPECT_TRUE(docNode->IsDocument());
+
+        // FirstChild is a text node: check TextData() and LocalNameView()
+        auto first = box->FirstChild();
+        ASSERT_TRUE(first.has_value());
+        EXPECT_TRUE(first->IsText());
+        EXPECT_EQ(first->TextData(), "hello");
+        EXPECT_TRUE(first->LocalNameView().empty());
+
+        // Zero-allocation ForEachChild (all nodes)
+        std::vector<lxq::NodeType> types;
+        box->ForEachChild([&types](const Node &child)
+                          { types.push_back(child.GetNodeType()); });
+        ASSERT_EQ(types.size(), 4u);
+        EXPECT_EQ(types[0], lxq::NodeType::Text);
+        EXPECT_EQ(types[1], lxq::NodeType::Comment);
+        EXPECT_EQ(types[2], lxq::NodeType::Element);
+        EXPECT_EQ(types[3], lxq::NodeType::Element);
+
+        // Zero-allocation ForEachChildReverse with early stop
+        std::vector<std::string> revTags;
+        box->ForEachElementChildReverse([&revTags](const Node &child)
+                                        {
+                                            revTags.emplace_back(child.LocalNameView());
+                                            return false; // stop after first
+                                        });
+        ASSERT_EQ(revTags.size(), 1u);
+        EXPECT_EQ(revTags[0], "em");
+
+        // ForEachElementChild full iteration
+        std::vector<std::string> fwdTags;
+        box->ForEachElementChild([&fwdTags](const Node &child)
+                                 { fwdTags.emplace_back(child.LocalNameView()); });
+        ASSERT_EQ(fwdTags.size(), 2u);
+        EXPECT_EQ(fwdTags[0], "span");
+        EXPECT_EQ(fwdTags[1], "em");
+
+        // OuterXml / InnerXml
+        auto outerXml = box->OuterXml();
+        auto innerXml = box->InnerXml();
+        ASSERT_TRUE(outerXml.has_value());
+        ASSERT_TRUE(innerXml.has_value());
+        EXPECT_NE(outerXml->find("<div id=\"box\">"), std::string::npos);
+        EXPECT_NE(innerXml->find("<span>world</span>"), std::string::npos);
+    }
+
+    TEST(NodeTest, ScraperCrawlerHelpers)
+    {
+        Document doc;
+        ASSERT_TRUE(doc.parseMemory(
+            "<html><body>"
+            "<ul id='list'>"
+            "  text"
+            "  <li class='item active' data-id='1'><a href='/one'>One</a></li>"
+            "  <li class='item' data-id='2'><a href='/two'>Two</a></li>"
+            "  <li class='item' data-id='3'></li>"
+            "</ul>"
+            "</body></html>"));
+
+        auto list = doc.FindFirst("#list");
+        ASSERT_TRUE(list.has_value());
+        EXPECT_TRUE(list->HasChildren());
+        EXPECT_TRUE(list->HasElementChildren());
+        EXPECT_EQ(list->Depth(), 2u); // html(0) -> body(1) -> ul(2)
+        EXPECT_EQ(doc.root()->Depth(), 0u);
+        EXPECT_EQ(doc.documentNode()->Depth(), 0u);
+
+        // Matches(string_view) and Matches(SelectorPtr)
+        EXPECT_TRUE(list->Matches("ul#list"));
+        EXPECT_FALSE(list->Matches("div"));
+        auto activeSel = SelectorParser::Create("li.active");
+        auto firstLi = list->FindFirst("li");
+        ASSERT_TRUE(firstLi.has_value());
+        EXPECT_TRUE(firstLi->Matches(activeSel));
+        EXPECT_EQ(firstLi->ElementIndex(), 0u);
+
+        auto secondLi = firstLi->NextSibling();
+        ASSERT_TRUE(secondLi.has_value());
+        EXPECT_FALSE(secondLi->Matches(activeSel));
+        EXPECT_EQ(secondLi->ElementIndex(), 1u);
+
+        // FindFirst returns first in document order and nullopt when missing
+        auto firstLink = list->FindFirst("a");
+        ASSERT_TRUE(firstLink.has_value());
+        EXPECT_EQ(firstLink->Text(), "One");
+        EXPECT_FALSE(firstLink->HasElementChildren());
+        EXPECT_TRUE(firstLink->HasChildren()); // text node
+        EXPECT_FALSE(list->FindFirst(".nonexistent").has_value());
+
+        // ForEachAttribute
+        std::vector<std::pair<std::string, std::string>> attrs;
+        firstLi->ForEachAttribute([&attrs](std::string_view k, const std::string &v)
+                                  { attrs.emplace_back(std::string(k), v); });
+        ASSERT_EQ(attrs.size(), 2u);
+
+        // ForEachElementDescendant with early stop
+        std::vector<std::string> tags;
+        list->ForEachElementDescendant([&tags](const Node &n)
+                                       {
+                                           tags.emplace_back(n.LocalNameView());
+                                           return n.LocalNameView() != "a"; // stop at first <a>
+                                       });
+        ASSERT_EQ(tags.size(), 2u);
+        EXPECT_EQ(tags[0], "li");
+        EXPECT_EQ(tags[1], "a");
+
+        // ForEachDescendant visits text + element nodes
+        std::size_t nodeCount = 0;
+        firstLi->ForEachDescendant([&nodeCount](const Node &) { ++nodeCount; });
+        EXPECT_EQ(nodeCount, 2u); // <a> and "One"
+    }
 }

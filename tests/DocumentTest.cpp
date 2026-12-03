@@ -314,4 +314,46 @@ namespace lxml2query
 		ASSERT_TRUE(boundedDoc.parseMemory(withEmbeddedNul));
 		EXPECT_EQ(boundedDoc.Find("#a").size(), 1u);
 	}
+
+	TEST(DocumentTest, RootDocumentNodeAndIsHtml)
+	{
+		Document uninit;
+		EXPECT_FALSE(uninit.root().has_value());
+		EXPECT_FALSE(uninit.documentNode().has_value());
+		EXPECT_FALSE(uninit.isHtml());
+
+		Document htmlDoc;
+		ASSERT_TRUE(htmlDoc.parseMemory("<html><body><p>ok</p></body></html>"));
+		EXPECT_TRUE(htmlDoc.isHtml());
+		ASSERT_TRUE(htmlDoc.root().has_value());
+		EXPECT_TRUE(htmlDoc.root()->IsTag("html"));
+		ASSERT_TRUE(htmlDoc.documentNode().has_value());
+		EXPECT_TRUE(htmlDoc.documentNode()->IsDocument());
+
+#ifndef LXQ_BACKEND_LEXBOR
+		Document xmlDoc;
+		ASSERT_TRUE(xmlDoc.parseXmlMemory("<catalog><book id='1'/></catalog>"));
+		EXPECT_FALSE(xmlDoc.isHtml());
+		ASSERT_TRUE(xmlDoc.root().has_value());
+		EXPECT_TRUE(xmlDoc.root()->IsTag("catalog"));
+		ASSERT_TRUE(xmlDoc.documentNode().has_value());
+		EXPECT_TRUE(xmlDoc.documentNode()->IsDocument());
+#endif
+	}
+
+	TEST(DocumentTest, FindFirstUninitializedAndValid)
+	{
+		Document uninit;
+		auto sel = SelectorParser::Create("p");
+		EXPECT_THROW((void)uninit.FindFirst("p"), lxml2::DocumentException);
+		EXPECT_THROW((void)uninit.FindFirst(sel), lxml2::DocumentException);
+
+		Document doc;
+		ASSERT_TRUE(doc.parseMemory("<div><p id='1'>A</p><p id='2'>B</p></div>"));
+		auto first = doc.FindFirst("p");
+		ASSERT_TRUE(first.has_value());
+		EXPECT_EQ(first->Id(), "1");
+		EXPECT_EQ(doc.FindFirst(sel)->Id(), "1");
+		EXPECT_FALSE(doc.FindFirst("span").has_value());
+	}
 } // namespace lxml2query
