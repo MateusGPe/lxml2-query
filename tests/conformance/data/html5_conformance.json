@@ -1,0 +1,1902 @@
+{
+  "origin": {
+    "suite": "wpt/html/syntax/parsing",
+    "commit": "dd6dee9de398fc73933155b686fa4412c5556d3f",
+    "license": "W3C 3-Clause BSD / W3C Test Suite License",
+    "url": "https://github.com/web-platform-tests/wpt.git",
+    "filter": "Curated non-script, non-fragment HTML5 edge cases converted to lxml2-query CSS/XPath parity checks"
+  },
+  "cases": [
+    {
+      "id": "wpt-html5/adoption01#1",
+      "category": "adoption-agency",
+      "html": "<a><p></a></p>",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 6
+        },
+        {
+          "selector": "html > body > p > a",
+          "count": 1
+        },
+        {
+          "selector": "html > body > a",
+          "count": 1
+        },
+        {
+          "selector": "html > body > p",
+          "count": 1
+        },
+        {
+          "selector": "html > body",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 6
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/adoption01#2",
+      "category": "adoption-agency",
+      "html": "<a>1<p>2</a>3</p>",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 6
+        },
+        {
+          "selector": "html > body > p > a",
+          "count": 1
+        },
+        {
+          "selector": "html > body > a",
+          "count": 1
+        },
+        {
+          "selector": "html > body > p",
+          "count": 1
+        },
+        {
+          "selector": "html > body",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 6
+        },
+        {
+          "expr": "normalize-space(/)",
+          "expected_string": "123"
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/adoption01#3",
+      "category": "adoption-agency",
+      "html": "<a>1<button>2</a>3</button>",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 6
+        },
+        {
+          "selector": "html > body > button > a",
+          "count": 1
+        },
+        {
+          "selector": "html > body > a",
+          "count": 1
+        },
+        {
+          "selector": "html > body > button",
+          "count": 1
+        },
+        {
+          "selector": "html > body",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 6
+        },
+        {
+          "expr": "normalize-space(/)",
+          "expected_string": "123"
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/adoption01#4",
+      "category": "adoption-agency",
+      "html": "<a>1<b>2</a>3</b>",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 6
+        },
+        {
+          "selector": "html > body > a > b",
+          "count": 1
+        },
+        {
+          "selector": "html > body > a",
+          "count": 1
+        },
+        {
+          "selector": "html > body > b",
+          "count": 1
+        },
+        {
+          "selector": "html > body",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 6
+        },
+        {
+          "expr": "normalize-space(/)",
+          "expected_string": "123"
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/adoption01#5",
+      "category": "adoption-agency",
+      "html": "<a>1<div>2<div>3</a>4</div>5</div>",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 8
+        },
+        {
+          "selector": "html > body > div > div > a",
+          "count": 1
+        },
+        {
+          "selector": "html > body > div > a",
+          "count": 1
+        },
+        {
+          "selector": "html > body > div > div",
+          "count": 1
+        },
+        {
+          "selector": "html > body > a",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 8
+        },
+        {
+          "expr": "normalize-space(/)",
+          "expected_string": "12345"
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/adoption01#6",
+      "category": "adoption-agency",
+      "html": "<table><a>1<p>2</a>3</p>",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 7
+        },
+        {
+          "selector": "html > body > p > a",
+          "count": 1
+        },
+        {
+          "selector": "html > body > a",
+          "count": 1
+        },
+        {
+          "selector": "html > body > p",
+          "count": 1
+        },
+        {
+          "selector": "html > body > table",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 7
+        },
+        {
+          "expr": "normalize-space(/)",
+          "expected_string": "123"
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/adoption01#7",
+      "category": "adoption-agency",
+      "html": "<b><b><a><p></a>",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 8
+        },
+        {
+          "selector": "html > body > b > b > p > a",
+          "count": 1
+        },
+        {
+          "selector": "html > body > b > b > a",
+          "count": 1
+        },
+        {
+          "selector": "html > body > b > b > p",
+          "count": 1
+        },
+        {
+          "selector": "html > body > b > b",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 8
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/adoption01#8",
+      "category": "adoption-agency",
+      "html": "<b><a><b><p></a>",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 9
+        },
+        {
+          "selector": "html > body > b > b > p > a",
+          "count": 1
+        },
+        {
+          "selector": "html > body > b > a > b",
+          "count": 1
+        },
+        {
+          "selector": "html > body > b > b > p",
+          "count": 1
+        },
+        {
+          "selector": "html > body > b > a",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 9
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/adoption01#9",
+      "category": "adoption-agency",
+      "html": "<a><b><b><p></a>",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 10
+        },
+        {
+          "selector": "html > body > b > b > p > a",
+          "count": 1
+        },
+        {
+          "selector": "html > body > a > b > b",
+          "count": 1
+        },
+        {
+          "selector": "html > body > b > b > p",
+          "count": 1
+        },
+        {
+          "selector": "html > body > a > b",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 10
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/adoption01#10",
+      "category": "adoption-agency",
+      "html": "<p>1<s id=\"A\">2<b id=\"B\">3</p>4</s>5</b>",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 9
+        },
+        {
+          "selector": "html > body > p > s > b",
+          "count": 1
+        },
+        {
+          "selector": "html > body > p > s",
+          "count": 1
+        },
+        {
+          "selector": "html > body > s > b",
+          "count": 1
+        },
+        {
+          "selector": "html > body > b",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 9
+        },
+        {
+          "expr": "normalize-space(/)",
+          "expected_string": "12345"
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/tables01#1",
+      "category": "tables-foster",
+      "html": "<table><th>",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 7
+        },
+        {
+          "selector": "html > body > table > tbody > tr > th",
+          "count": 1
+        },
+        {
+          "selector": "html > body > table > tbody > tr",
+          "count": 1
+        },
+        {
+          "selector": "html > body > table > tbody",
+          "count": 1
+        },
+        {
+          "selector": "html > body > table",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 7
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/tables01#2",
+      "category": "tables-foster",
+      "html": "<table><td>",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 7
+        },
+        {
+          "selector": "html > body > table > tbody > tr > td",
+          "count": 1
+        },
+        {
+          "selector": "html > body > table > tbody > tr",
+          "count": 1
+        },
+        {
+          "selector": "html > body > table > tbody",
+          "count": 1
+        },
+        {
+          "selector": "html > body > table",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 7
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/tables01#3",
+      "category": "tables-foster",
+      "html": "<table><col foo='bar'>",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 6
+        },
+        {
+          "selector": "html > body > table > colgroup > col",
+          "count": 1
+        },
+        {
+          "selector": "html > body > table > colgroup",
+          "count": 1
+        },
+        {
+          "selector": "html > body > table",
+          "count": 1
+        },
+        {
+          "selector": "html > body",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 6
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/tables01#4",
+      "category": "tables-foster",
+      "html": "<table><colgroup></html>foo",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 5
+        },
+        {
+          "selector": "html > body > table > colgroup",
+          "count": 1
+        },
+        {
+          "selector": "html > body > table",
+          "count": 1
+        },
+        {
+          "selector": "html > body",
+          "count": 1
+        },
+        {
+          "selector": "html > head",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 5
+        },
+        {
+          "expr": "normalize-space(/)",
+          "expected_string": "foo"
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/tables01#5",
+      "category": "tables-foster",
+      "html": "<table></table><p>foo",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 5
+        },
+        {
+          "selector": "html > body > p",
+          "count": 1
+        },
+        {
+          "selector": "html > body > table",
+          "count": 1
+        },
+        {
+          "selector": "html > body",
+          "count": 1
+        },
+        {
+          "selector": "html > head",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 5
+        },
+        {
+          "expr": "normalize-space(/)",
+          "expected_string": "foo"
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/tables01#6",
+      "category": "tables-foster",
+      "html": "<table></body></caption></col></colgroup></html></tbody></td></tfoot></th></thead></tr><td>",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 7
+        },
+        {
+          "selector": "html > body > table > tbody > tr > td",
+          "count": 1
+        },
+        {
+          "selector": "html > body > table > tbody > tr",
+          "count": 1
+        },
+        {
+          "selector": "html > body > table > tbody",
+          "count": 1
+        },
+        {
+          "selector": "html > body > table",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 7
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/tables01#7",
+      "category": "tables-foster",
+      "html": "<table><select><option>3</select></table>",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 6
+        },
+        {
+          "selector": "html > body > select > option",
+          "count": 1
+        },
+        {
+          "selector": "html > body > select",
+          "count": 1
+        },
+        {
+          "selector": "html > body > table",
+          "count": 1
+        },
+        {
+          "selector": "html > body",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 6
+        },
+        {
+          "expr": "normalize-space(/)",
+          "expected_string": "3"
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/tables01#8",
+      "category": "tables-foster",
+      "html": "<table><select><table></table></select></table>",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 6
+        },
+        {
+          "selector": "html > body > select",
+          "count": 1
+        },
+        {
+          "selector": "html > body > table",
+          "count": 2
+        },
+        {
+          "selector": "html > body",
+          "count": 1
+        },
+        {
+          "selector": "html > head",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 6
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/tables01#9",
+      "category": "tables-foster",
+      "html": "<table><select></table>",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 5
+        },
+        {
+          "selector": "html > body > select",
+          "count": 1
+        },
+        {
+          "selector": "html > body > table",
+          "count": 1
+        },
+        {
+          "selector": "html > body",
+          "count": 1
+        },
+        {
+          "selector": "html > head",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 5
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/tables01#10",
+      "category": "tables-foster",
+      "html": "<table><select><option>A<tr><td>B</td></tr></table>",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 9
+        },
+        {
+          "selector": "html > body > table > tbody > tr > td",
+          "count": 1
+        },
+        {
+          "selector": "html > body > table > tbody > tr",
+          "count": 1
+        },
+        {
+          "selector": "html > body > select > option",
+          "count": 1
+        },
+        {
+          "selector": "html > body > table > tbody",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 9
+        },
+        {
+          "expr": "normalize-space(/)",
+          "expected_string": "AB"
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/template#1",
+      "category": "template-inert",
+      "html": "<body><template>Hello</template>",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 4
+        },
+        {
+          "selector": "html > body > template",
+          "count": 1
+        },
+        {
+          "selector": "html > body",
+          "count": 1
+        },
+        {
+          "selector": "html > head",
+          "count": 1
+        },
+        {
+          "selector": "html",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 4
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/template#2",
+      "category": "template-inert",
+      "html": "<template>Hello</template>",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 4
+        },
+        {
+          "selector": "html > head > template",
+          "count": 1
+        },
+        {
+          "selector": "html > body",
+          "count": 1
+        },
+        {
+          "selector": "html > head",
+          "count": 1
+        },
+        {
+          "selector": "html",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 4
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/template#3",
+      "category": "template-inert",
+      "html": "<template></template><div></div>",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 5
+        },
+        {
+          "selector": "html > body > div",
+          "count": 1
+        },
+        {
+          "selector": "html > head > template",
+          "count": 1
+        },
+        {
+          "selector": "html > body",
+          "count": 1
+        },
+        {
+          "selector": "html > head",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 5
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/template#4",
+      "category": "template-inert",
+      "html": "<html><template>Hello</template>",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 4
+        },
+        {
+          "selector": "html > head > template",
+          "count": 1
+        },
+        {
+          "selector": "html > body",
+          "count": 1
+        },
+        {
+          "selector": "html > head",
+          "count": 1
+        },
+        {
+          "selector": "html",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 4
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/template#5",
+      "category": "template-inert",
+      "html": "<head><template><div></div></template></head>",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 4
+        },
+        {
+          "selector": "html > head > template",
+          "count": 1
+        },
+        {
+          "selector": "html > body",
+          "count": 1
+        },
+        {
+          "selector": "html > head",
+          "count": 1
+        },
+        {
+          "selector": "html",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 4
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/template#6",
+      "category": "template-inert",
+      "html": "<div><template><div><span></template><b>",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 6
+        },
+        {
+          "selector": "html > body > div > b",
+          "count": 1
+        },
+        {
+          "selector": "html > body > div > template",
+          "count": 1
+        },
+        {
+          "selector": "html > body > div",
+          "count": 1
+        },
+        {
+          "selector": "html > body",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 6
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/template#7",
+      "category": "template-inert",
+      "html": "<div><template></div>Hello",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 5
+        },
+        {
+          "selector": "html > body > div > template",
+          "count": 1
+        },
+        {
+          "selector": "html > body > div",
+          "count": 1
+        },
+        {
+          "selector": "html > body",
+          "count": 1
+        },
+        {
+          "selector": "html > head",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 5
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/template#8",
+      "category": "template-inert",
+      "html": "<div></template></div>",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 4
+        },
+        {
+          "selector": "html > body > div",
+          "count": 1
+        },
+        {
+          "selector": "html > body",
+          "count": 1
+        },
+        {
+          "selector": "html > head",
+          "count": 1
+        },
+        {
+          "selector": "html",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 4
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/template#9",
+      "category": "template-inert",
+      "html": "<table><template></template></table>",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 5
+        },
+        {
+          "selector": "html > body > table > template",
+          "count": 1
+        },
+        {
+          "selector": "html > body > table",
+          "count": 1
+        },
+        {
+          "selector": "html > body",
+          "count": 1
+        },
+        {
+          "selector": "html > head",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 5
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/template#10",
+      "category": "template-inert",
+      "html": "<table><template></template></div>",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 5
+        },
+        {
+          "selector": "html > body > table > template",
+          "count": 1
+        },
+        {
+          "selector": "html > body > table",
+          "count": 1
+        },
+        {
+          "selector": "html > body",
+          "count": 1
+        },
+        {
+          "selector": "html > head",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 5
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/comments01#1",
+      "category": "comments",
+      "html": "FOO<!-- BAR -->BAZ",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 3
+        },
+        {
+          "selector": "html > body",
+          "count": 1
+        },
+        {
+          "selector": "html > head",
+          "count": 1
+        },
+        {
+          "selector": "html",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 3
+        },
+        {
+          "expr": "normalize-space(/)",
+          "expected_string": "FOOBAZ"
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/comments01#2",
+      "category": "comments",
+      "html": "FOO<!-- BAR --!>BAZ",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 3
+        },
+        {
+          "selector": "html > body",
+          "count": 1
+        },
+        {
+          "selector": "html > head",
+          "count": 1
+        },
+        {
+          "selector": "html",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 3
+        },
+        {
+          "expr": "normalize-space(/)",
+          "expected_string": "FOOBAZ"
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/comments01#3",
+      "category": "comments",
+      "html": "FOO<!-- BAR --! >BAZ",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 3
+        },
+        {
+          "selector": "html > body",
+          "count": 1
+        },
+        {
+          "selector": "html > head",
+          "count": 1
+        },
+        {
+          "selector": "html",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 3
+        },
+        {
+          "expr": "normalize-space(/)",
+          "expected_string": "FOO"
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/comments01#5",
+      "category": "comments",
+      "html": "FOO<!-- BAR --   >BAZ",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 3
+        },
+        {
+          "selector": "html > body",
+          "count": 1
+        },
+        {
+          "selector": "html > head",
+          "count": 1
+        },
+        {
+          "selector": "html",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 3
+        },
+        {
+          "expr": "normalize-space(/)",
+          "expected_string": "FOO"
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/comments01#6",
+      "category": "comments",
+      "html": "FOO<!-- BAR -- <QUX> -- MUX -->BAZ",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 3
+        },
+        {
+          "selector": "html > body",
+          "count": 1
+        },
+        {
+          "selector": "html > head",
+          "count": 1
+        },
+        {
+          "selector": "html",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 3
+        },
+        {
+          "expr": "normalize-space(/)",
+          "expected_string": "FOOBAZ"
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/comments01#7",
+      "category": "comments",
+      "html": "FOO<!-- BAR -- <QUX> -- MUX --!>BAZ",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 3
+        },
+        {
+          "selector": "html > body",
+          "count": 1
+        },
+        {
+          "selector": "html > head",
+          "count": 1
+        },
+        {
+          "selector": "html",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 3
+        },
+        {
+          "expr": "normalize-space(/)",
+          "expected_string": "FOOBAZ"
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/comments01#8",
+      "category": "comments",
+      "html": "FOO<!-- BAR -- <QUX> -- MUX -- >BAZ",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 3
+        },
+        {
+          "selector": "html > body",
+          "count": 1
+        },
+        {
+          "selector": "html > head",
+          "count": 1
+        },
+        {
+          "selector": "html",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 3
+        },
+        {
+          "expr": "normalize-space(/)",
+          "expected_string": "FOO"
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/comments01#9",
+      "category": "comments",
+      "html": "FOO<!---->BAZ",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 3
+        },
+        {
+          "selector": "html > body",
+          "count": 1
+        },
+        {
+          "selector": "html > head",
+          "count": 1
+        },
+        {
+          "selector": "html",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 3
+        },
+        {
+          "expr": "normalize-space(/)",
+          "expected_string": "FOOBAZ"
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/entities01#1",
+      "category": "entities",
+      "html": "FOO&gt;BAR",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 3
+        },
+        {
+          "selector": "html > body",
+          "count": 1
+        },
+        {
+          "selector": "html > head",
+          "count": 1
+        },
+        {
+          "selector": "html",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 3
+        },
+        {
+          "expr": "normalize-space(/)",
+          "expected_string": "FOO>BAR"
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/entities01#2",
+      "category": "entities",
+      "html": "FOO&gtBAR",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 3
+        },
+        {
+          "selector": "html > body",
+          "count": 1
+        },
+        {
+          "selector": "html > head",
+          "count": 1
+        },
+        {
+          "selector": "html",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 3
+        },
+        {
+          "expr": "normalize-space(/)",
+          "expected_string": "FOO>BAR"
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/entities01#3",
+      "category": "entities",
+      "html": "FOO&gt BAR",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 3
+        },
+        {
+          "selector": "html > body",
+          "count": 1
+        },
+        {
+          "selector": "html > head",
+          "count": 1
+        },
+        {
+          "selector": "html",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 3
+        },
+        {
+          "expr": "normalize-space(/)",
+          "expected_string": "FOO> BAR"
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/entities01#4",
+      "category": "entities",
+      "html": "FOO&gt;;;BAR",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 3
+        },
+        {
+          "selector": "html > body",
+          "count": 1
+        },
+        {
+          "selector": "html > head",
+          "count": 1
+        },
+        {
+          "selector": "html",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 3
+        },
+        {
+          "expr": "normalize-space(/)",
+          "expected_string": "FOO>;;BAR"
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/entities01#5",
+      "category": "entities",
+      "html": "I'm &notit; I tell you",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 3
+        },
+        {
+          "selector": "html > body",
+          "count": 1
+        },
+        {
+          "selector": "html > head",
+          "count": 1
+        },
+        {
+          "selector": "html",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 3
+        },
+        {
+          "expr": "normalize-space(/)",
+          "expected_string": "I'm \u00acit; I tell you"
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/entities01#6",
+      "category": "entities",
+      "html": "I'm &notin; I tell you",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 3
+        },
+        {
+          "selector": "html > body",
+          "count": 1
+        },
+        {
+          "selector": "html > head",
+          "count": 1
+        },
+        {
+          "selector": "html",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 3
+        },
+        {
+          "expr": "normalize-space(/)",
+          "expected_string": "I'm \u2209 I tell you"
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/entities01#7",
+      "category": "entities",
+      "html": "&ammmp;",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 3
+        },
+        {
+          "selector": "html > body",
+          "count": 1
+        },
+        {
+          "selector": "html > head",
+          "count": 1
+        },
+        {
+          "selector": "html",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 3
+        },
+        {
+          "expr": "normalize-space(/)",
+          "expected_string": "&ammmp;"
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/entities01#8",
+      "category": "entities",
+      "html": "&ammmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmp;",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 3
+        },
+        {
+          "selector": "html > body",
+          "count": 1
+        },
+        {
+          "selector": "html > head",
+          "count": 1
+        },
+        {
+          "selector": "html",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 3
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/ruby#1",
+      "category": "html5-elements",
+      "html": "<html><ruby>a<rb>b<rb></ruby></html>",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 6
+        },
+        {
+          "selector": "html > body > ruby > rb",
+          "count": 2
+        },
+        {
+          "selector": "html > body > ruby",
+          "count": 1
+        },
+        {
+          "selector": "html > body",
+          "count": 1
+        },
+        {
+          "selector": "html > head",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 6
+        },
+        {
+          "expr": "normalize-space(/)",
+          "expected_string": "ab"
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/ruby#2",
+      "category": "html5-elements",
+      "html": "<html><ruby>a<rb>b<rt></ruby></html>",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 6
+        },
+        {
+          "selector": "html > body > ruby > rb",
+          "count": 1
+        },
+        {
+          "selector": "html > body > ruby > rt",
+          "count": 1
+        },
+        {
+          "selector": "html > body > ruby",
+          "count": 1
+        },
+        {
+          "selector": "html > body",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 6
+        },
+        {
+          "expr": "normalize-space(/)",
+          "expected_string": "ab"
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/ruby#3",
+      "category": "html5-elements",
+      "html": "<html><ruby>a<rb>b<rtc></ruby></html>",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 6
+        },
+        {
+          "selector": "html > body > ruby > rb",
+          "count": 1
+        },
+        {
+          "selector": "html > body > ruby > rtc",
+          "count": 1
+        },
+        {
+          "selector": "html > body > ruby",
+          "count": 1
+        },
+        {
+          "selector": "html > body",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 6
+        },
+        {
+          "expr": "normalize-space(/)",
+          "expected_string": "ab"
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/ruby#4",
+      "category": "html5-elements",
+      "html": "<html><ruby>a<rb>b<rp></ruby></html>",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 6
+        },
+        {
+          "selector": "html > body > ruby > rb",
+          "count": 1
+        },
+        {
+          "selector": "html > body > ruby > rp",
+          "count": 1
+        },
+        {
+          "selector": "html > body > ruby",
+          "count": 1
+        },
+        {
+          "selector": "html > body",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 6
+        },
+        {
+          "expr": "normalize-space(/)",
+          "expected_string": "ab"
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/ruby#5",
+      "category": "html5-elements",
+      "html": "<html><ruby>a<rb>b<span></ruby></html>",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 6
+        },
+        {
+          "selector": "html > body > ruby > rb > span",
+          "count": 1
+        },
+        {
+          "selector": "html > body > ruby > rb",
+          "count": 1
+        },
+        {
+          "selector": "html > body > ruby",
+          "count": 1
+        },
+        {
+          "selector": "html > body",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 6
+        },
+        {
+          "expr": "normalize-space(/)",
+          "expected_string": "ab"
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/ruby#6",
+      "category": "html5-elements",
+      "html": "<html><ruby>a<rt>b<rb></ruby></html>",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 6
+        },
+        {
+          "selector": "html > body > ruby > rb",
+          "count": 1
+        },
+        {
+          "selector": "html > body > ruby > rt",
+          "count": 1
+        },
+        {
+          "selector": "html > body > ruby",
+          "count": 1
+        },
+        {
+          "selector": "html > body",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 6
+        },
+        {
+          "expr": "normalize-space(/)",
+          "expected_string": "ab"
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/main-element#1",
+      "category": "html5-elements",
+      "html": "<!doctype html><p>foo<main>bar<p>baz",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 6
+        },
+        {
+          "selector": "html > body > main > p",
+          "count": 1
+        },
+        {
+          "selector": "html > body > main",
+          "count": 1
+        },
+        {
+          "selector": "html > body > p",
+          "count": 1
+        },
+        {
+          "selector": "html > body",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 6
+        },
+        {
+          "expr": "normalize-space(/)",
+          "expected_string": "foobarbaz"
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/main-element#2",
+      "category": "html5-elements",
+      "html": "<!doctype html><main><p>foo</main>bar",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 5
+        },
+        {
+          "selector": "html > body > main > p",
+          "count": 1
+        },
+        {
+          "selector": "html > body > main",
+          "count": 1
+        },
+        {
+          "selector": "html > body",
+          "count": 1
+        },
+        {
+          "selector": "html > head",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 5
+        },
+        {
+          "expr": "normalize-space(/)",
+          "expected_string": "foobar"
+        }
+      ]
+    },
+    {
+      "id": "wpt-html5/main-element#3",
+      "category": "html5-elements",
+      "html": "<!DOCTYPE html>xxx<svg><x><g><a><main><b>",
+      "css_checks": [
+        {
+          "selector": "*",
+          "count": 9
+        },
+        {
+          "selector": "html > body > svg > x > g > a > main",
+          "count": 1
+        },
+        {
+          "selector": "html > body > svg > x > g > a",
+          "count": 1
+        },
+        {
+          "selector": "html > body > svg > x > g",
+          "count": 1
+        },
+        {
+          "selector": "html > body > svg > x",
+          "count": 1
+        }
+      ],
+      "xpath_checks": [
+        {
+          "expr": "count(//*)",
+          "expected_count": 9
+        },
+        {
+          "expr": "namespace-uri((//*[local-name()='svg'])[1])",
+          "expected_string": "http://www.w3.org/2000/svg"
+        },
+        {
+          "expr": "normalize-space(/)",
+          "expected_string": "xxx"
+        }
+      ]
+    }
+  ]
+}

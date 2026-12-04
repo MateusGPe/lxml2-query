@@ -182,5 +182,66 @@ namespace lxml2query
 		EXPECT_TRUE(grad->ParentElement().has_value());
 		EXPECT_EQ(grad->ParentElement()->Attribute("viewBox"), "0 0 10 10");
 	}
+
+	TEST(Html5ParserTest, EntitiesAndFosterParentedCssContext)
+	{
+		Document doc;
+		ASSERT_TRUE(doc.parseMemory(
+			"<p id='ent'>&copy; 2026 &mdash; A&nbsp;B &#x2603;</p>"
+			"<table id='tbl'><div class='foster'>moved</div><tr><td>cell</td></tr></table>"));
+
+		auto ent = doc.Find("#ent")[0];
+		ASSERT_TRUE(ent.has_value());
+		auto entText = ent->Text();
+		ASSERT_TRUE(entText.has_value());
+		EXPECT_NE(entText->find("\xC2\xA9"), std::string::npos);
+		EXPECT_NE(entText->find("\xE2\x80\x94"), std::string::npos);
+		EXPECT_NE(entText->find("\xE2\x98\x83"), std::string::npos);
+
+		// Foster-parented div is reachable via body > div.foster, not inside table
+		EXPECT_EQ(doc.Find("body > div.foster").size(), 1u);
+		EXPECT_TRUE(doc.Find("#tbl div.foster").empty());
+		EXPECT_EQ(doc.Find("#tbl + div.foster").size(), 0u);
+		EXPECT_EQ(doc.Find("div.foster + #tbl").size(), 1u);
+	}
+
+	TEST(Html5ParserTest, TemplateInertnessWithCssAndAdoptionAgency)
+	{
+		Document doc;
+		ASSERT_TRUE(doc.parseMemory(
+			"<template id='tpl'><span class='secret'>hidden</span><p>inert</p></template>"
+			"<div id='wrap'><a>1<p>2</a>3</p></div>"));
+
+		EXPECT_EQ(doc.Find("template#tpl").size(), 1u);
+		EXPECT_TRUE(doc.Find(".secret").empty());
+		EXPECT_TRUE(doc.Find("template p").empty());
+		EXPECT_EQ(doc.Find("#wrap > a").size(), 1u);
+		EXPECT_EQ(doc.Find("#wrap > p").size(), 1u);
+		EXPECT_EQ(doc.Find("#wrap > p > a").size(), 1u);
+	}
+
+#ifdef LXQ_HAS_XPATH3
+	TEST(Html5ParserTest, XPathExclusiveHtml5Contexts)
+	{
+		Document doc;
+		ASSERT_TRUE(doc.parseMemory(
+			"<template><item>ignored</item></template>"
+			"<table><div id='foster'>F</div><tr><td>T</td></tr></table>"
+			"<svg viewBox='0 0 10 10'><circle cx='5'/></svg>"
+			"<math><mrow><mi>x</mi></mrow></math>"));
+
+		// Template content must not leak into XPath queries
+		EXPECT_TRUE(doc.FindXPath("//item").empty());
+		EXPECT_EQ(doc.FindXPath("//template").size(), 1u);
+
+		// Foster-parented element precedes table in document order
+		EXPECT_EQ(doc.FindXPath("//body/div[@id='foster']/following-sibling::table").size(), 1u);
+		EXPECT_TRUE(doc.FindXPath("//table//div[@id='foster']").empty());
+
+		// Foreign namespaces & attributes in XPath 3.1
+		EXPECT_EQ(doc.EvaluateXPath("string(//Q{http://www.w3.org/2000/svg}svg/@viewBox)").stringValue(), "0 0 10 10");
+		EXPECT_EQ(doc.FindXPath("//Q{http://www.w3.org/1998/Math/MathML}mi[text()='x']").size(), 1u);
+	}
+#endif
 #endif
 } // namespace lxml2query

@@ -1,5 +1,8 @@
 {
     "skip": [], 
+    "xfail_html4": [
+        "soupsieve/test_extra/test_template/test_template_is_an_element#1"
+    ],
     "xfail": [
         "soupsieve/test_extra/test_attribute/test_attribute_not_equal_double_quotes#1", 
         "soupsieve/test_extra/test_attribute/test_attribute_not_equal_no_quotes#1", 
@@ -26,7 +29,6 @@
         "soupsieve/test_extra/test_soup_contains/test_contains_with_descendants#1", 
         "soupsieve/test_extra/test_soup_contains_own/test_contains_own#1", 
         "soupsieve/test_extra/test_soup_contains_own/test_contains_own_descendants#1", 
-        "soupsieve/test_extra/test_template/test_template_is_an_element#1", 
         "soupsieve/test_level1/test_class/test_type_and_class_escaped_eof#1", 
         "soupsieve/test_level1/test_class/test_type_and_class_escaped_null#1", 
         "soupsieve/test_level1/test_comments/test_comments_between_tags#err1", 

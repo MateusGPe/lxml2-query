@@ -38,9 +38,9 @@ SUITES: Dict[str, Dict[str, object]] = {
     },
     "wpt": {
         "url": "https://github.com/web-platform-tests/wpt.git",
-        "sparse_paths": ["css/selectors"],
+        "sparse_paths": ["css/selectors", "html/syntax/parsing"],
         "license": "W3C 3-Clause BSD / W3C Test Suite License",
-        "description": "Web Platform Tests (css/selectors/ sparse checkout)",
+        "description": "Web Platform Tests (css/selectors/ and html/syntax/parsing/ sparse checkout)",
     },
 }
 

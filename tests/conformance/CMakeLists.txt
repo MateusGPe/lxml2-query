@@ -22,6 +22,7 @@ set(DATA_DIR "${CMAKE_CURRENT_SOURCE_DIR}/data")
 set(QT3_JSON "${DATA_DIR}/qt3_conformance.json")
 set(QT3_DOCS_DIR "${DATA_DIR}/qt3_docs")
 set(CSS_JSON "${DATA_DIR}/css_conformance.json")
+set(HTML5_JSON "${DATA_DIR}/html5_conformance.json")
 
 if(LXML2_QUERY_XPATH3 AND EXISTS "${QT3_JSON}")
   list(APPEND CONFORMANCE_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/Qt3ConformanceTest.cpp")
@@ -29,6 +30,10 @@ endif()
 
 if(EXISTS "${CSS_JSON}")
   list(APPEND CONFORMANCE_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/CssConformanceTest.cpp")
+endif()
+
+if(EXISTS "${HTML5_JSON}")
+  list(APPEND CONFORMANCE_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/Html5ConformanceTest.cpp")
 endif()
 
 if(NOT CONFORMANCE_SOURCES)
@@ -51,6 +56,7 @@ target_compile_definitions(lxml2-query-conformance PRIVATE
   LXQ_QT3_MANIFEST_PATH="${CMAKE_CURRENT_SOURCE_DIR}/qt3_manifest.json"
   LXQ_CSS_CONFORMANCE_JSON="${CSS_JSON}"
   LXQ_CSS_MANIFEST_PATH="${CMAKE_CURRENT_SOURCE_DIR}/css_manifest.json"
+  LXQ_HTML5_CONFORMANCE_JSON="${HTML5_JSON}"
 )
 
 if(LXML2_QUERY_SANITIZE)

@@ -249,7 +249,11 @@ TEST(Qt3Conformance, RunXP31Suite)
     ASSERT_TRUE(root.contains("cases") && root["cases"].is_array());
 
     ::Document stubDoc;
+#ifdef LXQ_BACKEND_LEXBOR
+    ASSERT_TRUE(stubDoc.parseMemory("<html><body><root/></body></html>"));
+#else
     ASSERT_TRUE(stubDoc.parseXmlMemory("<root/>"));
+#endif
 
     std::unordered_map<std::string, std::shared_ptr<::Document>> docCache;
 

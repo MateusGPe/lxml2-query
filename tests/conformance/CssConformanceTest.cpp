@@ -45,6 +45,13 @@ CssManifest loadManifest(const fs::path &path)
         for (const auto &v : j["xfail"].array_range())
             m.xfail.insert(v.as<std::string>());
     }
+#if !defined(LXQ_BACKEND_LEXBOR) && !defined(LXQ_HAS_HTML5)
+    if (j.contains("xfail_html4") && j["xfail_html4"].is_array())
+    {
+        for (const auto &v : j["xfail_html4"].array_range())
+            m.xfail.insert(v.as<std::string>());
+    }
+#endif
     return m;
 }
 

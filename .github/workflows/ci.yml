@@ -5,6 +5,7 @@ on:
     branches: [main, xpath]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -72,11 +73,16 @@ jobs:
 
   sanitizers:
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [libxml2, libxml2-html5, lexbor]
 
     steps:
       - uses: actions/checkout@v4
 
       - name: Install dependencies (Linux)
+        if: matrix.backend != 'lexbor'
         run: |
           sudo apt-get update
           sudo apt-get install -y libxml2-dev
@@ -89,25 +95,44 @@ jobs:
           restore-keys: |
             cpm-${{ runner.os }}-${{ runner.arch }}-
 
-      - name: Configure CMake (ASan/UBSan)
-        run: >
-          cmake -B build
-          -DCMAKE_BUILD_TYPE=RelWithDebInfo
-          -DLXML2_QUERY_XPATH3=ON
-          -DLXML2_QUERY_TESTS=ON
-          -DLXML2_QUERY_SANITIZE=ON
+      - name: Configure CMake (ASan/UBSan - ${{ matrix.backend }})
+        run: |
+          EXTRA_FLAGS=""
+          if [ "${{ matrix.backend }}" = "lexbor" ]; then
+            EXTRA_FLAGS="-DLXML2_QUERY_BACKEND=LEXBOR"
+          elif [ "${{ matrix.backend }}" = "libxml2-html5" ]; then
+            EXTRA_FLAGS="-DLXML2_QUERY_BACKEND=LIBXML2 -DLXML2_QUERY_HTML5=ON"
+          else
+            EXTRA_FLAGS="-DLXML2_QUERY_BACKEND=LIBXML2 -DLXML2_QUERY_HTML5=OFF"
+          fi
+          cmake -B build-san-${{ matrix.backend }} \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DLXML2_QUERY_XPATH3=ON \
+            -DLXML2_QUERY_TESTS=ON \
+            -DLXML2_QUERY_SANITIZE=ON \
+            $EXTRA_FLAGS
 
       - name: Build
-        run: cmake --build build --parallel
+        run: cmake --build build-san-${{ matrix.backend }} --parallel
 
       - name: Test
-        run: ctest --test-dir build --output-on-failure
+        run: ctest --test-dir build-san-${{ matrix.backend }} --output-on-failure
 
-  lexbor-backend:
+  html5-backends-fast:
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [libxml2-html5, lexbor]
 
     steps:
       - uses: actions/checkout@v4
+
+      - name: Install dependencies (Linux)
+        if: matrix.backend == 'libxml2-html5'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxml2-dev
 
       - name: Cache CPM dependencies
         uses: actions/cache@v4
@@ -117,16 +142,85 @@ jobs:
           restore-keys: |
             cpm-${{ runner.os }}-${{ runner.arch }}-
 
-      - name: Configure CMake (LEXBOR backend)
-        run: >
-          cmake -B build-lexbor
-          -DCMAKE_BUILD_TYPE=Release
-          -DLXML2_QUERY_BACKEND=LEXBOR
-          -DLXML2_QUERY_XPATH3=ON
-          -DLXML2_QUERY_TESTS=ON
+      - name: Configure CMake (${{ matrix.backend }})
+        run: |
+          if [ "${{ matrix.backend }}" = "lexbor" ]; then
+            EXTRA_FLAGS="-DLXML2_QUERY_BACKEND=LEXBOR"
+          else
+            EXTRA_FLAGS="-DLXML2_QUERY_BACKEND=LIBXML2 -DLXML2_QUERY_HTML5=ON"
+          fi
+          cmake -B build-${{ matrix.backend }} \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DLXML2_QUERY_XPATH3=ON \
+            -DLXML2_QUERY_TESTS=ON \
+            $EXTRA_FLAGS
 
       - name: Build
-        run: cmake --build build-lexbor --config Release --parallel
+        run: cmake --build build-${{ matrix.backend }} --config Release --parallel
 
       - name: Test
-        run: ctest --test-dir build-lexbor -C Release --output-on-failure
+        run: ctest --test-dir build-${{ matrix.backend }} -C Release --output-on-failure
+
+  html5-backends-matrix:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-24.04
+          - macos-15
+          - windows-latest
+        shared: [ON, OFF]
+        backend: [libxml2-html5, lexbor]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies (Linux)
+        if: runner.os == 'Linux' && matrix.backend == 'libxml2-html5'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxml2-dev
+
+      - name: Install dependencies (macOS)
+        if: runner.os == 'macOS' && matrix.backend == 'libxml2-html5'
+        run: |
+          brew install libxml2
+          echo "CMAKE_EXTRA_ARGS=-DLibXml2_ROOT=$(brew --prefix libxml2)" >> "$GITHUB_ENV"
+
+      - name: Install dependencies (Windows via vcpkg)
+        if: runner.os == 'Windows' && matrix.backend == 'libxml2-html5'
+        run: |
+          vcpkg install libxml2:x64-windows
+          "CMAKE_EXTRA_ARGS=-DCMAKE_TOOLCHAIN_FILE=$($env:VCPKG_INSTALLATION_ROOT)/scripts/buildsystems/vcpkg.cmake" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Cache CPM dependencies
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/.cpm-cache
+          key: cpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('CMakeLists.txt', 'tests/CMakeLists.txt') }}
+          restore-keys: |
+            cpm-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Configure CMake (${{ matrix.backend }}, shared=${{ matrix.shared }})
+        shell: bash
+        run: |
+          if [ "${{ matrix.backend }}" = "lexbor" ]; then
+            BACKEND_FLAGS="-DLXML2_QUERY_BACKEND=LEXBOR"
+          else
+            BACKEND_FLAGS="-DLXML2_QUERY_BACKEND=LIBXML2 -DLXML2_QUERY_HTML5=ON"
+          fi
+          cmake -B build-${{ matrix.backend }} \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DLXML2_QUERY_XPATH3=ON \
+            -DLXML2_QUERY_TESTS=ON \
+            -DBUILD_SHARED_LIBS=${{ matrix.shared }} \
+            $BACKEND_FLAGS \
+            ${{ env.CMAKE_EXTRA_ARGS }}
+
+      - name: Build
+        run: cmake --build build-${{ matrix.backend }} --config Release --parallel
+
+      - name: Test
+        run: ctest --test-dir build-${{ matrix.backend }} -C Release --output-on-failure

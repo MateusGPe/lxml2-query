@@ -172,7 +172,7 @@ namespace lxml2query
     TEST(HtmlUtilsTest, ZeroAllocTraversalHelpers)
     {
         Document doc;
-        ASSERT_TRUE(doc.parseMemory("<div id='r'>t1<a/>t2<b/><c/></div>"));
+        ASSERT_TRUE(doc.parseMemory("<div id='r'>t1<a></a>t2<b></b><c></c></div>"));
         auto r = doc.Find("#r")[0];
         ASSERT_TRUE(r.has_value());
 

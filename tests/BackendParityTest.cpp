@@ -65,7 +65,7 @@ namespace lxml2query
 
 		EXPECT_TRUE(box->HasAttribute("disabled"));
 		ASSERT_TRUE(box->Attribute("disabled").has_value());
-#ifdef LXQ_BACKEND_LEXBOR
+#if defined(LXQ_BACKEND_LEXBOR) || defined(LXQ_HAS_HTML5)
 		EXPECT_EQ(box->Attribute("disabled"), "");
 #else
 		EXPECT_EQ(box->Attribute("disabled"), "disabled");
@@ -180,4 +180,84 @@ namespace lxml2query
 		EXPECT_EQ(lxq::dom::innerXml(p->getRaw()), p->InnerXml());
 		EXPECT_NE(p->InnerXml()->find("<span>1</span>"), std::string::npos);
 	}
+
+	TEST(BackendParityTest, TraversalAndAttributeListParity)
+	{
+		Document doc;
+		ASSERT_TRUE(doc.parseMemory(
+			"<html><body>"
+			"<section id='sec' data-role='main'>"
+			"<h1 id='h'>Title</h1>"
+			"<!--sep-->"
+			"<p id='p1' class='lead'>One</p>"
+			"<p id='p2'>Two</p>"
+			"<span id='s1'>Three</span>"
+			"</section>"
+			"</body></html>"));
+
+		auto p1 = doc.Find("#p1")[0];
+		ASSERT_TRUE(p1.has_value());
+		EXPECT_EQ(p1->ParentElement()->Attribute("id"), "sec");
+		EXPECT_EQ(p1->PrevSiblings().size(), 1u);
+		EXPECT_EQ(p1->PrevSiblings()[0]->Attribute("id"), "h");
+		EXPECT_EQ(p1->NextSiblings().size(), 2u);
+		EXPECT_EQ(p1->NextSiblings()[0]->Attribute("id"), "p2");
+		EXPECT_EQ(p1->NextSiblings()[1]->Attribute("id"), "s1");
+
+		auto sec = doc.Find("#sec")[0];
+		ASSERT_TRUE(sec.has_value());
+		EXPECT_EQ(sec->Children().size(), 4u);
+		EXPECT_GE(sec->Ancestors().size(), 2u);
+		EXPECT_EQ(sec->Descendants().size(), 4u);
+
+		auto attrs = sec->Attributes();
+		EXPECT_EQ(attrs.size(), 2u);
+	}
+
+	TEST(BackendParityTest, CssSelectorsAndCombinatorsParity)
+	{
+		Document doc;
+		ASSERT_TRUE(doc.parseMemory(
+			"<html><body>"
+			"<ul id='list'>"
+			"<li data-kind='Alpha'>A</li>"
+			"<li data-kind='beta' class='active'>B</li>"
+			"<li data-kind='gamma'><span>C</span></li>"
+			"<li data-kind='delta'>D</li>"
+			"</ul>"
+			"</body></html>"));
+
+		EXPECT_EQ(doc.Find("#list > li:nth-child(2)")[0]->Text(), "B");
+		EXPECT_EQ(doc.Find("#list > li:first-of-type")[0]->Text(), "A");
+		EXPECT_EQ(doc.Find("#list > li:last-of-type")[0]->Text(), "D");
+		EXPECT_EQ(doc.Find("#list > li:has(> span)")[0]->Text(), "C");
+		EXPECT_EQ(doc.Find("#list > li:is(.active, :last-child)").size(), 2u);
+		EXPECT_EQ(doc.Find("#list > li:not(.active)").size(), 3u);
+		EXPECT_EQ(doc.Find("li[data-kind='alpha' i]").size(), 1u);
+		EXPECT_EQ(doc.Find("li.active + li")[0]->Text(), "C");
+		EXPECT_EQ(doc.Find("li.active ~ li").size(), 2u);
+	}
+
+#ifdef LXQ_HAS_XPATH3
+	TEST(BackendParityTest, XPathAxesAndFunctionsParityOnHtml)
+	{
+		Document doc;
+		ASSERT_TRUE(doc.parseMemory(
+			"<html><body>"
+			"<div id='outer'><p id='a'>1</p><p id='b'>2</p><p id='c'>3</p></div>"
+			"</body></html>"));
+
+		EXPECT_EQ(doc.FindXPath("//p[@id='b']/preceding-sibling::p").size(), 1u);
+		EXPECT_EQ(doc.FindXPath("//p[@id='b']/following-sibling::p").size(), 1u);
+		EXPECT_EQ(doc.FindXPath("//p[@id='b']/ancestor::div").size(), 1u);
+		EXPECT_EQ(doc.EvaluateXPath("local-name(//p[@id='b'])").stringValue(), "p");
+
+		auto genId = doc.EvaluateXPath("generate-id(//p[@id='b'])").stringValue();
+		EXPECT_FALSE(genId.empty());
+		EXPECT_EQ(genId, doc.EvaluateXPath("generate-id(//div/p[2])").stringValue());
+
+		auto joined = doc.EvaluateXPath("string-join(//p/text(), ',')").stringValue();
+		EXPECT_EQ(joined, "1,2,3");
+	}
+#endif
 } // namespace lxml2query
