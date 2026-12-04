@@ -64,6 +64,10 @@ if(LXML2_QUERY_TESTS)
   endif()
 endif()
 
+if(LXML2_QUERY_CONFORMANCE_TESTS)
+  add_subdirectory(conformance)
+endif()
+
 if(LXML2_QUERY_FUZZING)
   add_executable(fuzz-parser FuzzParser.cpp)
   target_link_libraries(fuzz-parser lxml2-query)

@@ -99,3 +99,14 @@ All dependencies are permissively licensed and compatible with `lxml2-query` (MI
 | `lexbor` | Apache-2.0 | `LXML2_QUERY_HTML5=ON` (default `OFF`) |
 
 > **Note on Apache-2.0:** Apache-2.0 is compatible with MIT and GPLv3, but not GPLv2-only downstream projects. Keeping `LXML2_QUERY_HTML5=OFF` by default avoids pulling Apache-2.0 into builds that do not opt in.
+
+---
+
+## 6. Vendored Conformance Test Suites (`tests/conformance/data/`)
+
+`tests/conformance/data/` includes extracted test vectors and fixture documents from the following open-source conformance suites, with origin repository URLs and commit SHAs recorded in `qt3_conformance.json` and `css_conformance.json`:
+
+- **`w3c/qt3tests`** (`https://github.com/w3c/qt3tests`) — W3C Test Suite License (filtered `XP31+` test cases in `qt3_conformance.json` and unmodified fixture XML documents in `qt3_docs/`).
+- **`facelessuser/soupsieve`** (`https://github.com/facelessuser/soupsieve`) — MIT License (`css_conformance.json`).
+- **`fb55/css-select`** (`https://github.com/fb55/css-select`) — BSD-2-Clause License (`css_conformance.json`).
+- **`web-platform-tests/wpt` (`css/selectors/`)** (`https://github.com/web-platform-tests/wpt`) — W3C 3-Clause BSD License / W3C Test Suite License (`css_conformance.json`).

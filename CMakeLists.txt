@@ -422,8 +422,9 @@ if(LXML2_QUERY_INSTALL)
 endif()
 
 option(LXML2_QUERY_TESTS "Enable tests" OFF)
+cmake_dependent_option(LXML2_QUERY_CONFORMANCE_TESTS "Enable vendored CSS/XPath conformance test runners" ON "LXML2_QUERY_TESTS" OFF)
 option(LXML2_QUERY_FUZZING "Build fuzzing target" OFF)
 
-if(LXML2_QUERY_TESTS OR LXML2_QUERY_FUZZING)
+if(LXML2_QUERY_TESTS OR LXML2_QUERY_CONFORMANCE_TESTS OR LXML2_QUERY_FUZZING)
   add_subdirectory(tests)
 endif()

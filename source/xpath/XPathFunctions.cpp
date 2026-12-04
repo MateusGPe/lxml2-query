@@ -529,6 +529,10 @@ XdmValue fnDeepEqual(const std::vector<XdmValue> &args, XPathContext &ctx)
 
 XdmValue fnData(const std::vector<XdmValue> &args, XPathContext &ctx)
 {
+    if (args.empty() && !ctx.contextItem().has_value())
+    {
+        throw lxml2::XPathException("fn:data() requires a context item", "XPDY0002");
+    }
     XdmValue v = args.empty() ? XdmValue(*ctx.contextItem()) : args[0];
     auto atoms = v.atomize();
     std::vector<XdmItem> out;

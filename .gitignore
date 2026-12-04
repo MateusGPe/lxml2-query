@@ -82,3 +82,6 @@ missing.lst
 *.ref
 ref/
 logs/
+
+# External conformance test suites (fetched on-demand via scripts/fetch_conformance_tests.py)
+tests/external/
