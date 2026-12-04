@@ -1,6 +1,11 @@
+[← README](../README.md) · [API Reference](api.md) · **CSS Selectors** · [XPath 3.1](xpath.md) · [Standards Conformance](conformance.md) · [DOM Backends](backends.md)
+
 # CSS Selectors Reference
 
-**lxml2-query** implements a CSS Selectors engine (Levels 1–4 plus select CSS5 draft and non-standard text-matching pseudo-classes) over `libxml2` HTML and XML trees.
+**lxml2-query** implements a CSS Selectors engine (Levels 1–4 plus select CSS5 draft and non-standard text-matching pseudo-classes) over `libxml2` and `lexbor` HTML/XML DOM trees.
+
+> [!NOTE]
+> Verified against **346** vendored pure-DOM conformance cases from WPT, `soupsieve`, and `css-select` (**249 passing**, 92 tracked xfails, 5 skipped). See [Standards Conformance](conformance.md) for details.
 
 ---
 
@@ -24,8 +29,11 @@
 | :--- | :--- |
 | `Document::Find(std::string_view)` | Evaluates a CSS selector string from the document root (`root_`), returning a `QueryResult` in document order (deduplicated). Throws `lxml2::DocumentException` if the document is not initialized. |
 | `Document::Find(const SelectorPtr&)` | Evaluates a pre-compiled selector from the document root. |
+| `Document::FindFirst(std::string_view)` / `(const SelectorPtr&)` | Short-circuiting search returning `std::optional<Node>` for the first matching element in document order. |
 | `Node::Find(std::string_view)` | Evaluates a CSS selector scoped to the subtree rooted at this `Node`. `:scope` matches this `Node`. |
 | `Node::Find(const SelectorPtr&)` | Evaluates a pre-compiled selector scoped to this `Node`. |
+| `Node::FindFirst(std::string_view)` / `(const SelectorPtr&)` | Short-circuiting scoped search returning the first matching descendant `std::optional<Node>`. |
+| `Node::Matches(std::string_view)` / `(const SelectorPtr&)` | Returns `true` if this `Node` matches the selector (zero-allocation predicate check). |
 | `Node::Closest(std::string_view)` / `Node::Closest(const SelectorPtr&)` | Walks upward from the `Node` (inclusive) through its ancestors and returns the first `std::optional<Node>` matching the selector. |
 | `SelectorParser::Create(std::string_view)` | Compiles a selector string into a reusable `SelectorPtr` (`std::shared_ptr<Selector>`). |
 | `QueryResult::Find(...)` | Runs a sub-query across all nodes currently in the `QueryResult`, returning deduplicated matches in traversal order. |
@@ -161,7 +169,7 @@ Attribute selectors support optional namespace qualifiers (`[ns|attr]`, `[*|attr
 
 ## Limits & Resource Bounds
 
-Defined in [Parser.h](file:///c:/Users/gu255518/lxml2-query/include/css/Parser.h), [AttributeSelector.cpp](file:///c:/Users/gu255518/lxml2-query/source/css/AttributeSelector.cpp), and [TextSelector.cpp](file:///c:/Users/gu255518/lxml2-query/source/css/TextSelector.cpp):
+Defined in [Parser.h](../include/css/Parser.h), [AttributeSelector.cpp](../source/css/AttributeSelector.cpp), and [TextSelector.cpp](../source/css/TextSelector.cpp):
 
 | Limit | Value | Error on Exceeding |
 | :--- | :--- | :--- |

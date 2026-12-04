@@ -1,6 +1,11 @@
+[← README](../README.md) · [API Reference](api.md) · [CSS Selectors](css.md) · **XPath 3.1** · [Standards Conformance](conformance.md) · [DOM Backends](backends.md)
+
 # XPath 3.1 (HTML5 Profile) Reference
 
-**lxml2-query** includes an HTML5-profile XPath 3.1 engine (`namespace lxml2::xpath`) built over `libxml2` DOM trees.
+**lxml2-query** includes an HTML5-profile XPath 3.1 engine (`namespace lxml2::xpath`) built over `libxml2` and `lexbor` DOM trees.
+
+> [!NOTE]
+> Verified against **20,975** vendored `XP31+` cases from the W3C [qt3tests](https://github.com/w3c/qt3tests) suite (**13,273 passing**, 7,701 tracked xfails for schema-aware/XQuery/unsupported optional features). See [Standards Conformance](conformance.md) for details.
 
 ---
 
@@ -20,7 +25,7 @@
 
 ## Build Toggle & C++ Entry Points
 
-The XPath 3.1 engine is enabled by default via CMake (`LXML2_QUERY_XPATH3=ON`, which defines `LXQ_HAS_XPATH3`). Disabling it (`-DLXML2_QUERY_XPATH3=OFF`) builds a CSS-only library with no extra dependencies beyond `libxml2`.
+The XPath 3.1 engine is enabled by default via CMake (`LXML2_QUERY_XPATH3=ON`, which defines `LXQ_HAS_XPATH3`). Disabling it (`-DLXML2_QUERY_XPATH3=OFF`) builds a CSS-only library with no extra dependencies beyond the selected DOM backend (`libxml2` or `lexbor`; see [DOM Backends](backends.md)).
 
 | Entry Point | Description |
 | :--- | :--- |
