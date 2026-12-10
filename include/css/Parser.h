@@ -25,7 +25,7 @@ private:
 	};
 
 public:
-	virtual ~SelectorParser() = default;
+	virtual ~SelectorParser();
 
 	[[nodiscard]] static SelectorPtr Create(std::string_view);
 

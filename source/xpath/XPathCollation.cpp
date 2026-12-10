@@ -72,6 +72,8 @@ std::string XPathCollation::collationKey(std::string_view str) const
         return toLower(str);
     case Kind::UnicodeCaseFold:
         return utf8CaseFold(str);
+    default:
+        break;
     }
     return std::string(str);
 }
@@ -96,6 +98,8 @@ bool XPathCollation::contains(std::string_view haystack, std::string_view needle
         return toLower(haystack).find(toLower(needle)) != std::string::npos;
     case Kind::UnicodeCaseFold:
         return utf8CaseFold(haystack).find(utf8CaseFold(needle)) != std::string::npos;
+    default:
+        break;
     }
     return false;
 }
@@ -115,6 +119,8 @@ bool XPathCollation::startsWith(std::string_view str, std::string_view prefix) c
         std::string kp = utf8CaseFold(prefix);
         return ks.size() >= kp.size() && ks.compare(0, kp.size(), kp) == 0;
     }
+    default:
+        break;
     }
     return false;
 }
@@ -135,6 +141,8 @@ bool XPathCollation::endsWith(std::string_view str, std::string_view suffix) con
         std::string kp = utf8CaseFold(suffix);
         return ks.size() >= kp.size() && ks.compare(ks.size() - kp.size(), kp.size(), kp) == 0;
     }
+    default:
+        break;
     }
     return false;
 }

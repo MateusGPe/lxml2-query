@@ -186,7 +186,7 @@ XdmValue fnParseJson(const std::vector<XdmValue> &args, XPathContext &)
     }
 }
 
-jsoncons::ojson xmlNodeToJson(lxq::NativeNodePtr node)
+static jsoncons::ojson xmlNodeToJson(lxq::NativeNodePtr node)
 {
     if (!node || lxq::dom::nodeType(node) != lxq::NodeType::Element)
     {

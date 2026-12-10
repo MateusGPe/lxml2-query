@@ -9,6 +9,16 @@
 #include <climits>
 #include <limits>
 
+namespace lxml2
+{
+Exception::~Exception() = default;
+ParseException::~ParseException() = default;
+InvalidSelectorException::~InvalidSelectorException() = default;
+DocumentException::~DocumentException() = default;
+XPathException::~XPathException() = default;
+XPathTypeException::~XPathTypeException() = default;
+} // namespace lxml2
+
 namespace
 {
 template <typename DocPtr>

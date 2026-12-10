@@ -10,6 +10,8 @@
 #include <unordered_map>
 #include <sstream>
 
+SelectorParser::~SelectorParser() = default;
+
 namespace
 {
     enum class SelectorType
@@ -156,6 +158,340 @@ namespace
         return parts;
     }
 
+    void expectOpenParen(SelectorLexer &lx, const char *ctx)
+    {
+        if (!lx.TryConsumeSpaced<true>('('))
+        {
+            throw lxml2::ParseException(std::string("PseudoClass (") + ctx + "): expected '(' but didn't find it", lx.GetOffset());
+        }
+    }
+
+    void expectCloseParen(SelectorLexer &lx, const char *ctx)
+    {
+        if (!lx.TryConsumeSpaced<false>(')'))
+        {
+            throw lxml2::ParseException(std::string("PseudoClass (") + ctx + "): expected ')' but didn't find it", lx.GetOffset());
+        }
+    }
+
+    void consumeOptionalEmptyParens(SelectorLexer &lx, const char *ctx)
+    {
+        if (lx.TryConsumeSpaced<true>('('))
+        {
+            expectCloseParen(lx, ctx);
+        }
+    }
+
+    struct SimpleTagPseudoEntry
+    {
+        SelectorType type;
+        const char *name;
+        TagSelector::Operator op;
+    };
+
+    const SimpleTagPseudoEntry *lookupSimpleTagPseudo(SelectorType type) noexcept
+    {
+        static constexpr SimpleTagPseudoEntry table[] = {
+            {SelectorType::Empty, "Empty", TagSelector::Operator::Empty},
+            {SelectorType::Root, "Root", TagSelector::Operator::Root},
+            {SelectorType::Scope, "Scope", TagSelector::Operator::Scope},
+            {SelectorType::Link, "Link", TagSelector::Operator::Link},
+            {SelectorType::Enabled, "Enabled", TagSelector::Operator::Enabled},
+            {SelectorType::Disabled, "Disabled", TagSelector::Operator::Disabled},
+            {SelectorType::Checked, "Checked", TagSelector::Operator::Checked},
+            {SelectorType::Required, "Required", TagSelector::Operator::Required},
+            {SelectorType::Optional, "Optional", TagSelector::Operator::Optional},
+            {SelectorType::ReadOnly, "ReadOnly", TagSelector::Operator::ReadOnly},
+            {SelectorType::ReadWrite, "ReadWrite", TagSelector::Operator::ReadWrite},
+            {SelectorType::PlaceholderShown, "PlaceholderShown", TagSelector::Operator::PlaceholderShown},
+            {SelectorType::Default, "Default", TagSelector::Operator::Default},
+            {SelectorType::Indeterminate, "Indeterminate", TagSelector::Operator::Indeterminate},
+            {SelectorType::Blank, "Blank", TagSelector::Operator::Blank},
+            {SelectorType::Open, "Open", TagSelector::Operator::Open},
+            {SelectorType::Closed, "Closed", TagSelector::Operator::Closed},
+        };
+        for (const auto &entry : table)
+        {
+            if (entry.type == type)
+            {
+                return &entry;
+            }
+        }
+        return nullptr;
+    }
+
+    void consumeQuotedOrEscaped(SelectorLexer &lx, char quote)
+    {
+        lx.ConsumeChar();
+        while (lx.HasRemaining())
+        {
+            char c = lx.CurrentChar();
+            lx.ConsumeChar();
+            if (c == '\\' && lx.HasRemaining())
+            {
+                lx.ConsumeChar();
+            }
+            else if (c == quote)
+            {
+                return;
+            }
+        }
+    }
+
+    bool parseNthCoefficient(SelectorLexer &lx, int &a, int &b)
+    {
+        char c = lx.CurrentChar();
+        if (c == '+' || c == '-')
+        {
+            auto peek = lx.PeekSubstring(2);
+            if (peek.size() >= 2 && (peek[1] == 'n' || peek[1] == 'N'))
+            {
+                a = (c == '-') ? -1 : 1;
+                lx.Advance(2);
+                return true;
+            }
+        }
+        if (c == 'n' || c == 'N')
+        {
+            a = 1;
+            lx.ConsumeChar();
+            return true;
+        }
+        if (isAsciiDigit(c) || c == '+' || c == '-')
+        {
+            int num = lx.ReadInteger();
+            if (!lx.EndOfFile() && (lx.CurrentChar() == 'n' || lx.CurrentChar() == 'N'))
+            {
+                a = num;
+                lx.ConsumeChar();
+                return true;
+            }
+            b = num;
+            return false;
+        }
+        throw lxml2::ParseException("expected integer, but didn't find it", lx.GetOffset());
+    }
+
+    int parseNthOffset(SelectorLexer &lx)
+    {
+        lx.SkipSpaceCmts();
+        if (lx.EndOfFile() || lx.CurrentChar() == ')')
+        {
+            return 0;
+        }
+        auto rem = lx.PeekSubstring(2);
+        if (rem.size() == 2 && asciiToLower(rem[0]) == 'o' && asciiToLower(rem[1]) == 'f')
+        {
+            return 0;
+        }
+        char signChar = lx.CurrentChar();
+        if (signChar != '+' && signChar != '-')
+        {
+            throw lxml2::ParseException("expected '+' or '-' after 'n'", lx.GetOffset());
+        }
+        int sign = (signChar == '-') ? -1 : 1;
+        lx.ConsumeChar();
+        lx.SkipSpaceCmts();
+        if (lx.EndOfFile())
+        {
+            throw lxml2::ParseException("unexpected EOF while attempting to parse expression of form an+b", lx.GetOffset());
+        }
+        if (!isAsciiDigit(lx.CurrentChar()))
+        {
+            throw lxml2::ParseException("expected integer, but didn't find it", lx.GetOffset());
+        }
+        return sign * lx.ReadInteger();
+    }
+
+    std::string parseLangToken(SelectorLexer &lx)
+    {
+        std::string lang;
+        if (lx.IsAnyOf('\'', '"'))
+        {
+            lang = lx.ReadString();
+        }
+        else if (lx.IsAnyOf('*'))
+        {
+            lx.ConsumeChar();
+            lang = "*";
+            if (lx.HasRemaining() && (lx.CurrentChar() == '-' || SelectorLexer::IsIdentifierChar(lx.CurrentChar())))
+            {
+                lang += lx.ReadIdentifier();
+            }
+        }
+        else
+        {
+            lang = lx.ReadIdentifier();
+            if (lx.IsAnyOf('*'))
+            {
+                lx.ConsumeChar();
+                lang += '*';
+            }
+        }
+        if (lang.empty())
+        {
+            throw lxml2::ParseException("PseudoClass (Lang): expected language but didn't find it", lx.GetOffset());
+        }
+        return lang;
+    }
+
+    SelectorPtr parseTextPseudo(SelectorLexer &lx, SelectorType type)
+    {
+        const bool isContains = (type == SelectorType::Contains || type == SelectorType::ContainsOwn);
+        const char *ctx = isContains ? "Contains,ContainsOwn" : "Matches,MatchesOwn";
+        expectOpenParen(lx, ctx);
+        std::string value;
+        if (isContains)
+        {
+            char c = lx.CurrentChar();
+            value = toLower((c == '\'' || c == '"') ? lx.ReadString() : lx.ReadIdentifier());
+            lx.SkipSpaceCmts();
+            expectCloseParen(lx, ctx);
+            auto op = (type == SelectorType::Contains) ? TextSelector::Operator::Contains : TextSelector::Operator::OwnContains;
+            return std::make_shared<TextSelector>(op, value);
+        }
+        lx.SkipSpaceCmts();
+        value = std::string(lx.ReadString());
+        lx.SkipSpaceCmts();
+        if (value.length() > SelectorParser::MAX_REGEX_LENGTH)
+        {
+            throw lxml2::ParseException("Regex pattern exceeds maximum allowed length", lx.GetOffset());
+        }
+        expectCloseParen(lx, ctx);
+        auto op = (type == SelectorType::Matches) ? TextSelector::Operator::Matches : TextSelector::Operator::MatchesOwn;
+        return std::make_shared<TextSelector>(op, value);
+    }
+
+    SelectorPtr parseHeadingPseudo(SelectorLexer &lx)
+    {
+        if (!lx.TryConsumeSpaced<true>('('))
+        {
+            return std::make_shared<TagSelector>(TagSelector::Operator::Heading);
+        }
+        std::vector<int> levels;
+        do
+        {
+            lx.SkipSpaceCmts();
+            levels.push_back(lx.ReadInteger());
+            lx.SkipSpaceCmts();
+        } while (lx.TryMatch(','));
+        expectCloseParen(lx, "Heading");
+        return std::make_shared<TagSelector>(TagSelector::Operator::Heading, std::move(levels));
+    }
+
+    SelectorPtr parseDirPseudo(SelectorLexer &lx)
+    {
+        expectOpenParen(lx, "Dir");
+        std::string dir = toLower(lx.ReadIdentifier());
+        if (dir != "ltr" && dir != "rtl")
+        {
+            throw lxml2::ParseException("PseudoClass (Dir): expected 'ltr' or 'rtl'", lx.GetOffset());
+        }
+        expectCloseParen(lx, "Dir");
+        return std::make_shared<TagSelector>(TagSelector::Operator::Dir, dir);
+    }
+
+    SelectorPtr parseLangPseudo(SelectorLexer &lx)
+    {
+        expectOpenParen(lx, "Lang");
+        std::vector<std::string> langs;
+        do
+        {
+            lx.SkipSpaceCmts();
+            langs.push_back(parseLangToken(lx));
+            lx.SkipSpaceCmts();
+        } while (lx.TryMatch(','));
+        expectCloseParen(lx, "Lang");
+        return std::make_shared<TagSelector>(TagSelector::Operator::Lang, std::move(langs));
+    }
+
+    std::string parseAttributeName(SelectorLexer &lx, Selector::NsMode &nsMode, std::string &nsPrefix)
+    {
+        if (lx.IsAnyOf('*'))
+        {
+            lx.ConsumeChar();
+            if (!lx.TryMatch('|'))
+            {
+                throw lxml2::ParseException("expected '|' after '*' in attribute selector", lx.GetOffset());
+            }
+            nsMode = Selector::NsMode::Any;
+            return lx.ReadIdentifier();
+        }
+        if (lx.IsAnyOf('|'))
+        {
+            lx.ConsumeChar();
+            nsMode = Selector::NsMode::None;
+            return lx.ReadIdentifier();
+        }
+        std::string key = lx.ReadIdentifier();
+        if (lx.CurrentChar() == '|' && lx.PeekSubstring(2) != "|=")
+        {
+            lx.ConsumeChar();
+            nsMode = Selector::NsMode::Prefix;
+            nsPrefix = std::move(key);
+            return lx.ReadIdentifier();
+        }
+        return key;
+    }
+
+    std::string parseAttributeOperator(SelectorLexer &lx, const std::string &key)
+    {
+        std::string op(lx.PeekSubstring(2));
+        lx.Advance(2);
+        if (op.empty())
+        {
+            throw lxml2::ParseException("unexpected EOF in attribute selector", lx.GetOffset());
+        }
+        if (op[0] == '=')
+        {
+            lx.Advance(-1);
+            return "=";
+        }
+        if (op.size() < 2 || op[1] != '=')
+        {
+            std::stringstream ss;
+            lx.Advance(-static_cast<int>(op.size()) - 1);
+            ss << "expected equality operator, found invalid char '" << lx.PeekSubstring(10) << "' key: '" << key << "' ";
+            throw lxml2::ParseException(ss.str(), lx.GetOffset());
+        }
+        return op;
+    }
+
+    std::string parseAttributeValue(SelectorLexer &lx, std::string_view op)
+    {
+        if (op == "#=")
+        {
+            if (lx.CurrentChar() != '/')
+            {
+                throw lxml2::ParseException("expected regex, found invalid char", lx.GetOffset());
+            }
+            lx.ConsumeChar();
+            std::string value = lx.ReadRegex();
+            if (value.length() > SelectorParser::MAX_REGEX_LENGTH)
+            {
+                throw lxml2::ParseException("Regex pattern exceeds maximum allowed length", lx.GetOffset());
+            }
+            return value;
+        }
+        char c = lx.CurrentChar();
+        return (c == '\'' || c == '"') ? lx.ReadString() : lx.ReadIdentifier();
+    }
+
+    AttributeSelector::Operator mapAttributeOperator(const std::string &op, std::size_t offset)
+    {
+        switch (op[0])
+        {
+        case '=': return AttributeSelector::Operator::Equals;
+        case '~': return AttributeSelector::Operator::Includes;
+        case '|': return AttributeSelector::Operator::DashMatch;
+        case '^': return AttributeSelector::Operator::Prefix;
+        case '$': return AttributeSelector::Operator::Suffix;
+        case '*': return AttributeSelector::Operator::SubString;
+        case '#': return AttributeSelector::Operator::Regex;
+        default: throw lxml2::ParseException("unsupported _operator:" + op, offset);
+        }
+    }
+
     SelectorPtr makeCombinatorSelector(char combinator, SelectorPtr lhs, SelectorPtr rhs, std::size_t offset)
     {
         switch (combinator)
@@ -267,42 +603,27 @@ std::string_view SelectorParser::ReadParenthesizedContent()
 {
     std::size_t start = lx_.GetOffset();
     int parenDepth = 1;
-    int bracketDepth = 0;
-    char quote = 0;
 
     while (lx_.HasRemaining())
     {
         char c = lx_.CurrentChar();
-        if (quote != 0)
-        {
-            lx_.ConsumeChar();
-            if (c == '\\' && lx_.HasRemaining())
-            {
-                lx_.ConsumeChar();
-            }
-            else if (c == quote)
-            {
-                quote = 0;
-            }
-            continue;
-        }
         if (c == '\'' || c == '"')
         {
-            quote = c;
-            lx_.ConsumeChar();
+            consumeQuotedOrEscaped(lx_, c);
+            continue;
         }
-        else if (c == '\\')
+        if (c == '\\')
         {
             lx_.ConsumeChar();
             if (lx_.HasRemaining())
             {
                 lx_.ConsumeChar();
             }
+            continue;
         }
-        else if (c == '(')
+        if (c == '(')
         {
             ++parenDepth;
-            lx_.ConsumeChar();
         }
         else if (c == ')')
         {
@@ -313,25 +634,8 @@ std::string_view SelectorParser::ReadParenthesizedContent()
                 const char *endPtr = lx_.PeekSubstring(0).data();
                 return std::string_view(endPtr - (end - start), end - start);
             }
-            lx_.ConsumeChar();
         }
-        else if (c == '[')
-        {
-            ++bracketDepth;
-            lx_.ConsumeChar();
-        }
-        else if (c == ']')
-        {
-            if (bracketDepth > 0)
-            {
-                --bracketDepth;
-            }
-            lx_.ConsumeChar();
-        }
-        else
-        {
-            lx_.ConsumeChar();
-        }
+        lx_.ConsumeChar();
     }
 
     throw lxml2::ParseException("expected ')' but reached EOF", lx_.GetOffset());
@@ -506,84 +810,12 @@ void SelectorParser::ParseNth(int &a, int &b)
         throw lxml2::ParseException("unexpected EOF while attempting to parse expression of form an+b", lx_.GetOffset());
     }
 
-    char c = lx_.CurrentChar();
-    bool has_n = false;
-
-    if (c == '+' || c == '-')
+    if (!parseNthCoefficient(lx_, a, b))
     {
-        auto peek = lx_.PeekSubstring(2);
-        if (peek.size() >= 2 && (peek[1] == 'n' || peek[1] == 'N'))
-        {
-            has_n = true;
-            a = (c == '-') ? -1 : 1;
-            lx_.Advance(2);
-        }
-    }
-
-    if (!has_n)
-    {
-        if (c == 'n' || c == 'N')
-        {
-            has_n = true;
-            a = 1;
-            lx_.ConsumeChar();
-        }
-        else if (isAsciiDigit(c) || c == '+' || c == '-')
-        {
-            int num = lx_.ReadInteger();
-            if (!lx_.EndOfFile() && (lx_.CurrentChar() == 'n' || lx_.CurrentChar() == 'N'))
-            {
-                has_n = true;
-                a = num;
-                lx_.ConsumeChar();
-            }
-            else
-            {
-                b = num;
-                return;
-            }
-        }
-        else
-        {
-            throw lxml2::ParseException("expected integer, but didn't find it", lx_.GetOffset());
-        }
-    }
-
-    lx_.SkipSpaceCmts();
-    if (lx_.EndOfFile() || lx_.CurrentChar() == ')')
-    {
-        b = 0;
         return;
     }
 
-    // CSS4 :nth-child(An of S) / :nth-last-child(An of S) has no +B term before 'of'
-    auto rem = lx_.PeekSubstring(2);
-    if (rem.size() == 2 && asciiToLower(rem[0]) == 'o' && asciiToLower(rem[1]) == 'f')
-    {
-        b = 0;
-        return;
-    }
-
-    char signChar = lx_.CurrentChar();
-    if (signChar == '+' || signChar == '-')
-    {
-        int sign = (signChar == '-') ? -1 : 1;
-        lx_.ConsumeChar();
-        lx_.SkipSpaceCmts();
-        if (lx_.EndOfFile())
-        {
-            throw lxml2::ParseException("unexpected EOF while attempting to parse expression of form an+b", lx_.GetOffset());
-        }
-        if (!isAsciiDigit(lx_.CurrentChar()))
-        {
-            throw lxml2::ParseException("expected integer, but didn't find it", lx_.GetOffset());
-        }
-        b = sign * lx_.ReadInteger();
-    }
-    else
-    {
-        throw lxml2::ParseException("expected '+' or '-' after 'n'", lx_.GetOffset());
-    }
+    b = parseNthOffset(lx_);
 }
 
 SelectorPtr SelectorParser::ParsePseudoclassSelector()
@@ -594,7 +826,6 @@ SelectorPtr SelectorParser::ParsePseudoclassSelector()
     }
 
     std::string name = toLower(lx_.ReadIdentifier());
-
     auto it = selectorNames.find(name);
     if (it == selectorNames.end())
     {
@@ -602,17 +833,11 @@ SelectorPtr SelectorParser::ParsePseudoclassSelector()
     }
 
     SelectorType type = it->second;
-
-#define CONSUME_PARENS_AND_CHECK(T)                                                                      \
-    do {                                                                                                 \
-        if (lx_.TryConsumeSpaced<true>('('))                                                             \
-        {                                                                                                \
-            if (!lx_.TryConsumeSpaced<false>(')'))                                                       \
-            {                                                                                            \
-                throw lxml2::ParseException("PseudoClass (" #T "): expected ')' but didn't find it", lx_.GetOffset()); \
-            }                                                                                            \
-        }                                                                                                \
-    } while (0)
+    if (const auto *simple = lookupSimpleTagPseudo(type))
+    {
+        consumeOptionalEmptyParens(lx_, simple->name);
+        return std::make_shared<TagSelector>(simple->op);
+    }
 
     switch (type)
     {
@@ -620,17 +845,9 @@ SelectorPtr SelectorParser::ParsePseudoclassSelector()
     case SelectorType::Where:
     {
         DepthGuard guard(depth_, lx_.GetOffset());
-        if (!lx_.TryConsumeSpaced<true>('('))
-        {
-            throw lxml2::ParseException("PseudoClass (Is,Where): expected '(' but didn't find it", lx_.GetOffset());
-        }
-
+        expectOpenParen(lx_, "Is,Where");
         SelectorPtr sel = ParseForgivingSelectorList();
-        if (!lx_.TryConsumeSpaced<false>(')'))
-        {
-            throw lxml2::ParseException("PseudoClass (Is,Where): expected ')' but didn't find it", lx_.GetOffset());
-        }
-
+        expectCloseParen(lx_, "Is,Where");
         return std::make_shared<UnarySelector>(
             type == SelectorType::Is ? UnarySelector::Operator::Is : UnarySelector::Operator::Where,
             sel);
@@ -638,110 +855,33 @@ SelectorPtr SelectorParser::ParsePseudoclassSelector()
     case SelectorType::Has:
     {
         DepthGuard guard(depth_, lx_.GetOffset());
-        if (!lx_.TryConsumeSpaced<true>('('))
-        {
-            throw lxml2::ParseException("PseudoClass (Has): expected '(' but didn't find it", lx_.GetOffset());
-        }
-
+        expectOpenParen(lx_, "Has");
         SelectorPtr sel = ParseRelativeSelectorList();
-        if (!lx_.TryConsumeSpaced<false>(')'))
-        {
-            throw lxml2::ParseException("PseudoClass (Has): expected ')' but didn't find it", lx_.GetOffset());
-        }
-
+        expectCloseParen(lx_, "Has");
         return sel;
     }
     case SelectorType::Not:
     case SelectorType::HasChild:
     {
-        if (!lx_.TryConsumeSpaced<true>('('))
-        {
-            throw lxml2::ParseException("PseudoClass (Not,HasChild): expected '(' but didn't find it", lx_.GetOffset());
-        }
-
+        expectOpenParen(lx_, "Not,HasChild");
         SelectorPtr sel = ParseSelectorGroup();
-        if (!lx_.TryConsumeSpaced<false>(')'))
-        {
-            throw lxml2::ParseException("PseudoClass (Not,HasChild): expected ')' but didn't find it", lx_.GetOffset());
-        }
-
-        UnarySelector::Operator _operator = (type == SelectorType::Not)
-                                                ? UnarySelector::Operator::Not
-                                                : UnarySelector::Operator::HasChild;
-
-        return std::make_shared<UnarySelector>(_operator, sel);
+        expectCloseParen(lx_, "Not,HasChild");
+        auto op = (type == SelectorType::Not) ? UnarySelector::Operator::Not : UnarySelector::Operator::HasChild;
+        return std::make_shared<UnarySelector>(op, sel);
     }
     case SelectorType::Contains:
     case SelectorType::ContainsOwn:
-    {
-        if (!lx_.TryConsumeSpaced<true>('('))
-        {
-            throw lxml2::ParseException("PseudoClass (Contains,ContainsOwn): expected '(' but didn't find it", lx_.GetOffset());
-        }
-
-        std::string value;
-        char c = lx_.CurrentChar();
-        if (c == '\'' || c == '"')
-        {
-            value = lx_.ReadString();
-        }
-        else
-        {
-            value = lx_.ReadIdentifier();
-        }
-        value = toLower(value);
-        lx_.SkipSpaceCmts();
-
-        if (!lx_.TryConsumeSpaced<false>(')'))
-        {
-            throw lxml2::ParseException("PseudoClass (Contains,ContainsOwn): expected ')' but didn't find it", lx_.GetOffset());
-        }
-
-        TextSelector::Operator _operator = (type == SelectorType::Contains)
-            ? TextSelector::Operator::Contains
-            : TextSelector::Operator::OwnContains;
-        return std::make_shared<TextSelector>(_operator, value);
-    }
     case SelectorType::Matches:
     case SelectorType::MatchesOwn:
-    {
-        if (!lx_.TryConsumeSpaced<true>('('))
-        {
-            throw lxml2::ParseException("PseudoClass (Matches,MatchesOwn): expected '(' but didn't find it", lx_.GetOffset());
-        }
-
-        lx_.SkipSpaceCmts();
-        std::string value(lx_.ReadString());
-        lx_.SkipSpaceCmts();
-
-        if (value.length() > MAX_REGEX_LENGTH)
-        {
-            throw lxml2::ParseException("Regex pattern exceeds maximum allowed length", lx_.GetOffset());
-        }
-
-        if (!lx_.TryConsumeSpaced<false>(')'))
-        {
-            throw lxml2::ParseException("PseudoClass (Matches,MatchesOwn): expected ')' but didn't find it", lx_.GetOffset());
-        }
-
-        TextSelector::Operator _operator = (type == SelectorType::Matches)
-            ? TextSelector::Operator::Matches
-            : TextSelector::Operator::MatchesOwn;
-        return std::make_shared<TextSelector>(_operator, value);
-    }
+        return parseTextPseudo(lx_, type);
     case SelectorType::NthChild:
     case SelectorType::NthLastChild:
     case SelectorType::NthOfType:
     case SelectorType::NthLastOfType:
     {
-        if (!lx_.TryConsumeSpaced<true>('('))
-        {
-            throw lxml2::ParseException("PseudoClass (Nth's): expected '(' but didn't find it", lx_.GetOffset());
-        }
-
+        expectOpenParen(lx_, "Nth's");
         int a = 0;
         int b = 0;
-
         if (toLower(lx_.PeekSubstring(3)) == "odd")
         {
             lx_.Advance(3);
@@ -772,182 +912,38 @@ SelectorPtr SelectorParser::ParsePseudoclassSelector()
                 filterSelector = ParseSelectorGroup();
             }
         }
-
-        if (!lx_.TryConsumeSpaced<false>(')'))
-        {
-            throw lxml2::ParseException("PseudoClass (Nth's): expected ')' but didn't find it", lx_.GetOffset());
-        }
-
-        bool Last = (type == SelectorType::NthLastChild || type == SelectorType::NthLastOfType);
-        bool OfType = (type == SelectorType::NthOfType || type == SelectorType::NthLastOfType);
-
-        return std::make_shared<TagSelector>(a, b, Last, OfType, filterSelector);
+        expectCloseParen(lx_, "Nth's");
+        bool last = (type == SelectorType::NthLastChild || type == SelectorType::NthLastOfType);
+        bool ofType = (type == SelectorType::NthOfType || type == SelectorType::NthLastOfType);
+        return std::make_shared<TagSelector>(a, b, last, ofType, filterSelector);
     }
     case SelectorType::FirstChild:
-        CONSUME_PARENS_AND_CHECK(FirstChild);
+        consumeOptionalEmptyParens(lx_, "FirstChild");
         return std::make_shared<TagSelector>(0, 1, false, false);
     case SelectorType::LastChild:
-        CONSUME_PARENS_AND_CHECK(LastChild);
+        consumeOptionalEmptyParens(lx_, "LastChild");
         return std::make_shared<TagSelector>(0, 1, true, false);
     case SelectorType::FirstOfType:
-        CONSUME_PARENS_AND_CHECK(FirstOfType);
+        consumeOptionalEmptyParens(lx_, "FirstOfType");
         return std::make_shared<TagSelector>(0, 1, false, true);
     case SelectorType::LastOfType:
-        CONSUME_PARENS_AND_CHECK(LastOfType);
+        consumeOptionalEmptyParens(lx_, "LastOfType");
         return std::make_shared<TagSelector>(0, 1, true, true);
     case SelectorType::OnlyChild:
-        CONSUME_PARENS_AND_CHECK(OnlyChild);
+        consumeOptionalEmptyParens(lx_, "OnlyChild");
         return std::make_shared<TagSelector>(false);
     case SelectorType::OnlyOfType:
-        CONSUME_PARENS_AND_CHECK(OnlyOfType);
+        consumeOptionalEmptyParens(lx_, "OnlyOfType");
         return std::make_shared<TagSelector>(true);
-    case SelectorType::Empty:
-        CONSUME_PARENS_AND_CHECK(Empty);
-        return std::make_shared<TagSelector>(TagSelector::Operator::Empty);
-    case SelectorType::Root:
-        CONSUME_PARENS_AND_CHECK(Root);
-        return std::make_shared<TagSelector>(TagSelector::Operator::Root);
-    case SelectorType::Scope:
-        CONSUME_PARENS_AND_CHECK(Scope);
-        return std::make_shared<TagSelector>(TagSelector::Operator::Scope);
-    case SelectorType::Link:
-        CONSUME_PARENS_AND_CHECK(Link);
-        return std::make_shared<TagSelector>(TagSelector::Operator::Link);
-    case SelectorType::Enabled:
-        CONSUME_PARENS_AND_CHECK(Enabled);
-        return std::make_shared<TagSelector>(TagSelector::Operator::Enabled);
-    case SelectorType::Disabled:
-        CONSUME_PARENS_AND_CHECK(Disabled);
-        return std::make_shared<TagSelector>(TagSelector::Operator::Disabled);
-    case SelectorType::Checked:
-        CONSUME_PARENS_AND_CHECK(Checked);
-        return std::make_shared<TagSelector>(TagSelector::Operator::Checked);
-    case SelectorType::Required:
-        CONSUME_PARENS_AND_CHECK(Required);
-        return std::make_shared<TagSelector>(TagSelector::Operator::Required);
-    case SelectorType::Optional:
-        CONSUME_PARENS_AND_CHECK(Optional);
-        return std::make_shared<TagSelector>(TagSelector::Operator::Optional);
-    case SelectorType::ReadOnly:
-        CONSUME_PARENS_AND_CHECK(ReadOnly);
-        return std::make_shared<TagSelector>(TagSelector::Operator::ReadOnly);
-    case SelectorType::ReadWrite:
-        CONSUME_PARENS_AND_CHECK(ReadWrite);
-        return std::make_shared<TagSelector>(TagSelector::Operator::ReadWrite);
-    case SelectorType::PlaceholderShown:
-        CONSUME_PARENS_AND_CHECK(PlaceholderShown);
-        return std::make_shared<TagSelector>(TagSelector::Operator::PlaceholderShown);
-    case SelectorType::Default:
-        CONSUME_PARENS_AND_CHECK(Default);
-        return std::make_shared<TagSelector>(TagSelector::Operator::Default);
-    case SelectorType::Indeterminate:
-        CONSUME_PARENS_AND_CHECK(Indeterminate);
-        return std::make_shared<TagSelector>(TagSelector::Operator::Indeterminate);
-    case SelectorType::Blank:
-        CONSUME_PARENS_AND_CHECK(Blank);
-        return std::make_shared<TagSelector>(TagSelector::Operator::Blank);
-    case SelectorType::Open:
-        CONSUME_PARENS_AND_CHECK(Open);
-        return std::make_shared<TagSelector>(TagSelector::Operator::Open);
-    case SelectorType::Closed:
-        CONSUME_PARENS_AND_CHECK(Closed);
-        return std::make_shared<TagSelector>(TagSelector::Operator::Closed);
     case SelectorType::Heading:
-    {
-        if (lx_.TryConsumeSpaced<true>('('))
-        {
-            std::vector<int> levels;
-            while (true)
-            {
-                lx_.SkipSpaceCmts();
-                levels.push_back(lx_.ReadInteger());
-                lx_.SkipSpaceCmts();
-                if (lx_.TryMatch(','))
-                {
-                    continue;
-                }
-                break;
-            }
-            if (!lx_.TryConsumeSpaced<false>(')'))
-            {
-                throw lxml2::ParseException("PseudoClass (Heading): expected ')' but didn't find it", lx_.GetOffset());
-            }
-            return std::make_shared<TagSelector>(TagSelector::Operator::Heading, std::move(levels));
-        }
-        return std::make_shared<TagSelector>(TagSelector::Operator::Heading);
-    }
+        return parseHeadingPseudo(lx_);
     case SelectorType::Dir:
-    {
-        if (!lx_.TryConsumeSpaced<true>('('))
-        {
-            throw lxml2::ParseException("PseudoClass (Dir): expected '(' but didn't find it", lx_.GetOffset());
-        }
-        std::string dir = toLower(lx_.ReadIdentifier());
-        if (dir != "ltr" && dir != "rtl")
-        {
-            throw lxml2::ParseException("PseudoClass (Dir): expected 'ltr' or 'rtl'", lx_.GetOffset());
-        }
-        if (!lx_.TryConsumeSpaced<false>(')'))
-        {
-            throw lxml2::ParseException("PseudoClass (Dir): expected ')' but didn't find it", lx_.GetOffset());
-        }
-        return std::make_shared<TagSelector>(TagSelector::Operator::Dir, dir);
-    }
+        return parseDirPseudo(lx_);
     case SelectorType::Lang:
-    {
-        if (!lx_.TryConsumeSpaced<true>('('))
-        {
-            throw lxml2::ParseException("PseudoClass (Lang): expected '(' but didn't find it", lx_.GetOffset());
-        }
-        std::vector<std::string> langs;
-        while (true)
-        {
-            lx_.SkipSpaceCmts();
-            std::string lang;
-            if (lx_.IsAnyOf('\'', '"'))
-            {
-                lang = lx_.ReadString();
-            }
-            else if (lx_.IsAnyOf('*'))
-            {
-                lx_.ConsumeChar();
-                lang = "*";
-                if (lx_.HasRemaining() && (lx_.CurrentChar() == '-' || SelectorLexer::IsIdentifierChar(lx_.CurrentChar())))
-                {
-                    lang += lx_.ReadIdentifier();
-                }
-            }
-            else
-            {
-                lang = lx_.ReadIdentifier();
-                if (lx_.IsAnyOf('*'))
-                {
-                    lx_.ConsumeChar();
-                    lang += '*';
-                }
-            }
-            if (lang.empty())
-            {
-                throw lxml2::ParseException("PseudoClass (Lang): expected language but didn't find it", lx_.GetOffset());
-            }
-            langs.push_back(std::move(lang));
-            lx_.SkipSpaceCmts();
-            if (lx_.TryMatch(','))
-            {
-                continue;
-            }
-            break;
-        }
-        if (!lx_.TryConsumeSpaced<false>(')'))
-        {
-            throw lxml2::ParseException("PseudoClass (Lang): expected ')' but didn't find it", lx_.GetOffset());
-        }
-        return std::make_shared<TagSelector>(TagSelector::Operator::Lang, std::move(langs));
-    }
+        return parseLangPseudo(lx_);
     default:
         throw lxml2::ParseException("Internal error, _operator:" + name, lx_.GetOffset());
     }
-#undef CONSUME_PARENS_AND_CHECK
 }
 
 SelectorPtr SelectorParser::ParseAttributeSelector()
@@ -958,39 +954,9 @@ SelectorPtr SelectorParser::ParseAttributeSelector()
     }
 
     lx_.SkipSpaceCmts();
-
     Selector::NsMode nsMode = Selector::NsMode::None;
     std::string nsPrefix;
-    std::string key;
-
-    if (lx_.IsAnyOf('*'))
-    {
-        lx_.ConsumeChar();
-        if (!lx_.TryMatch('|'))
-        {
-            throw lxml2::ParseException("expected '|' after '*' in attribute selector", lx_.GetOffset());
-        }
-        nsMode = Selector::NsMode::Any;
-        key = lx_.ReadIdentifier();
-    }
-    else if (lx_.IsAnyOf('|'))
-    {
-        lx_.ConsumeChar();
-        nsMode = Selector::NsMode::None;
-        key = lx_.ReadIdentifier();
-    }
-    else
-    {
-        key = lx_.ReadIdentifier();
-        if (lx_.CurrentChar() == '|' && lx_.PeekSubstring(2) != "|=")
-        {
-            lx_.ConsumeChar();
-            nsMode = Selector::NsMode::Prefix;
-            nsPrefix = std::move(key);
-            key = lx_.ReadIdentifier();
-        }
-    }
-
+    std::string key = parseAttributeName(lx_, nsMode, nsPrefix);
     lx_.SkipSpaceCmts();
 
     if (lx_.EndOfFile())
@@ -1004,60 +970,14 @@ SelectorPtr SelectorParser::ParseAttributeSelector()
         return std::make_shared<AttributeSelector>(AttributeSelector::Operator::Exists, key, "", false, nsMode, nsPrefix);
     }
 
-    std::string _operator(lx_.PeekSubstring(2));
-    lx_.Advance(2);
-
-    if (_operator.empty())
-    {
-        throw lxml2::ParseException("unexpected EOF in attribute selector", lx_.GetOffset());
-    }
-
-    if (_operator[0] == '=')
-    {
-        _operator = "=";
-        lx_.Advance(-1);
-    }
-    else if (_operator.size() < 2 || _operator[1] != '=')
-    {
-        std::stringstream ss;
-        lx_.Advance(-static_cast<int>(_operator.size()) - 1);
-        ss << "expected equality operator, found invalid char '" << lx_.PeekSubstring(10) << "' key: '" << key << "' ";
-        throw lxml2::ParseException(ss.str(), lx_.GetOffset());
-    }
-
+    std::string op = parseAttributeOperator(lx_, key);
     lx_.SkipSpaceCmts();
-
     if (lx_.EndOfFile())
     {
         throw lxml2::ParseException("unexpected EOF in attribute selector", lx_.GetOffset());
     }
 
-    std::string value;
-    if (_operator == "#=")
-    {
-        if (lx_.CurrentChar() != '/')
-        {
-            throw lxml2::ParseException("expected regex, found invalid char", lx_.GetOffset());
-        }
-        lx_.ConsumeChar();
-        value = lx_.ReadRegex();
-        if (value.length() > MAX_REGEX_LENGTH)
-        {
-            throw lxml2::ParseException("Regex pattern exceeds maximum allowed length", lx_.GetOffset());
-        }
-    }
-    else
-    {
-        char c = lx_.CurrentChar();
-        if (c == '\'' || c == '"')
-        {
-            value = lx_.ReadString();
-        }
-        else
-        {
-            value = lx_.ReadIdentifier();
-        }
-    }
+    std::string value = parseAttributeValue(lx_, op);
 
     bool icase = false;
     if (lx_.TryConsumeSpaced<false>('i') || lx_.TryConsumeSpaced<false>('I'))
@@ -1076,27 +996,7 @@ SelectorPtr SelectorParser::ParseAttributeSelector()
     }
 
     lx_.ConsumeChar();
-
-#define OPERATOR_CASE(c, op)                       \
-    case c:                                        \
-        attr_op = AttributeSelector::Operator::op; \
-        break;
-
-    AttributeSelector::Operator attr_op;
-    switch (_operator[0])
-    {
-        OPERATOR_CASE('=', Equals)
-        OPERATOR_CASE('~', Includes)
-        OPERATOR_CASE('|', DashMatch)
-        OPERATOR_CASE('^', Prefix)
-        OPERATOR_CASE('$', Suffix)
-        OPERATOR_CASE('*', SubString)
-        OPERATOR_CASE('#', Regex)
-    default:
-        throw lxml2::ParseException("unsupported _operator:" + _operator, lx_.GetOffset());
-    }
-#undef OPERATOR_CASE
-    return std::make_shared<AttributeSelector>(attr_op, key, value, icase, nsMode, nsPrefix);
+    return std::make_shared<AttributeSelector>(mapAttributeOperator(op, lx_.GetOffset()), key, value, icase, nsMode, nsPrefix);
 }
 
 SelectorPtr SelectorParser::ParseClassSelector()

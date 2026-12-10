@@ -66,6 +66,15 @@ private:
     [[nodiscard]] SequenceType parseSequenceType(bool allowMultiOccurrence = true);
     [[nodiscard]] SequenceType parseItemType();
 
+    void parseForClauses(std::vector<FlworClause> &clauses);
+    void parseLetClauses(std::vector<FlworClause> &clauses);
+    [[nodiscard]] SequenceType parseFunctionItemType();
+    [[nodiscard]] SequenceType parseMapItemType();
+    [[nodiscard]] SequenceType parseArrayItemType();
+    [[nodiscard]] bool canStartPathStep() const;
+    [[nodiscard]] NodeTest parseKindTest();
+    void parseElementOrAttributeKindTest(NodeTest &test, bool isElement);
+
     std::vector<Token> tokens_;
     std::size_t pos_{0};
     std::size_t depth_{0};

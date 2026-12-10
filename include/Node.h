@@ -24,7 +24,11 @@ public:
 
 	Node() = delete;
 	Node(lxq::NativeNodePtr node) noexcept : node_(node) {}
-	virtual ~Node() = default;
+	Node(const Node &) = default;
+	Node &operator=(const Node &) = default;
+	Node(Node &&) = default;
+	Node &operator=(Node &&) = default;
+	virtual ~Node();
 
 	[[nodiscard]] std::optional<Node> Parent() const;
 	[[nodiscard]] std::optional<Node> ParentElement() const;

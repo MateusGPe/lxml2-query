@@ -97,9 +97,11 @@ XdmValue mapMerge(const std::vector<XdmValue> &args, XPathContext &)
     for (const auto &it : args[0].items())
     {
         if (!it.isMap()) throw lxml2::XPathTypeException("map:merge requires sequence of maps", "XPTY0004");
-        for (const auto &[k, v] : it.asMap()->entries())
+        for (const auto &entry : it.asMap()->entries())
         {
-            auto existing = std::find_if(merged.begin(), merged.end(), [&](const XdmMap::Entry &e) { return e.first.sameKey(k); });
+            const auto &k = entry.first;
+            const auto &v = entry.second;
+            auto existing = std::find_if(merged.begin(), merged.end(), [&k](const XdmMap::Entry &e) { return e.first.sameKey(k); });
             if (existing == merged.end())
             {
                 merged.emplace_back(k, v);
@@ -133,7 +135,7 @@ XdmValue mapForEach(const std::vector<XdmValue> &args, XPathContext &ctx)
     return out;
 }
 
-void mapFindRec(const XdmValue &v, const XdmAtomicValue &key, std::vector<XdmValue> &out)
+static void mapFindRec(const XdmValue &v, const XdmAtomicValue &key, std::vector<XdmValue> &out)
 {
     for (const auto &it : v.items())
     {
@@ -203,7 +205,10 @@ XdmValue arraySubarray(const std::vector<XdmValue> &args, XPathContext &)
         }
         len = static_cast<std::size_t>(reqLen);
     }
-    std::vector<XdmValue> sub(members.begin() + zeroStart, members.begin() + zeroStart + len);
+    using Diff = std::vector<XdmValue>::difference_type;
+    std::vector<XdmValue> sub(
+        members.begin() + static_cast<Diff>(zeroStart),
+        members.begin() + static_cast<Diff>(zeroStart + len));
     return XdmValue(XdmItem(std::make_shared<const XdmArray>(std::move(sub))));
 }
 
@@ -268,7 +273,7 @@ XdmValue arrayJoin(const std::vector<XdmValue> &args, XPathContext &)
     return XdmValue(XdmItem(std::make_shared<const XdmArray>(std::move(out))));
 }
 
-void flattenArrayInto(const XdmValue &v, XdmValue &out)
+static void flattenArrayInto(const XdmValue &v, XdmValue &out)
 {
     for (const auto &it : v.items())
     {

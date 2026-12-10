@@ -436,6 +436,8 @@ std::vector<NodeHandle> traverseAxis(const NodeHandle &origin, Axis axis)
         }
 #endif
         break;
+    default:
+        break;
     }
 
     return out;
@@ -625,6 +627,8 @@ bool matchesNodeTest(
         }
         return node.prefix() == test.prefix;
     }
+    default:
+        break;
     }
 
     return false;

@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, xpath]
+    branches: [main, xpath, lexbor]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -224,3 +224,31 @@ jobs:
 
       - name: Test
         run: ctest --test-dir build-${{ matrix.backend }} -C Release --output-on-failure
+
+  quality-and-coverage:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install dependencies and quality tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxml2-dev clang-format clang-tidy gcovr
+
+      - name: Cache CPM dependencies
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/.cpm-cache
+          key: cpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('CMakeLists.txt', 'tests/CMakeLists.txt') }}
+          restore-keys: |
+            cpm-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Run strict verification & coverage gate
+        run: |
+          BASE_ARG=""
+          if [ "${{ github.event_name }}" = "pull_request" ] && [ -n "${{ github.base_ref }}" ]; then
+            BASE_ARG="--base origin/${{ github.base_ref }}"
+          fi
+          ./scripts/verify.sh $BASE_ARG --coverage

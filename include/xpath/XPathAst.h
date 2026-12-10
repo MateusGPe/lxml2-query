@@ -23,7 +23,7 @@ class XPathContext;
 class LXQ_API XPathExpr
 {
 public:
-    virtual ~XPathExpr() = default;
+    virtual ~XPathExpr();
 
     [[nodiscard]] virtual XdmValue evaluate(XPathContext &ctx) const = 0;
     [[nodiscard]] virtual std::string toString() const = 0;
@@ -103,9 +103,8 @@ private:
 class LXQ_API PathExpr final : public XPathExpr
 {
 public:
-    PathExpr(bool isAbsolute, bool startsWithDoubleSlash, std::vector<PathStep> steps)
+    PathExpr(bool isAbsolute, bool /*startsWithDoubleSlash*/, std::vector<PathStep> steps)
         : isAbsolute_(isAbsolute),
-          startsWithDoubleSlash_(startsWithDoubleSlash),
           steps_(std::move(steps)) {}
 
     [[nodiscard]] XdmValue evaluate(XPathContext &ctx) const override;
@@ -113,7 +112,6 @@ public:
 
 private:
     bool isAbsolute_{false};
-    bool startsWithDoubleSlash_{false};
     std::vector<PathStep> steps_;
 };
 

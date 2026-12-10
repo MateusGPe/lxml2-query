@@ -416,7 +416,7 @@ struct SmallBigInt
 };
 
 template <typename FloatT>
-void decomposeShortestFloatDragon4(FloatT absV, DecimalSciParts &out)
+bool extractFloatParts(FloatT absV, std::uint64_t &m, int &e, bool &hasUnevenMargins)
 {
     static_assert(std::is_same_v<FloatT, float> || std::is_same_v<FloatT, double>);
     int rawExp = 0;
@@ -438,22 +438,109 @@ void decomposeShortestFloatDragon4(FloatT absV, DecimalSciParts &out)
         rawMant = bits & 0xFFFFFFFFFFFFFULL;
     }
 
-    std::uint64_t m = rawMant;
-    int e = 0;
-    bool hasUnevenMargins = false;
+    m = rawMant;
+    hasUnevenMargins = false;
     if (rawExp == 0)
     {
         if (rawMant == 0)
         {
-            return;
+            return false;
         }
         e = 1 - bias - mantBits;
+        return true;
     }
-    else
+    m |= (std::uint64_t{1} << mantBits);
+    e = rawExp - bias - mantBits;
+    hasUnevenMargins = (rawMant == 0 && rawExp > 1);
+    return true;
+}
+
+inline void adjustDragon4Exponent(
+    SmallBigInt &r,
+    SmallBigInt &s,
+    SmallBigInt &mMinus,
+    SmallBigInt &mPlus,
+    bool acceptBounds,
+    int &k)
+{
+    for (;;)
     {
-        m |= (std::uint64_t{1} << mantBits);
-        e = rawExp - bias - mantBits;
-        hasUnevenMargins = (rawMant == 0 && rawExp > 1);
+        const int cmp = r.compareSum(mPlus, s);
+        if (acceptBounds ? (cmp < 0) : (cmp <= 0))
+        {
+            break;
+        }
+        s.mulUint32(10);
+        ++k;
+    }
+    for (;;)
+    {
+        SmallBigInt rPlus = r;
+        rPlus.addAssign(mPlus);
+        rPlus.mulUint32(10);
+        const int cmp = rPlus.compare(s);
+        if (acceptBounds ? (cmp >= 0) : (cmp > 0))
+        {
+            break;
+        }
+        r.mulUint32(10);
+        mMinus.mulUint32(10);
+        mPlus.mulUint32(10);
+        --k;
+    }
+}
+
+inline void emitDragon4Digits(
+    SmallBigInt &r,
+    const SmallBigInt &s,
+    SmallBigInt &mMinus,
+    SmallBigInt &mPlus,
+    bool acceptBounds,
+    DecimalSciParts &out)
+{
+    for (;;)
+    {
+        r.mulUint32(10);
+        mMinus.mulUint32(10);
+        mPlus.mulUint32(10);
+        const std::uint32_t digit = r.divModSmall(s);
+        const int cmpLow = r.compare(mMinus);
+        const bool low = acceptBounds ? (cmpLow <= 0) : (cmpLow < 0);
+        const int cmpHigh = r.compareSum(mPlus, s);
+        const bool high = acceptBounds ? (cmpHigh >= 0) : (cmpHigh > 0);
+        if (!low && !high)
+        {
+            out.digits.push_back(static_cast<char>('0' + digit));
+            continue;
+        }
+        if (low && !high)
+        {
+            out.digits.push_back(static_cast<char>('0' + digit));
+            return;
+        }
+        if (high && !low)
+        {
+            out.digits.push_back(static_cast<char>('0' + digit + 1));
+            return;
+        }
+        SmallBigInt twoR = r;
+        twoR.shiftLeft(1);
+        const int cmpMid = twoR.compare(s);
+        const bool roundDown = (cmpMid < 0 || (cmpMid == 0 && (digit & 1u) == 0));
+        out.digits.push_back(static_cast<char>('0' + digit + (roundDown ? 0u : 1u)));
+        return;
+    }
+}
+
+template <typename FloatT>
+void decomposeShortestFloatDragon4(FloatT absV, DecimalSciParts &out)
+{
+    std::uint64_t m = 0;
+    int e = 0;
+    bool hasUnevenMargins = false;
+    if (!extractFloatParts(absV, m, e, hasUnevenMargins))
+    {
+        return;
     }
 
     const bool acceptBounds = ((m & 1u) == 0);
@@ -493,79 +580,27 @@ void decomposeShortestFloatDragon4(FloatT absV, DecimalSciParts &out)
         mPlus.shiftLeft(uk);
     }
 
-    for (;;)
-    {
-        const int cmp = r.compareSum(mPlus, s);
-        if (acceptBounds ? (cmp >= 0) : (cmp > 0))
-        {
-            s.mulUint32(10);
-            ++k;
-        }
-        else
-        {
-            break;
-        }
-    }
-    for (;;)
-    {
-        SmallBigInt rPlus = r;
-        rPlus.addAssign(mPlus);
-        rPlus.mulUint32(10);
-        const int cmp = rPlus.compare(s);
-        if (acceptBounds ? (cmp < 0) : (cmp <= 0))
-        {
-            r.mulUint32(10);
-            mMinus.mulUint32(10);
-            mPlus.mulUint32(10);
-            --k;
-        }
-        else
-        {
-            break;
-        }
-    }
-
+    adjustDragon4Exponent(r, s, mMinus, mPlus, acceptBounds, k);
     out.exp10 = k - 1;
-    for (;;)
+    emitDragon4Digits(r, s, mMinus, mPlus, acceptBounds, out);
+}
+
+inline int parseSciExponent(std::string_view expSv) noexcept
+{
+    bool expNeg = false;
+    std::size_t k = 0;
+    if (k < expSv.size() && (expSv[k] == '+' || expSv[k] == '-'))
     {
-        r.mulUint32(10);
-        mMinus.mulUint32(10);
-        mPlus.mulUint32(10);
-        const std::uint32_t digit = r.divModSmall(s);
-        const int cmpLow = r.compare(mMinus);
-        const bool low = acceptBounds ? (cmpLow <= 0) : (cmpLow < 0);
-        const int cmpHigh = r.compareSum(mPlus, s);
-        const bool high = acceptBounds ? (cmpHigh >= 0) : (cmpHigh > 0);
-        if (!low && !high)
-        {
-            out.digits.push_back(static_cast<char>('0' + digit));
-        }
-        else if (low && !high)
-        {
-            out.digits.push_back(static_cast<char>('0' + digit));
-            break;
-        }
-        else if (high && !low)
-        {
-            out.digits.push_back(static_cast<char>('0' + digit + 1));
-            break;
-        }
-        else
-        {
-            SmallBigInt twoR = r;
-            twoR.shiftLeft(1);
-            const int cmpMid = twoR.compare(s);
-            if (cmpMid < 0 || (cmpMid == 0 && (digit & 1u) == 0))
-            {
-                out.digits.push_back(static_cast<char>('0' + digit));
-            }
-            else
-            {
-                out.digits.push_back(static_cast<char>('0' + digit + 1));
-            }
-            break;
-        }
+        expNeg = (expSv[k] == '-');
+        ++k;
     }
+    int explicitExp = 0;
+    while (k < expSv.size() && isAsciiDigit(expSv[k]))
+    {
+        explicitExp = explicitExp * 10 + (expSv[k] - '0');
+        ++k;
+    }
+    return expNeg ? -explicitExp : explicitExp;
 }
 
 template <typename FloatT>
@@ -595,27 +630,9 @@ DecimalSciParts decomposeShortestFloat(FloatT v)
     std::string_view mantissa = (ePos == std::string::npos)
                                     ? std::string_view(repr)
                                     : std::string_view(repr).substr(0, ePos);
-    int explicitExp = 0;
-    if (ePos != std::string::npos)
-    {
-        std::string_view expSv = std::string_view(repr).substr(ePos + 1);
-        bool expNeg = false;
-        std::size_t k = 0;
-        if (k < expSv.size() && (expSv[k] == '+' || expSv[k] == '-'))
-        {
-            expNeg = (expSv[k] == '-');
-            ++k;
-        }
-        while (k < expSv.size() && isAsciiDigit(expSv[k]))
-        {
-            explicitExp = explicitExp * 10 + (expSv[k] - '0');
-            ++k;
-        }
-        if (expNeg)
-        {
-            explicitExp = -explicitExp;
-        }
-    }
+    int explicitExp = (ePos != std::string::npos)
+                          ? parseSciExponent(std::string_view(repr).substr(ePos + 1))
+                          : 0;
 
     std::size_t dotPos = mantissa.find('.');
     int firstNonZeroPos = -1;
@@ -775,6 +792,54 @@ std::string encodeHexBinary(const std::vector<uint8_t> &bytes)
     return out;
 }
 
+inline int b64CharValue(char c) noexcept
+{
+    if (c >= 'A' && c <= 'Z') return c - 'A';
+    if (c >= 'a' && c <= 'z') return 26 + (c - 'a');
+    if (c >= '0' && c <= '9') return 52 + (c - '0');
+    if (c == '+') return 62;
+    if (c == '/') return 63;
+    return -1;
+}
+
+inline void decodeBase64Quantum(const char *q, std::size_t padCount, std::vector<uint8_t> &out)
+{
+    const int v0 = b64CharValue(q[0]);
+    const int v1 = b64CharValue(q[1]);
+    if (v0 < 0 || v1 < 0)
+    {
+        throw lxml2::XPathTypeException("Invalid xs:base64Binary character", "FORG0001");
+    }
+    if (padCount == 2)
+    {
+        if ((v1 & 0x0F) != 0)
+        {
+            throw lxml2::XPathTypeException("Non-zero padding bits in xs:base64Binary", "FORG0001");
+        }
+        out.push_back(static_cast<uint8_t>((v0 << 2) | (v1 >> 4)));
+        return;
+    }
+    const int v2 = b64CharValue(q[2]);
+    if (padCount == 1)
+    {
+        if (v2 < 0 || (v2 & 0x03) != 0)
+        {
+            throw lxml2::XPathTypeException("Invalid xs:base64Binary padding", "FORG0001");
+        }
+        out.push_back(static_cast<uint8_t>((v0 << 2) | (v1 >> 4)));
+        out.push_back(static_cast<uint8_t>(((v1 & 0x0F) << 4) | (v2 >> 2)));
+        return;
+    }
+    const int v3 = b64CharValue(q[3]);
+    if (v2 < 0 || v3 < 0)
+    {
+        throw lxml2::XPathTypeException("Invalid xs:base64Binary character", "FORG0001");
+    }
+    out.push_back(static_cast<uint8_t>((v0 << 2) | (v1 >> 4)));
+    out.push_back(static_cast<uint8_t>(((v1 & 0x0F) << 4) | (v2 >> 2)));
+    out.push_back(static_cast<uint8_t>(((v2 & 0x03) << 6) | v3));
+}
+
 std::vector<uint8_t> decodeBase64Binary(std::string_view sv)
 {
     std::string cleaned;
@@ -794,14 +859,6 @@ std::vector<uint8_t> decodeBase64Binary(std::string_view sv)
     {
         throw lxml2::XPathTypeException("Invalid xs:base64Binary length", "FORG0001");
     }
-    auto b64Val = [](char c) -> int {
-        if (c >= 'A' && c <= 'Z') return c - 'A';
-        if (c >= 'a' && c <= 'z') return 26 + (c - 'a');
-        if (c >= '0' && c <= '9') return 52 + (c - '0');
-        if (c == '+') return 62;
-        if (c == '/') return 63;
-        return -1;
-    };
 
     std::size_t padCount = 0;
     if (cleaned[cleaned.size() - 1] == '=')
@@ -818,44 +875,8 @@ std::vector<uint8_t> decodeBase64Binary(std::string_view sv)
 
     for (std::size_t i = 0; i < cleaned.size(); i += 4)
     {
-        bool isLast = (i + 4 == cleaned.size());
-        int v0 = b64Val(cleaned[i]);
-        int v1 = b64Val(cleaned[i + 1]);
-        if (v0 < 0 || v1 < 0)
-        {
-            throw lxml2::XPathTypeException("Invalid xs:base64Binary character", "FORG0001");
-        }
-        if (isLast && padCount == 2)
-        {
-            // Strict XSD: low 4 bits of v1 must be 0
-            if ((v1 & 0x0F) != 0)
-            {
-                throw lxml2::XPathTypeException("Non-zero padding bits in xs:base64Binary", "FORG0001");
-            }
-            out.push_back(static_cast<uint8_t>((v0 << 2) | (v1 >> 4)));
-        }
-        else if (isLast && padCount == 1)
-        {
-            int v2 = b64Val(cleaned[i + 2]);
-            if (v2 < 0 || (v2 & 0x03) != 0)
-            {
-                throw lxml2::XPathTypeException("Invalid xs:base64Binary padding", "FORG0001");
-            }
-            out.push_back(static_cast<uint8_t>((v0 << 2) | (v1 >> 4)));
-            out.push_back(static_cast<uint8_t>(((v1 & 0x0F) << 4) | (v2 >> 2)));
-        }
-        else
-        {
-            int v2 = b64Val(cleaned[i + 2]);
-            int v3 = b64Val(cleaned[i + 3]);
-            if (v2 < 0 || v3 < 0)
-            {
-                throw lxml2::XPathTypeException("Invalid xs:base64Binary character", "FORG0001");
-            }
-            out.push_back(static_cast<uint8_t>((v0 << 2) | (v1 >> 4)));
-            out.push_back(static_cast<uint8_t>(((v1 & 0x0F) << 4) | (v2 >> 2)));
-            out.push_back(static_cast<uint8_t>(((v2 & 0x03) << 6) | v3));
-        }
+        const bool isLast = (i + 4 == cleaned.size());
+        decodeBase64Quantum(cleaned.data() + i, isLast ? padCount : 0, out);
     }
     return out;
 }
@@ -1304,6 +1325,62 @@ const std::vector<uint8_t> &XdmAtomicValue::asBytes() const
     return std::get<std::vector<uint8_t>>(data_);
 }
 
+namespace
+{
+bool sameNumericKey(const XdmAtomicValue &a, const XdmAtomicValue &b)
+{
+    const bool aNan = a.isNaN();
+    const bool bNan = b.isNaN();
+    if (aNan || bNan)
+    {
+        return aNan && bNan;
+    }
+
+    const bool aExact = (a.type() == AtomicType::Decimal || a.isIntegerDerived());
+    const bool bExact = (b.type() == AtomicType::Decimal || b.isIntegerDerived());
+    if (aExact && bExact)
+    {
+        if (a.isIntegerDerived() && b.isIntegerDerived())
+        {
+            return a.asBigInt() == b.asBigInt();
+        }
+        return a.asDecimal() == b.asDecimal();
+    }
+
+    auto getFloatDouble = [](const XdmAtomicValue &v) -> double {
+        double d = v.asDouble();
+        return (v.type() == AtomicType::Float) ? static_cast<double>(static_cast<float>(d)) : d;
+    };
+
+    if (!aExact && !bExact)
+    {
+        return getFloatDouble(a) == getFloatDouble(b);
+    }
+
+    const XdmAtomicValue &exactVal = aExact ? a : b;
+    const XdmAtomicValue &fltVal = aExact ? b : a;
+    double f = getFloatDouble(fltVal);
+    if (std::isinf(f))
+    {
+        return false;
+    }
+    return dyadicEqualsDecimal(doubleToDyadic(f), exactVal.asDecimal());
+}
+
+bool sameDateTimeKey(const DateTimeValue &da, const DateTimeValue &db, bool isTime)
+{
+    if (da.hasTz != db.hasTz)
+    {
+        return false;
+    }
+    if (!da.hasTz)
+    {
+        return da == db;
+    }
+    return toUtcInstant(da, isTime, 0) == toUtcInstant(db, isTime, 0);
+}
+} // namespace
+
 bool XdmAtomicValue::sameKey(const XdmAtomicValue &other, const XPathContext *) const
 {
     // 1. String-like (String, UntypedAtomic, AnyURI, all string subtypes)
@@ -1315,48 +1392,7 @@ bool XdmAtomicValue::sameKey(const XdmAtomicValue &other, const XPathContext *) 
     // 2. Numerics
     if (isNumeric() && other.isNumeric())
     {
-        bool aNan = isNaN();
-        bool bNan = other.isNaN();
-        if (aNan && bNan)
-        {
-            return true;
-        }
-        if (aNan || bNan)
-        {
-            return false;
-        }
-
-        // Exact integer/decimal path (never overflows to double Inf)
-        bool aExact = (type_ == AtomicType::Decimal || isIntegerDerived());
-        bool bExact = (other.type_ == AtomicType::Decimal || other.isIntegerDerived());
-        if (aExact && bExact)
-        {
-            if (isIntegerDerived() && other.isIntegerDerived())
-            {
-                return asBigInt() == other.asBigInt();
-            }
-            return asDecimal() == other.asDecimal();
-        }
-
-        auto getFloatDouble = [](const XdmAtomicValue &v) -> double {
-            double d = std::get<double>(v.data_);
-            return (v.type_ == AtomicType::Float) ? static_cast<double>(static_cast<float>(d)) : d;
-        };
-
-        if (!aExact && !bExact)
-        {
-            return getFloatDouble(*this) == getFloatDouble(other);
-        }
-
-        // One exact (integer/decimal), one float/double
-        const XdmAtomicValue &exactVal = aExact ? *this : other;
-        const XdmAtomicValue &fltVal = aExact ? other : *this;
-        double f = getFloatDouble(fltVal);
-        if (std::isinf(f))
-        {
-            return false; // finite integer/decimal never equals +-Inf
-        }
-        return dyadicEqualsDecimal(doubleToDyadic(f), exactVal.asDecimal());
+        return sameNumericKey(*this, other);
     }
 
     // 3. Durations
@@ -1375,34 +1411,16 @@ bool XdmAtomicValue::sameKey(const XdmAtomicValue &other, const XPathContext *) 
         {
             return false;
         }
-        const auto &da = asDateTime();
-        const auto &db = other.asDateTime();
-        if (da.hasTz != db.hasTz)
-        {
-            return false; // Zoned vs unzoned distinct in same-key!
-        }
-        if (!da.hasTz)
-        {
-            return da == db;
-        }
-        bool isTime = (type_ == AtomicType::Time);
-        return toUtcInstant(da, isTime, 0) == toUtcInstant(db, isTime, 0);
+        return sameDateTimeKey(asDateTime(), other.asDateTime(), type_ == AtomicType::Time);
     }
 
     // 5. Gregorian (must match same type; zoned vs unzoned distinct)
     if (isGregorianType(type_) && other.type_ == type_)
     {
-        DateTimeValue da = parseGregorianToDateTime(type_, asString());
-        DateTimeValue db = parseGregorianToDateTime(type_, other.asString());
-        if (da.hasTz != db.hasTz)
-        {
-            return false;
-        }
-        if (!da.hasTz)
-        {
-            return da == db;
-        }
-        return toUtcInstant(da, false, 0) == toUtcInstant(db, false, 0);
+        return sameDateTimeKey(
+            parseGregorianToDateTime(type_, asString()),
+            parseGregorianToDateTime(type_, other.asString()),
+            false);
     }
 
     // 6. QName
@@ -1508,6 +1526,217 @@ std::string formatFloatXPath(float f)
 // Casting Matrix
 // ============================================================================
 
+namespace
+{
+XdmAtomicValue castStringDerivedTarget(const std::string &s, AtomicType t)
+{
+    std::string collapsed = collapseWhitespaceStr(s);
+    switch (t)
+    {
+    case AtomicType::Token:
+        break;
+    case AtomicType::Language:
+        if (!isValidLanguageTag(collapsed))
+        {
+            throw lxml2::XPathTypeException("Invalid xs:language: " + collapsed, "FORG0001");
+        }
+        break;
+    case AtomicType::NMTOKEN:
+        if (!lxml2::isValidNMTOKEN(collapsed))
+        {
+            throw lxml2::XPathTypeException("Invalid xs:NMTOKEN: " + collapsed, "FORG0001");
+        }
+        break;
+    case AtomicType::Name:
+        if (!lxml2::isValidXmlName(collapsed))
+        {
+            throw lxml2::XPathTypeException("Invalid xs:Name: " + collapsed, "FORG0001");
+        }
+        break;
+    case AtomicType::NCName:
+    case AtomicType::ID:
+    case AtomicType::IDREF:
+    case AtomicType::ENTITY:
+        if (!lxml2::isValidNCName(collapsed))
+        {
+            throw lxml2::XPathTypeException("Invalid " + std::string(atomicTypeName(t)) + ": " + collapsed, "FORG0001");
+        }
+        break;
+    default:
+        break;
+    }
+    return XdmAtomicValue(std::move(collapsed), t);
+}
+
+XdmAtomicValue castLexicalToQName(
+    std::string_view s,
+    const std::unordered_map<std::string, std::string> *nsBindings)
+{
+    std::string_view ts = trimAscii(s);
+    if (!lxml2::isValidQName(ts))
+    {
+        throw lxml2::XPathTypeException("Invalid xs:QName lexical value: " + std::string(ts), "FORG0001");
+    }
+    auto colon = ts.find(':');
+    if (colon == std::string_view::npos)
+    {
+        std::string uri;
+        if (nsBindings != nullptr)
+        {
+            if (auto it = nsBindings->find(""); it != nsBindings->end())
+            {
+                uri = it->second;
+            }
+        }
+        return XdmAtomicValue::qname("", std::move(uri), std::string(ts));
+    }
+    std::string prefix(ts.substr(0, colon));
+    std::string local(ts.substr(colon + 1));
+    std::string uri;
+    if (prefix == "xml")
+    {
+        uri = "http://www.w3.org/XML/1998/namespace";
+    }
+    else if (nsBindings != nullptr)
+    {
+        auto it = nsBindings->find(prefix);
+        if (it == nsBindings->end())
+        {
+            throw lxml2::XPathException("Unbound QName prefix: " + prefix, "FONS0004");
+        }
+        uri = it->second;
+    }
+    else
+    {
+        throw lxml2::XPathException("Unbound QName prefix: " + prefix, "FONS0004");
+    }
+    return XdmAtomicValue::qname(std::move(prefix), std::move(uri), std::move(local));
+}
+
+XdmAtomicValue castFromLexicalString(
+    std::string s,
+    AtomicType t,
+    const std::unordered_map<std::string, std::string> *nsBindings)
+{
+    if (t == AtomicType::NormalizedString) return XdmAtomicValue(normalizeWhitespaceStr(s), AtomicType::NormalizedString);
+    if (isStringDerived(t)) return castStringDerivedTarget(s, t);
+    if (isIntegerDerived(t)) return XdmAtomicValue::integer(s, t);
+    if (isGregorianType(t))
+    {
+        DateTimeValue gdt = parseGregorianToDateTime(t, s);
+        return XdmAtomicValue(formatGregorianFromDateTime(t, gdt), t);
+    }
+
+    switch (t)
+    {
+    case AtomicType::String: return XdmAtomicValue(std::move(s), AtomicType::String);
+    case AtomicType::UntypedAtomic: return XdmAtomicValue::untyped(std::move(s));
+    case AtomicType::AnyURI: return XdmAtomicValue(collapseWhitespaceStr(s), AtomicType::AnyURI);
+    case AtomicType::Boolean:
+    {
+        std::string_view ts = trimAscii(s);
+        if (ts == "true" || ts == "1") return XdmAtomicValue(true);
+        if (ts == "false" || ts == "0") return XdmAtomicValue(false);
+        throw lxml2::XPathTypeException("Invalid xs:boolean lexical value: " + std::string(ts), "FORG0001");
+    }
+    case AtomicType::Decimal: return XdmAtomicValue::decimal(s);
+    case AtomicType::Double: return XdmAtomicValue(parseXsdDouble(s, "xs:double"), AtomicType::Double);
+    case AtomicType::Float: return XdmAtomicValue::xsFloat(parseXsdFloat(s));
+    case AtomicType::Date: return XdmAtomicValue::date(s);
+    case AtomicType::DateTime: return XdmAtomicValue::dateTime(s);
+    case AtomicType::DateTimeStamp: return XdmAtomicValue::dateTimeStamp(s);
+    case AtomicType::Time: return XdmAtomicValue::time(s);
+    case AtomicType::Duration: return XdmAtomicValue::duration(s);
+    case AtomicType::YearMonthDuration: return XdmAtomicValue::yearMonthDuration(s);
+    case AtomicType::DayTimeDuration: return XdmAtomicValue::dayTimeDuration(s);
+    case AtomicType::HexBinary: return XdmAtomicValue::hexBinary(decodeHexBinary(s));
+    case AtomicType::Base64Binary: return XdmAtomicValue::base64Binary(decodeBase64Binary(s));
+    case AtomicType::QName: return castLexicalToQName(s, nsBindings);
+    default:
+        throw lxml2::XPathTypeException(
+            "Cannot cast lexical string to " + std::string(atomicTypeName(t)),
+            "XPTY0004");
+    }
+}
+
+std::optional<XdmAtomicValue> tryCastNumericOrBoolean(const XdmAtomicValue &val, AtomicType t)
+{
+    if (t == AtomicType::Boolean) return XdmAtomicValue(val.asBoolean());
+    if (isIntegerDerived(t)) return XdmAtomicValue(val.asBigInt(), t);
+    if (t == AtomicType::Decimal) return XdmAtomicValue::decimal(val.asDecimal());
+    if (t == AtomicType::Double) return XdmAtomicValue(val.asDouble(), AtomicType::Double);
+    if (t == AtomicType::Float) return XdmAtomicValue::xsFloat(static_cast<float>(val.asDouble()));
+    return std::nullopt;
+}
+
+std::optional<XdmAtomicValue> tryCastTemporal(const XdmAtomicValue &val, AtomicType t)
+{
+    const DateTimeValue &dt = val.asDateTime();
+    if (val.type() == AtomicType::DateTime || val.type() == AtomicType::DateTimeStamp)
+    {
+        if (t == AtomicType::DateTime) return XdmAtomicValue(dt, AtomicType::DateTime);
+        if (t == AtomicType::DateTimeStamp)
+        {
+            if (!dt.hasTz) throw lxml2::XPathTypeException("xs:dateTimeStamp requires a timezone", "FORG0001");
+            return XdmAtomicValue(dt, AtomicType::DateTimeStamp);
+        }
+        if (t == AtomicType::Date)
+        {
+            DateTimeValue d = dt;
+            d.hour = 0;
+            d.minute = 0;
+            d.second = 0;
+            d.nanosecond = 0;
+            return XdmAtomicValue(d, AtomicType::Date);
+        }
+        if (t == AtomicType::Time)
+        {
+            DateTimeValue tm = dt;
+            tm.year = 1972;
+            tm.month = 12;
+            tm.day = 31;
+            return XdmAtomicValue(tm, AtomicType::Time);
+        }
+        if (isGregorianType(t)) return XdmAtomicValue(formatGregorianFromDateTime(t, dt), t);
+        return std::nullopt;
+    }
+    if (val.type() == AtomicType::Date)
+    {
+        if (t == AtomicType::DateTime || t == AtomicType::DateTimeStamp)
+        {
+            if (t == AtomicType::DateTimeStamp && !dt.hasTz)
+            {
+                throw lxml2::XPathTypeException("xs:dateTimeStamp requires a timezone", "FORG0001");
+            }
+            DateTimeValue out = dt;
+            out.hour = 0;
+            out.minute = 0;
+            out.second = 0;
+            out.nanosecond = 0;
+            return XdmAtomicValue(out, t);
+        }
+        if (isGregorianType(t)) return XdmAtomicValue(formatGregorianFromDateTime(t, dt), t);
+    }
+    return std::nullopt;
+}
+
+XdmAtomicValue castDurationValue(const DurationValue &d, AtomicType t)
+{
+    if (t == AtomicType::Duration) return XdmAtomicValue(d, AtomicType::Duration);
+    if (t == AtomicType::YearMonthDuration)
+    {
+        DurationValue out;
+        out.negative = (d.months == 0) ? false : d.negative;
+        out.months = d.months;
+        return XdmAtomicValue(std::move(out), AtomicType::YearMonthDuration);
+    }
+    DurationValue out;
+    out.negative = d.totalSeconds.isZero() ? false : d.negative;
+    out.totalSeconds = d.totalSeconds;
+    return XdmAtomicValue(std::move(out), AtomicType::DayTimeDuration);
+}
+} // namespace
+
 XdmAtomicValue castAtomic(
     const XdmAtomicValue &val,
     std::string_view targetType,
@@ -1527,7 +1756,6 @@ XdmAtomicValue castAtomic(
     }
     AtomicType t = *optTarget;
 
-    // Validate xs:dateTimeStamp invariant even on identity
     if (t == AtomicType::DateTimeStamp && val.type() == AtomicType::DateTimeStamp)
     {
         if (!val.asDateTime().hasTz)
@@ -1541,291 +1769,30 @@ XdmAtomicValue castAtomic(
         return val;
     }
 
-    // String-derived, String, and UntypedAtomic sources cast from lexical string
     if (val.type() == AtomicType::UntypedAtomic || isStringDerived(val.type()))
     {
-        std::string s = val.asString();
-        if (t == AtomicType::String)
-        {
-            return XdmAtomicValue(std::move(s), AtomicType::String);
-        }
-        if (t == AtomicType::UntypedAtomic)
-        {
-            return XdmAtomicValue::untyped(std::move(s));
-        }
-        if (t == AtomicType::NormalizedString)
-        {
-            return XdmAtomicValue(normalizeWhitespaceStr(s), AtomicType::NormalizedString);
-        }
-        if (isStringDerived(t))
-        {
-            std::string collapsed = collapseWhitespaceStr(s);
-            switch (t)
-            {
-            case AtomicType::Token:
-                break;
-            case AtomicType::Language:
-                if (!isValidLanguageTag(collapsed))
-                {
-                    throw lxml2::XPathTypeException("Invalid xs:language: " + collapsed, "FORG0001");
-                }
-                break;
-            case AtomicType::NMTOKEN:
-                if (!lxml2::isValidNMTOKEN(collapsed))
-                {
-                    throw lxml2::XPathTypeException("Invalid xs:NMTOKEN: " + collapsed, "FORG0001");
-                }
-                break;
-            case AtomicType::Name:
-                if (!lxml2::isValidXmlName(collapsed))
-                {
-                    throw lxml2::XPathTypeException("Invalid xs:Name: " + collapsed, "FORG0001");
-                }
-                break;
-            case AtomicType::NCName:
-            case AtomicType::ID:
-            case AtomicType::IDREF:
-            case AtomicType::ENTITY:
-                if (!lxml2::isValidNCName(collapsed))
-                {
-                    throw lxml2::XPathTypeException("Invalid " + std::string(atomicTypeName(t)) + ": " + collapsed, "FORG0001");
-                }
-                break;
-            default:
-                break;
-            }
-            return XdmAtomicValue(std::move(collapsed), t);
-        }
-        if (t == AtomicType::AnyURI)
-        {
-            return XdmAtomicValue(collapseWhitespaceStr(s), AtomicType::AnyURI);
-        }
-        if (t == AtomicType::Boolean)
-        {
-            std::string_view ts = trimAscii(s);
-            if (ts == "true" || ts == "1") return XdmAtomicValue(true);
-            if (ts == "false" || ts == "0") return XdmAtomicValue(false);
-            throw lxml2::XPathTypeException("Invalid xs:boolean lexical value: " + std::string(ts), "FORG0001");
-        }
-        if (isIntegerDerived(t))
-        {
-            return XdmAtomicValue::integer(s, t);
-        }
-        if (t == AtomicType::Decimal)
-        {
-            return XdmAtomicValue::decimal(s);
-        }
-        if (t == AtomicType::Double)
-        {
-            return XdmAtomicValue(parseXsdDouble(s, "xs:double"), AtomicType::Double);
-        }
-        if (t == AtomicType::Float)
-        {
-            return XdmAtomicValue::xsFloat(parseXsdFloat(s));
-        }
-        if (t == AtomicType::Date) return XdmAtomicValue::date(s);
-        if (t == AtomicType::DateTime) return XdmAtomicValue::dateTime(s);
-        if (t == AtomicType::DateTimeStamp) return XdmAtomicValue::dateTimeStamp(s);
-        if (t == AtomicType::Time) return XdmAtomicValue::time(s);
-        if (t == AtomicType::Duration) return XdmAtomicValue::duration(s);
-        if (t == AtomicType::YearMonthDuration) return XdmAtomicValue::yearMonthDuration(s);
-        if (t == AtomicType::DayTimeDuration) return XdmAtomicValue::dayTimeDuration(s);
-        if (isGregorianType(t))
-        {
-            DateTimeValue gdt = parseGregorianToDateTime(t, s);
-            return XdmAtomicValue(formatGregorianFromDateTime(t, gdt), t);
-        }
-        if (t == AtomicType::HexBinary)
-        {
-            return XdmAtomicValue::hexBinary(decodeHexBinary(s));
-        }
-        if (t == AtomicType::Base64Binary)
-        {
-            return XdmAtomicValue::base64Binary(decodeBase64Binary(s));
-        }
-        if (t == AtomicType::QName)
-        {
-            std::string_view ts = trimAscii(s);
-            if (!lxml2::isValidQName(ts))
-            {
-                throw lxml2::XPathTypeException("Invalid xs:QName lexical value: " + std::string(ts), "FORG0001");
-            }
-            auto colon = ts.find(':');
-            if (colon == std::string_view::npos)
-            {
-                std::string uri;
-                if (nsBindings != nullptr)
-                {
-                    auto it = nsBindings->find("");
-                    if (it != nsBindings->end()) uri = it->second;
-                }
-                return XdmAtomicValue::qname("", std::move(uri), std::string(ts));
-            }
-            std::string prefix(ts.substr(0, colon));
-            std::string local(ts.substr(colon + 1));
-            std::string uri;
-            if (prefix == "xml")
-            {
-                uri = "http://www.w3.org/XML/1998/namespace";
-            }
-            else if (nsBindings != nullptr)
-            {
-                auto it = nsBindings->find(prefix);
-                if (it == nsBindings->end())
-                {
-                    throw lxml2::XPathException("Unbound QName prefix: " + prefix, "FONS0004");
-                }
-                uri = it->second;
-            }
-            else
-            {
-                throw lxml2::XPathException("Unbound QName prefix: " + prefix, "FONS0004");
-            }
-            return XdmAtomicValue::qname(std::move(prefix), std::move(uri), std::move(local));
-        }
+        return castFromLexicalString(val.asString(), t, nsBindings);
     }
 
-    // Cast ANY atomic to String, UntypedAtomic, or String-derived subtypes
-    if (t == AtomicType::String)
-    {
-        return XdmAtomicValue(val.asString(), AtomicType::String);
-    }
-    if (t == AtomicType::UntypedAtomic)
-    {
-        return XdmAtomicValue::untyped(val.asString());
-    }
-    if (isStringDerived(t))
-    {
-        return castAtomic(XdmAtomicValue(val.asString(), AtomicType::String), normTarget, nsBindings);
-    }
+    if (t == AtomicType::String) return XdmAtomicValue(val.asString(), AtomicType::String);
+    if (t == AtomicType::UntypedAtomic) return XdmAtomicValue::untyped(val.asString());
+    if (isStringDerived(t)) return castStringDerivedTarget(val.asString(), t);
 
-    // AnyURI -> AnyURI
-    if (val.type() == AtomicType::AnyURI && t == AtomicType::AnyURI)
-    {
-        return val;
-    }
-
-    // Numeric & Boolean casts
     if (val.isNumeric() || val.type() == AtomicType::Boolean)
     {
-        if (t == AtomicType::Boolean)
-        {
-            return XdmAtomicValue(val.asBoolean());
-        }
-        if (isIntegerDerived(t))
-        {
-            return XdmAtomicValue(val.asBigInt(), t);
-        }
-        if (t == AtomicType::Decimal)
-        {
-            return XdmAtomicValue::decimal(val.asDecimal());
-        }
-        if (t == AtomicType::Double)
-        {
-            return XdmAtomicValue(val.asDouble(), AtomicType::Double);
-        }
-        if (t == AtomicType::Float)
-        {
-            return XdmAtomicValue::xsFloat(static_cast<float>(val.asDouble()));
-        }
+        if (auto res = tryCastNumericOrBoolean(val, t)) return *res;
     }
 
-    // Temporal casts
     if (val.isTemporal())
     {
-        const DateTimeValue &dt = val.asDateTime();
-        if (val.type() == AtomicType::DateTime || val.type() == AtomicType::DateTimeStamp)
-        {
-            if (t == AtomicType::DateTime)
-            {
-                return XdmAtomicValue(dt, AtomicType::DateTime);
-            }
-            if (t == AtomicType::DateTimeStamp)
-            {
-                if (!dt.hasTz)
-                {
-                    throw lxml2::XPathTypeException("xs:dateTimeStamp requires a timezone", "FORG0001");
-                }
-                return XdmAtomicValue(dt, AtomicType::DateTimeStamp);
-            }
-            if (t == AtomicType::Date)
-            {
-                DateTimeValue d = dt;
-                d.hour = 0;
-                d.minute = 0;
-                d.second = 0;
-                d.nanosecond = 0;
-                return XdmAtomicValue(d, AtomicType::Date);
-            }
-            if (t == AtomicType::Time)
-            {
-                DateTimeValue tm = dt;
-                tm.year = 1972;
-                tm.month = 12;
-                tm.day = 31;
-                return XdmAtomicValue(tm, AtomicType::Time);
-            }
-            if (isGregorianType(t))
-            {
-                return XdmAtomicValue(formatGregorianFromDateTime(t, dt), t);
-            }
-        }
-        else if (val.type() == AtomicType::Date)
-        {
-            if (t == AtomicType::DateTime)
-            {
-                DateTimeValue out = dt;
-                out.hour = 0;
-                out.minute = 0;
-                out.second = 0;
-                out.nanosecond = 0;
-                return XdmAtomicValue(out, AtomicType::DateTime);
-            }
-            if (t == AtomicType::DateTimeStamp)
-            {
-                if (!dt.hasTz)
-                {
-                    throw lxml2::XPathTypeException("xs:dateTimeStamp requires a timezone", "FORG0001");
-                }
-                DateTimeValue out = dt;
-                out.hour = 0;
-                out.minute = 0;
-                out.second = 0;
-                out.nanosecond = 0;
-                return XdmAtomicValue(out, AtomicType::DateTimeStamp);
-            }
-            if (isGregorianType(t))
-            {
-                return XdmAtomicValue(formatGregorianFromDateTime(t, dt), t);
-            }
-        }
+        if (auto res = tryCastTemporal(val, t)) return *res;
     }
 
-    // Duration casts
     if (val.isDuration() && isDurationType(t))
     {
-        const DurationValue &d = val.asDuration();
-        if (t == AtomicType::Duration)
-        {
-            return XdmAtomicValue(d, AtomicType::Duration);
-        }
-        if (t == AtomicType::YearMonthDuration)
-        {
-            DurationValue out;
-            out.negative = (d.months == 0) ? false : d.negative;
-            out.months = d.months;
-            return XdmAtomicValue(std::move(out), AtomicType::YearMonthDuration);
-        }
-        if (t == AtomicType::DayTimeDuration)
-        {
-            DurationValue out;
-            out.negative = d.totalSeconds.isZero() ? false : d.negative;
-            out.totalSeconds = d.totalSeconds;
-            return XdmAtomicValue(std::move(out), AtomicType::DayTimeDuration);
-        }
+        return castDurationValue(val.asDuration(), t);
     }
 
-    // Binary casts
     if (isBinaryType(val.type()) && isBinaryType(t))
     {
         return XdmAtomicValue(val.asBytes(), t);

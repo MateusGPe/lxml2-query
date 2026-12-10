@@ -197,7 +197,7 @@ XdmValue fnSubstringAfter(const std::vector<XdmValue> &args, XPathContext &ctx)
 
 // --- Regex Engine (RE2) ---
 
-std::string expandCharClassContent(std::string_view spec)
+static std::string expandCharClassContent(std::string_view spec)
 {
     std::string chars;
     for (std::size_t i = 0; i < spec.size(); ++i)
@@ -221,7 +221,7 @@ std::string expandCharClassContent(std::string_view spec)
     return chars;
 }
 
-std::string translateXsdPatternToRe2(std::string_view pat, bool stripWs)
+static std::string translateXsdPatternToRe2(std::string_view pat, bool stripWs)
 {
     std::string out;
     out.reserve(pat.size() * 2);
@@ -303,7 +303,7 @@ std::string translateXsdPatternToRe2(std::string_view pat, bool stripWs)
     return out;
 }
 
-std::unique_ptr<re2::RE2> compileXPathRegex(std::string_view pattern, std::string_view flags)
+static std::unique_ptr<re2::RE2> compileXPathRegex(std::string_view pattern, std::string_view flags)
 {
     bool flagI = false, flagM = false, flagS = false, flagX = false, flagQ = false;
     for (char f : flags)
@@ -343,7 +343,7 @@ std::unique_ptr<re2::RE2> compileXPathRegex(std::string_view pattern, std::strin
     return re;
 }
 
-std::string translateXPathReplacement(std::string_view repl)
+static std::string translateXPathReplacement(std::string_view repl)
 {
     std::string out;
     out.reserve(repl.size());

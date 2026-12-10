@@ -6,6 +6,8 @@
 #include "xpath/XPathParser.h"
 #endif
 
+Node::~Node() = default;
+
 std::optional<Node> Node::Parent() const
 {
 	lxq::NativeNodePtr p = lxq::dom::parent(node_);
