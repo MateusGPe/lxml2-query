@@ -32,7 +32,8 @@ public:
     template <typename T, typename... Args>
     [[nodiscard]] bool IsNotAnyOf(T value, Args... args) const noexcept;
 
-    bool SkipSpaceCmts() noexcept;
+    bool SkipSpaceCmts(bool *sawSpace = nullptr) noexcept;
+    void SkipComments() noexcept;
     int ReadInteger();
     std::string ReadString();
     std::string ReadName();

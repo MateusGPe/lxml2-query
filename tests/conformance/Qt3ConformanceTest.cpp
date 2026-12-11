@@ -303,7 +303,7 @@ TEST(Qt3Conformance, RunXP31Suite)
 
         const ::Document &targetDoc = *targetDocPtr;
         lxml2::xpath::XPathContext ctx =
-            hasSourceDoc ? lxml2::xpath::XPathContext()
+            hasSourceDoc ? lxml2::xpath::XPathContext(lxml2::xpath::NodeHandle::fromNativeDoc(targetDoc.getNativeDoc()))
                          : lxml2::xpath::XPathContext().withoutFocus();
 
         if (c.contains("namespaces") && c["namespaces"].is_array())

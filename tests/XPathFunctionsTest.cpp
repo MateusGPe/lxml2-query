@@ -90,9 +90,9 @@ TEST(XPathFunctionsTest, M5Utf8StringsRoundingAndAggregates)
     EXPECT_EQ(doc.EvaluateXPath("substring('café', 3, 2)").stringValue(), "fé");
     EXPECT_EQ(doc.EvaluateXPath("translate('café', 'é', 'e')").stringValue(), "cafe");
 
-    // round#1..2 & -0.0 preservation
+    // round#1..2 & -0.0 preservation (xs:double/xs:float preserve -0.0; xs:decimal has no negative zero)
     EXPECT_DOUBLE_EQ(doc.EvaluateXPath("round(-0.5)")[0].asAtomic().asDouble(), 0.0);
-    EXPECT_TRUE(std::signbit(doc.EvaluateXPath("round(-0.5)")[0].asAtomic().asDouble()));
+    EXPECT_TRUE(std::signbit(doc.EvaluateXPath("round(-0.5e0)")[0].asAtomic().asDouble()));
     EXPECT_DOUBLE_EQ(doc.EvaluateXPath("round(3.14159, 2)")[0].asAtomic().asDouble(), 3.14);
 
     // min/max NaN propagation & distinct-values NaN == NaN
@@ -302,4 +302,80 @@ TEST(XPathFunctionsTest, XmlToJsonAndParseJsonOptions)
         EXPECT_EQ(e.code(), "FOJS0005");
     }
 #endif
+}
+
+TEST(XPathFunctionsTest, NumericAndAggregatePrecisionAndTypes)
+{
+    Document doc;
+    ASSERT_TRUE(doc.parseMemory("<root/>"));
+
+    // Exact 64-bit / BigInt & Decimal preservation for abs, ceiling, floor, round, round-half-to-even
+    EXPECT_EQ(doc.EvaluateXPath("fn:abs(xs:int('-2147483648'))").stringValue(), "2147483648");
+    EXPECT_EQ(doc.EvaluateXPath("fn:abs(xs:int('-2147483648')) instance of xs:integer").stringValue(), "true");
+
+    EXPECT_EQ(doc.EvaluateXPath("fn:ceiling(xs:integer('-999999999999999999'))").stringValue(), "-999999999999999999");
+    EXPECT_EQ(doc.EvaluateXPath("fn:ceiling(xs:integer('-999999999999999999')) instance of xs:integer").stringValue(), "true");
+    EXPECT_EQ(doc.EvaluateXPath("fn:ceiling(xs:decimal('1.2')) instance of xs:decimal").stringValue(), "true");
+
+    EXPECT_EQ(doc.EvaluateXPath("fn:floor(xs:integer('-999999999999999999'))").stringValue(), "-999999999999999999");
+    EXPECT_EQ(doc.EvaluateXPath("fn:floor(xs:integer('-999999999999999999')) instance of xs:integer").stringValue(), "true");
+    EXPECT_EQ(doc.EvaluateXPath("fn:floor(xs:decimal('-1.2'))").stringValue(), "-2");
+
+    EXPECT_EQ(doc.EvaluateXPath("fn:round(xs:integer('-999999999999999999'))").stringValue(), "-999999999999999999");
+    EXPECT_EQ(doc.EvaluateXPath("fn:round(xs:int('-2147483648')) instance of xs:integer").stringValue(), "true");
+
+    EXPECT_EQ(doc.EvaluateXPath("fn:round-half-to-even(0.5)").stringValue(), "0");
+    EXPECT_EQ(doc.EvaluateXPath("fn:round-half-to-even(1.5)").stringValue(), "2");
+    EXPECT_EQ(doc.EvaluateXPath("fn:round-half-to-even(2.5)").stringValue(), "2");
+    EXPECT_EQ(doc.EvaluateXPath("fn:round-half-to-even(9372.253, 2)").stringValue(), "9372.25");
+    EXPECT_EQ(doc.EvaluateXPath("fn:round-half-to-even(35612.25, -2)").stringValue(), "35600");
+    EXPECT_EQ(doc.EvaluateXPath("fn:round-half-to-even(xs:integer('-999999999999999999'))").stringValue(), "-999999999999999999");
+
+    // Exact sum, avg, min, max
+    EXPECT_EQ(doc.EvaluateXPath("fn:sum((xs:decimal('-999999999999999999')))").stringValue(), "-999999999999999999");
+    EXPECT_EQ(doc.EvaluateXPath("fn:sum((xs:long('-92233720368547758')))").stringValue(), "-92233720368547758");
+    EXPECT_EQ(doc.EvaluateXPath("fn:avg((xs:integer('-999999999999999999')))").stringValue(), "-999999999999999999");
+    EXPECT_EQ(doc.EvaluateXPath("fn:max((xs:integer('-999999999999999999')))").stringValue(), "-999999999999999999");
+    EXPECT_EQ(doc.EvaluateXPath("fn:min((xs:integer('-999999999999999999')))").stringValue(), "-999999999999999999");
+}
+
+TEST(XPathFunctionsTest, SequenceAndCodepointFunctions)
+{
+    Document doc;
+    ASSERT_TRUE(doc.parseMemory("<root/>"));
+
+    // fn:subsequence
+    EXPECT_EQ(doc.EvaluateXPath("string-join(fn:subsequence(('a', 'b', 'c'), 2), ' ')").stringValue(), "b c");
+    EXPECT_EQ(doc.EvaluateXPath("string-join(fn:subsequence(('a', 'b', 'c'), 1, 2), ' ')").stringValue(), "a b");
+    EXPECT_EQ(doc.EvaluateXPath("fn:subsequence(('a', 'b', 'c'), 0, 2)").stringValue(), "a");
+    EXPECT_EQ(doc.EvaluateXPath("string-join(fn:subsequence(('a', 'b', 'c'), 1.5, 1.5), ' ')").stringValue(), "b c");
+
+    // fn:remove
+    EXPECT_EQ(doc.EvaluateXPath("string-join(fn:remove(('a', 'b', 'c'), 2), ' ')").stringValue(), "a c");
+    EXPECT_EQ(doc.EvaluateXPath("string-join(fn:remove(('a', 'b', 'c'), 0), ' ')").stringValue(), "a b c");
+    EXPECT_EQ(doc.EvaluateXPath("string-join(fn:remove(('a', 'b', 'c'), 5), ' ')").stringValue(), "a b c");
+
+    // fn:insert-before
+    EXPECT_EQ(doc.EvaluateXPath("string-join(fn:insert-before(('a', 'b', 'c'), 1, 'z'), ' ')").stringValue(), "z a b c");
+    EXPECT_EQ(doc.EvaluateXPath("string-join(fn:insert-before(('a', 'b', 'c'), 2, ('x', 'y')), ' ')").stringValue(), "a x y b c");
+    EXPECT_EQ(doc.EvaluateXPath("string-join(fn:insert-before(('a', 'b', 'c'), 10, 'z'), ' ')").stringValue(), "a b c z");
+
+    // fn:codepoints-to-string & fn:string-to-codepoints
+    EXPECT_EQ(doc.EvaluateXPath("fn:codepoints-to-string((98, 223, 1682, 12365, 63744))").stringValue(), "b\xC3\x9F\xDA\x92\xE3\x81\x8D\xEF\xA4\x80");
+    EXPECT_EQ(doc.EvaluateXPath("fn:codepoints-to-string(())").stringValue(), "");
+    EXPECT_EQ(doc.EvaluateXPath("string-join(for $c in fn:string-to-codepoints('b\xC3\x9F\xDA\x92\xE3\x81\x8D\xEF\xA4\x80') return string($c), ' ')").stringValue(), "98 223 1682 12365 63744");
+    EXPECT_TRUE(doc.EvaluateXPath("fn:string-to-codepoints('')").empty());
+
+    try
+    {
+        (void)doc.EvaluateXPath("fn:codepoints-to-string(0)");
+        FAIL() << "Expected FOCH0001";
+    }
+    catch (const lxml2::XPathException &e)
+    {
+        EXPECT_EQ(e.code(), "FOCH0001");
+    }
+
+    // op:to with BigInt
+    EXPECT_EQ(doc.EvaluateXPath("count(xs:integer('18446744073709551616') to xs:integer('18446744073709551620'))").stringValue(), "5");
 }

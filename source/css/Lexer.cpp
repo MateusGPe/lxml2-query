@@ -72,7 +72,21 @@ char SelectorLexer::PeekChar() const noexcept
     return input_[offset_];
 }
 
-bool SelectorLexer::SkipSpaceCmts() noexcept
+void SelectorLexer::SkipComments() noexcept
+{
+    while (offset_ + 1 < length_ && input_[offset_] == '/' && input_[offset_ + 1] == '*')
+    {
+        std::size_t pos = input_.find("*/", offset_ + 2);
+        if (pos == std::string_view::npos)
+        {
+            offset_ = length_;
+            break; // Unclosed comment
+        }
+        offset_ = pos + 2;
+    }
+}
+
+bool SelectorLexer::SkipSpaceCmts(bool *sawSpace) noexcept
 {
     const std::size_t startOffset = offset_;
 
@@ -81,17 +95,15 @@ bool SelectorLexer::SkipSpaceCmts() noexcept
         char ch_ = input_[offset_];
         if (isAsciiSpace(ch_))
         {
+            if (sawSpace != nullptr)
+            {
+                *sawSpace = true;
+            }
             offset_++;
         }
         else if (ch_ == '/' && length_ > (offset_ + 1) && input_[offset_ + 1] == '*')
         {
-            std::size_t pos = input_.find("*/", offset_ + 2);
-            if (pos == std::string_view::npos)
-            {
-                offset_ = length_;
-                break; // Unclosed comment
-            }
-            offset_ = pos + 2;
+            SkipComments();
         }
         else
         {

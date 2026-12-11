@@ -10,9 +10,8 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <fast_float/fast_float.h>
 #include <limits>
-#include <locale>
-#include <sstream>
 
 namespace lxml2::xpath
 {
@@ -139,30 +138,18 @@ double parseXsdDouble(std::string_view sv, const char *targetLabel)
 	}
 
 	double val = 0.0;
-#if defined(__cpp_lib_to_chars) && __cpp_lib_to_chars >= 201611L
-	std::string tmp(s);
-	if (!tmp.empty() && tmp[0] == '+')
+	if (!s.empty() && s.front() == '+')
 	{
-		tmp.erase(tmp.begin());
+		s.remove_prefix(1);
 	}
-	const char *begin = tmp.data();
-	const char *end = begin + tmp.size();
-	auto [ptr, ec] = std::from_chars(begin, end, val);
+	const char *begin = s.data();
+	const char *end = begin + s.size();
+	auto [ptr, ec] = fast_float::from_chars(begin, end, val);
 	if (ptr != end || (ec != std::errc{} && ec != std::errc::result_out_of_range))
 	{
 		throw lxml2::XPathTypeException(std::string("Invalid ") + targetLabel + " lexical value: " + std::string(s),
 		                                "FORG0001");
 	}
-#else
-	std::istringstream iss{std::string(s)};
-	iss.imbue(std::locale::classic());
-	iss >> val;
-	if (iss.fail() || !iss.eof())
-	{
-		throw lxml2::XPathTypeException(std::string("Invalid ") + targetLabel + " lexical value: " + std::string(s),
-		                                "FORG0001");
-	}
-#endif
 	return val;
 }
 } // namespace detail
@@ -189,23 +176,17 @@ float parseXsdFloat(std::string_view sv)
 		throw lxml2::XPathTypeException("Invalid xs:float lexical value: " + std::string(s), "FORG0001");
 	}
 	float val = 0.0f;
-#if defined(__cpp_lib_to_chars) && __cpp_lib_to_chars >= 201611L
-	std::string tmp(s);
-	if (!tmp.empty() && tmp[0] == '+')
+	if (!s.empty() && s.front() == '+')
 	{
-		tmp.erase(tmp.begin());
+		s.remove_prefix(1);
 	}
-	const char *begin = tmp.data();
-	const char *end = begin + tmp.size();
-	auto [ptr, ec] = std::from_chars(begin, end, val);
+	const char *begin = s.data();
+	const char *end = begin + s.size();
+	auto [ptr, ec] = fast_float::from_chars(begin, end, val);
 	if (ptr != end || (ec != std::errc{} && ec != std::errc::result_out_of_range))
 	{
 		throw lxml2::XPathTypeException("Invalid xs:float lexical value: " + std::string(s), "FORG0001");
 	}
-#else
-	double d = parseXsdDouble(s, "xs:float");
-	val = static_cast<float>(d);
-#endif
 	return val;
 }
 
@@ -594,7 +575,7 @@ template <typename FloatT> DecimalSciParts decomposeShortestFloat(FloatT v)
 	std::string repr;
 #if defined(__cpp_lib_to_chars) && __cpp_lib_to_chars >= 201611L && !defined(LXML2_FORCE_DRAGON4)
 	char buf[128];
-	auto [ptr, ec] = std::to_chars(buf, buf + sizeof(buf), absV);
+	auto [ptr, ec] = std::to_chars(buf, buf + sizeof(buf), absV, std::chars_format::scientific);
 	if (ec == std::errc{})
 	{
 		repr.assign(buf, static_cast<std::size_t>(ptr - buf));

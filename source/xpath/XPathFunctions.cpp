@@ -365,6 +365,128 @@ XdmValue fnNumber(const std::vector<XdmValue> &args, XPathContext &ctx)
 	}
 }
 
+namespace
+{
+DecimalValue roundDecimal(const DecimalValue &d, int64_t prec, bool halfToEven)
+{
+	if (d.isZero())
+	{
+		return d;
+	}
+	const int64_t dropDigits = static_cast<int64_t>(d.scale) - prec;
+	if (dropDigits <= 0)
+	{
+		return d;
+	}
+	if (dropDigits > 10000)
+	{
+		return DecimalValue();
+	}
+	const auto k = static_cast<uint32_t>(dropDigits);
+	const BigInt divisor = BigInt(1).mulPow10(k);
+	auto [q, r] = d.coeff.abs().divMod(divisor);
+	const int cmp = (r + r).compare(divisor);
+	bool roundUp = (cmp > 0);
+	if (cmp == 0)
+	{
+		if (halfToEven)
+		{
+			roundUp = !q.divMod(BigInt(2)).second.isZero();
+		}
+		else
+		{
+			roundUp = !d.isNegative();
+		}
+	}
+	if (roundUp)
+	{
+		q = q + BigInt(1);
+	}
+	BigInt signedQ = d.isNegative() ? -q : q;
+	if (prec >= 0)
+	{
+		return DecimalValue(std::move(signedQ), static_cast<int32_t>(prec));
+	}
+	const int64_t mulExp = -prec;
+	if (mulExp > 10000)
+	{
+		return DecimalValue();
+	}
+	return DecimalValue(signedQ.mulPow10(static_cast<uint32_t>(mulExp)), 0);
+}
+
+double roundHalfToEvenDouble(double d) noexcept
+{
+	if (!std::isfinite(d) || d == 0.0 || std::abs(d) >= 4503599627370496.0)
+	{
+		return d;
+	}
+	const double f = std::floor(d);
+	const double diff = d - f;
+	double res = f;
+	if (diff > 0.5)
+	{
+		res = f + 1.0;
+	}
+	else if (diff == 0.5)
+	{
+		res = (std::fmod(f, 2.0) == 0.0) ? f : (f + 1.0);
+	}
+	return (res == 0.0 && std::signbit(d)) ? -0.0 : res;
+}
+
+double roundFloating(double d, int64_t prec, bool halfToEven)
+{
+	if (!std::isfinite(d) || d == 0.0)
+	{
+		return d;
+	}
+	if (prec == 0)
+	{
+		return halfToEven ? roundHalfToEvenDouble(d) : roundHalfToPosInf(d);
+	}
+	if (prec > 308)
+	{
+		return d;
+	}
+	if (prec < -308)
+	{
+		return std::signbit(d) ? -0.0 : 0.0;
+	}
+	const double r = roundDecimal(DecimalValue::fromDouble(d), prec, halfToEven).toDouble();
+	return (r == 0.0 && std::signbit(d)) ? -0.0 : r;
+}
+
+XdmValue roundImpl(const std::vector<XdmValue> &args, bool halfToEven)
+{
+	if (args[0].empty())
+	{
+		return {};
+	}
+	auto a = requireSingleAtom(args[0]);
+	const int64_t prec = args.size() > 1 ? requireSingleAtom(args[1]).asInteger() : 0;
+	if (a.isIntegerDerived())
+	{
+		if (prec >= 0)
+		{
+			return XdmValue(XdmItem(XdmAtomicValue::integer(a.asBigInt())));
+		}
+		DecimalValue r = roundDecimal(DecimalValue::fromBigInt(a.asBigInt()), prec, halfToEven);
+		return XdmValue(XdmItem(XdmAtomicValue::integer(r.toBigInt())));
+	}
+	if (a.type() == AtomicType::Decimal)
+	{
+		return XdmValue(XdmItem(XdmAtomicValue::decimal(roundDecimal(a.asDecimal(), prec, halfToEven))));
+	}
+	const double r = roundFloating(a.asDouble(), prec, halfToEven);
+	if (a.type() == AtomicType::Float)
+	{
+		return XdmValue(XdmItem(XdmAtomicValue(static_cast<double>(static_cast<float>(r)), AtomicType::Float)));
+	}
+	return XdmValue::fromDouble(r);
+}
+} // namespace
+
 XdmValue fnAbs(const std::vector<XdmValue> &args, XPathContext &)
 {
 	if (args[0].empty())
@@ -372,13 +494,17 @@ XdmValue fnAbs(const std::vector<XdmValue> &args, XPathContext &)
 		return {};
 	}
 	auto a = requireSingleAtom(args[0]);
-	if (a.type() == AtomicType::Integer)
+	if (a.isIntegerDerived())
 	{
-		return XdmValue::fromInteger(std::abs(a.asInteger()));
+		return XdmValue(XdmItem(XdmAtomicValue::integer(a.asBigInt().abs())));
 	}
 	if (a.type() == AtomicType::Decimal)
 	{
-		return XdmValue(XdmItem(XdmAtomicValue(std::abs(a.asDouble()), AtomicType::Decimal)));
+		return XdmValue(XdmItem(XdmAtomicValue::decimal(a.asDecimal().abs())));
+	}
+	if (a.type() == AtomicType::Float)
+	{
+		return XdmValue(XdmItem(XdmAtomicValue(std::abs(a.asDouble()), AtomicType::Float)));
 	}
 	return XdmValue::fromDouble(std::abs(a.asDouble()));
 }
@@ -389,7 +515,26 @@ XdmValue fnCeiling(const std::vector<XdmValue> &args, XPathContext &)
 	{
 		return {};
 	}
-	return XdmValue::fromDouble(std::ceil(requireSingleAtom(args[0]).asDouble()));
+	auto a = requireSingleAtom(args[0]);
+	if (a.isIntegerDerived())
+	{
+		return XdmValue(XdmItem(XdmAtomicValue::integer(a.asBigInt())));
+	}
+	if (a.type() == AtomicType::Decimal)
+	{
+		DecimalValue d = a.asDecimal();
+		BigInt q = d.toBigInt();
+		if (d.scale > 0 && !d.isNegative())
+		{
+			q = q + BigInt(1);
+		}
+		return XdmValue(XdmItem(XdmAtomicValue::decimal(DecimalValue::fromBigInt(std::move(q)))));
+	}
+	if (a.type() == AtomicType::Float)
+	{
+		return XdmValue(XdmItem(XdmAtomicValue(std::ceil(a.asDouble()), AtomicType::Float)));
+	}
+	return XdmValue::fromDouble(std::ceil(a.asDouble()));
 }
 
 XdmValue fnFloor(const std::vector<XdmValue> &args, XPathContext &)
@@ -398,25 +543,36 @@ XdmValue fnFloor(const std::vector<XdmValue> &args, XPathContext &)
 	{
 		return {};
 	}
-	return XdmValue::fromDouble(std::floor(requireSingleAtom(args[0]).asDouble()));
+	auto a = requireSingleAtom(args[0]);
+	if (a.isIntegerDerived())
+	{
+		return XdmValue(XdmItem(XdmAtomicValue::integer(a.asBigInt())));
+	}
+	if (a.type() == AtomicType::Decimal)
+	{
+		DecimalValue d = a.asDecimal();
+		BigInt q = d.toBigInt();
+		if (d.scale > 0 && d.isNegative())
+		{
+			q = q - BigInt(1);
+		}
+		return XdmValue(XdmItem(XdmAtomicValue::decimal(DecimalValue::fromBigInt(std::move(q)))));
+	}
+	if (a.type() == AtomicType::Float)
+	{
+		return XdmValue(XdmItem(XdmAtomicValue(std::floor(a.asDouble()), AtomicType::Float)));
+	}
+	return XdmValue::fromDouble(std::floor(a.asDouble()));
 }
 
 XdmValue fnRound(const std::vector<XdmValue> &args, XPathContext &)
 {
-	if (args[0].empty())
-	{
-		return {};
-	}
-	auto a = requireSingleAtom(args[0]);
-	double d = a.asDouble();
-	if (args.size() > 1)
-	{
-		int64_t prec = requireSingleAtom(args[1]).asInteger();
-		double scale = std::pow(10.0, static_cast<double>(prec));
-		double r = roundHalfToPosInf(d * scale) / scale;
-		return XdmValue::fromDouble(r);
-	}
-	return XdmValue::fromDouble(roundHalfToPosInf(d));
+	return roundImpl(args, false);
+}
+
+XdmValue fnRoundHalfToEven(const std::vector<XdmValue> &args, XPathContext &)
+{
+	return roundImpl(args, true);
 }
 
 XdmValue fnCount(const std::vector<XdmValue> &args, XPathContext &)
@@ -436,11 +592,11 @@ XdmValue fnSum(const std::vector<XdmValue> &args, XPathContext &)
 	bool allDecOrInt = true;
 	for (const auto &a : atoms)
 	{
-		if (a.type() != AtomicType::Integer)
+		if (!a.isIntegerDerived())
 		{
 			allInt = false;
 		}
-		if (a.type() != AtomicType::Integer && a.type() != AtomicType::Decimal)
+		if (!a.isIntegerDerived() && a.type() != AtomicType::Decimal)
 		{
 			allDecOrInt = false;
 		}
@@ -448,21 +604,26 @@ XdmValue fnSum(const std::vector<XdmValue> &args, XPathContext &)
 
 	if (allInt)
 	{
-		int64_t total = 0;
+		BigInt total;
 		for (const auto &a : atoms)
 		{
-			total += a.asInteger();
+			total = total + a.asBigInt();
 		}
-		return XdmValue::fromInteger(total);
+		return XdmValue(XdmItem(XdmAtomicValue::integer(std::move(total))));
+	}
+	if (allDecOrInt)
+	{
+		DecimalValue total;
+		for (const auto &a : atoms)
+		{
+			total = total + a.asDecimal();
+		}
+		return XdmValue(XdmItem(XdmAtomicValue::decimal(std::move(total))));
 	}
 	double total = 0.0;
 	for (const auto &a : atoms)
 	{
 		total += a.asDouble();
-	}
-	if (allDecOrInt)
-	{
-		return XdmValue(XdmItem(XdmAtomicValue(total, AtomicType::Decimal)));
 	}
 	return XdmValue::fromDouble(total);
 }
@@ -474,12 +635,32 @@ XdmValue fnAvg(const std::vector<XdmValue> &args, XPathContext &)
 	{
 		return {};
 	}
+	bool allExact = true;
+	for (const auto &a : atoms)
+	{
+		if (!a.isIntegerDerived() && a.type() != AtomicType::Decimal)
+		{
+			allExact = false;
+			break;
+		}
+	}
+	if (allExact)
+	{
+		DecimalValue total;
+		for (const auto &a : atoms)
+		{
+			total = total + a.asDecimal();
+		}
+		DecimalValue avg = total.div(DecimalValue::fromInt64(static_cast<int64_t>(atoms.size())));
+		return XdmValue(XdmItem(XdmAtomicValue::decimal(std::move(avg))));
+	}
 	double total = 0.0;
 	for (const auto &a : atoms)
 	{
 		total += a.asDouble();
 	}
-	return XdmValue::fromDouble(total / static_cast<double>(atoms.size()));
+	double avg = total / static_cast<double>(atoms.size());
+	return XdmValue::fromDouble(avg);
 }
 
 XdmValue fnMinMax(const std::vector<XdmValue> &args, XPathContext &ctx, bool isMax)
@@ -491,12 +672,22 @@ XdmValue fnMinMax(const std::vector<XdmValue> &args, XPathContext &ctx, bool isM
 	}
 
 	bool hasString = false;
+	bool allInt = true;
+	bool allExact = true;
 	for (const auto &a : atoms)
 	{
 		if (a.type() == AtomicType::String || a.type() == AtomicType::AnyURI)
 		{
 			hasString = true;
 			break;
+		}
+		if (!a.isIntegerDerived())
+		{
+			allInt = false;
+		}
+		if (!a.isIntegerDerived() && a.type() != AtomicType::Decimal)
+		{
+			allExact = false;
 		}
 	}
 	if (hasString)
@@ -513,6 +704,33 @@ XdmValue fnMinMax(const std::vector<XdmValue> &args, XPathContext &ctx, bool isM
 			}
 		}
 		return XdmValue::fromString(std::move(best));
+	}
+
+	if (allInt)
+	{
+		BigInt best = atoms[0].asBigInt();
+		for (std::size_t i = 1; i < atoms.size(); ++i)
+		{
+			BigInt cur = atoms[i].asBigInt();
+			if (isMax ? (cur > best) : (cur < best))
+			{
+				best = std::move(cur);
+			}
+		}
+		return XdmValue(XdmItem(XdmAtomicValue::integer(std::move(best))));
+	}
+	if (allExact)
+	{
+		DecimalValue best = atoms[0].asDecimal();
+		for (std::size_t i = 1; i < atoms.size(); ++i)
+		{
+			DecimalValue cur = atoms[i].asDecimal();
+			if (isMax ? (cur > best) : (cur < best))
+			{
+				best = std::move(cur);
+			}
+		}
+		return XdmValue(XdmItem(XdmAtomicValue::decimal(std::move(best))));
 	}
 
 	double best = atoms[0].asDouble();
@@ -572,6 +790,148 @@ XdmValue fnReverse(const std::vector<XdmValue> &args, XPathContext &)
 {
 	std::vector<XdmItem> out = args[0].items();
 	std::reverse(out.begin(), out.end());
+	return XdmValue(std::move(out));
+}
+
+XdmValue fnSubsequence(const std::vector<XdmValue> &args, XPathContext &)
+{
+	if (args[0].empty())
+	{
+		return {};
+	}
+	const double startD = roundHalfToPosInf(requireSingleAtom(args[1]).asDouble());
+	if (std::isnan(startD))
+	{
+		return {};
+	}
+	const bool hasLen = args.size() > 2;
+	double endD = std::numeric_limits<double>::infinity();
+	if (hasLen)
+	{
+		const double lenD = roundHalfToPosInf(requireSingleAtom(args[2]).asDouble());
+		endD = startD + lenD;
+		if (std::isnan(endD))
+		{
+			return {};
+		}
+	}
+	const auto &src = args[0].items();
+	const auto n = static_cast<double>(src.size());
+	if (startD > n || endD <= 1.0)
+	{
+		return {};
+	}
+	const std::size_t firstIdx = (startD <= 1.0) ? 0 : static_cast<std::size_t>(startD - 1.0);
+	const std::size_t lastExcl = (endD > n) ? src.size() : static_cast<std::size_t>(std::ceil(endD) - 1.0);
+	std::vector<XdmItem> out;
+	if (firstIdx < lastExcl && firstIdx < src.size())
+	{
+		const std::size_t clampedEnd = std::min(lastExcl, src.size());
+		out.assign(src.begin() + static_cast<std::ptrdiff_t>(firstIdx),
+		           src.begin() + static_cast<std::ptrdiff_t>(clampedEnd));
+	}
+	return XdmValue(std::move(out));
+}
+
+XdmValue fnRemove(const std::vector<XdmValue> &args, XPathContext &)
+{
+	const int64_t pos = requireSingleAtom(args[1]).asInteger();
+	const auto &src = args[0].items();
+	if (pos < 1 || static_cast<std::size_t>(pos) > src.size())
+	{
+		return args[0];
+	}
+	std::vector<XdmItem> out;
+	out.reserve(src.size() - 1);
+	const auto skipIdx = static_cast<std::size_t>(pos - 1);
+	for (std::size_t i = 0; i < src.size(); ++i)
+	{
+		if (i != skipIdx)
+		{
+			out.push_back(src[i]);
+		}
+	}
+	return XdmValue(std::move(out));
+}
+
+XdmValue fnInsertBefore(const std::vector<XdmValue> &args, XPathContext &)
+{
+	const int64_t pos = requireSingleAtom(args[1]).asInteger();
+	const auto &target = args[0].items();
+	const auto &inserts = args[2].items();
+	if (inserts.empty())
+	{
+		return args[0];
+	}
+	std::size_t idx = 0;
+	if (pos > 1)
+	{
+		idx = (static_cast<std::size_t>(pos - 1) >= target.size()) ? target.size() : static_cast<std::size_t>(pos - 1);
+	}
+	std::vector<XdmItem> out;
+	out.reserve(target.size() + inserts.size());
+	out.insert(out.end(), target.begin(), target.begin() + static_cast<std::ptrdiff_t>(idx));
+	out.insert(out.end(), inserts.begin(), inserts.end());
+	out.insert(out.end(), target.begin() + static_cast<std::ptrdiff_t>(idx), target.end());
+	return XdmValue(std::move(out));
+}
+
+bool isValidXmlCodepoint(int64_t cp) noexcept
+{
+	return cp == 0x9 || cp == 0xA || cp == 0xD || (cp >= 0x20 && cp <= 0xD7FF) || (cp >= 0xE000 && cp <= 0xFFFD) ||
+	       (cp >= 0x10000 && cp <= 0x10FFFF);
+}
+
+XdmValue fnCodepointsToString(const std::vector<XdmValue> &args, XPathContext &)
+{
+	auto atoms = args[0].atomize();
+	std::string out;
+	for (const auto &a : atoms)
+	{
+		if (!a.isIntegerDerived() && a.type() != AtomicType::UntypedAtomic)
+		{
+			throw lxml2::XPathTypeException("codepoints-to-string expects xs:integer*", "XPTY0004");
+		}
+		const BigInt bi = a.asBigInt();
+		if (bi < BigInt(0) || bi > BigInt(0x10FFFF))
+		{
+			throw lxml2::XPathException("Invalid XML codepoint", "FOCH0001");
+		}
+		const int64_t cp = a.asInteger();
+		if (!isValidXmlCodepoint(cp))
+		{
+			throw lxml2::XPathException("Invalid XML codepoint", "FOCH0001");
+		}
+		out += codepointToUtf8(static_cast<char32_t>(cp));
+	}
+	return XdmValue::fromString(std::move(out));
+}
+
+XdmValue fnStringToCodepoints(const std::vector<XdmValue> &args, XPathContext &)
+{
+	if (args[0].empty())
+	{
+		return {};
+	}
+	auto a = requireSingleAtom(args[0]);
+	if (a.type() != AtomicType::String && a.type() != AtomicType::UntypedAtomic && a.type() != AtomicType::AnyURI &&
+	    a.type() != AtomicType::NormalizedString && a.type() != AtomicType::Token &&
+	    a.type() != AtomicType::Language)
+	{
+		throw lxml2::XPathTypeException("string-to-codepoints expects xs:string?", "XPTY0004");
+	}
+	const std::string s = a.asString();
+	if (s.empty())
+	{
+		return {};
+	}
+	auto cps = utf8ToCodepoints(s);
+	std::vector<XdmItem> out;
+	out.reserve(cps.size());
+	for (char32_t cp : cps)
+	{
+		out.emplace_back(XdmAtomicValue(static_cast<int64_t>(cp)));
+	}
 	return XdmValue(std::move(out));
 }
 
@@ -972,6 +1332,8 @@ std::shared_ptr<const XdmFunction> findBuiltinFunction(std::string_view name, st
 	                              {"floor", 1, fnFloor},
 	                              {"round", 1, fnRound},
 	                              {"round", 2, fnRound},
+	                              {"round-half-to-even", 1, fnRoundHalfToEven},
+	                              {"round-half-to-even", 2, fnRoundHalfToEven},
 	                              {"count", 1, fnCount},
 	                              {"sum", 1, fnSum},
 	                              {"sum", 2, fnSum},
@@ -999,6 +1361,12 @@ std::shared_ptr<const XdmFunction> findBuiltinFunction(std::string_view name, st
 	                              {"head", 1, fnHead},
 	                              {"tail", 1, fnTail},
 	                              {"reverse", 1, fnReverse},
+	                              {"subsequence", 2, fnSubsequence},
+	                              {"subsequence", 3, fnSubsequence},
+	                              {"remove", 2, fnRemove},
+	                              {"insert-before", 3, fnInsertBefore},
+	                              {"codepoints-to-string", 1, fnCodepointsToString},
+	                              {"string-to-codepoints", 1, fnStringToCodepoints},
 	                              {"distinct-values", 1, fnDistinctValues},
 	                              {"distinct-values", 2, fnDistinctValues},
 	                              {"index-of", 2, fnIndexOf},

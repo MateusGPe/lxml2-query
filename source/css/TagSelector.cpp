@@ -202,6 +202,38 @@ static inline bool inDisabledFieldset(lxq::NativeNodePtr node)
 	return false;
 }
 
+static inline lxq::NativeNodePtr findAncestorTag(lxq::NativeNodePtr node, std::string_view tagName)
+{
+	for (lxq::NativeNodePtr cur = lxq::dom::parent(node); cur != nullptr; cur = lxq::dom::parent(cur))
+	{
+		if (lxq::dom::nodeType(cur) == lxq::NodeType::Element && IsEqualElement(cur, tagName))
+		{
+			return cur;
+		}
+	}
+	return nullptr;
+}
+
+static inline bool isOptionInDatalistOnly(lxq::NativeNodePtr node)
+{
+	for (lxq::NativeNodePtr cur = lxq::dom::parent(node); cur != nullptr; cur = lxq::dom::parent(cur))
+	{
+		if (lxq::dom::nodeType(cur) != lxq::NodeType::Element)
+		{
+			continue;
+		}
+		if (IsEqualElement(cur, "select"))
+		{
+			return false;
+		}
+		if (IsEqualElement(cur, "datalist"))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 static inline bool disabledMatch(lxq::NativeNodePtr node)
 {
 	if (lxq::dom::nodeType(node) != lxq::NodeType::Element)
@@ -209,9 +241,45 @@ static inline bool disabledMatch(lxq::NativeNodePtr node)
 		return false;
 	}
 
-	auto it = togglabe.find(getLowerElementName(node));
+	const std::string tag = getLowerElementName(node);
+	auto it = togglabe.find(tag);
 	if (it == togglabe.end())
 	{
+		return false;
+	}
+
+	if (tag == "option")
+	{
+		if (isOptionInDatalistOnly(node))
+		{
+			return false;
+		}
+		if (hasAttribute(node, "disabled"))
+		{
+			return true;
+		}
+		if (lxq::NativeNodePtr optgroup = findAncestorTag(node, "optgroup");
+		    optgroup != nullptr && hasAttribute(optgroup, "disabled"))
+		{
+			return true;
+		}
+		if (lxq::NativeNodePtr sel = findAncestorTag(node, "select"); sel != nullptr && disabledMatch(sel))
+		{
+			return true;
+		}
+		return false;
+	}
+
+	if (tag == "optgroup")
+	{
+		if (hasAttribute(node, "disabled"))
+		{
+			return true;
+		}
+		if (lxq::NativeNodePtr sel = findAncestorTag(node, "select"); sel != nullptr && disabledMatch(sel))
+		{
+			return true;
+		}
 		return false;
 	}
 
@@ -234,13 +302,60 @@ static inline bool enabledMatch(lxq::NativeNodePtr node)
 		return false;
 	}
 
-	auto it = togglabe.find(getLowerElementName(node));
+	const std::string tag = getLowerElementName(node);
+	auto it = togglabe.find(tag);
 	if (it == togglabe.end())
+	{
+		return false;
+	}
+	if (tag == "option" && isOptionInDatalistOnly(node))
 	{
 		return false;
 	}
 
 	return !disabledMatch(node);
+}
+
+static inline lxq::NativeNodePtr findFormOwner(lxq::NativeNodePtr node);
+
+static inline bool hasLaterCheckedRadioInGroup(lxq::NativeNodePtr node, std::string_view name)
+{
+	lxq::NativeNodePtr root = lxq::dom::docRoot(lxq::dom::ownerDoc(node));
+	if (root == nullptr)
+	{
+		return false;
+	}
+	lxq::NativeNodePtr owner = findFormOwner(node);
+	bool seenSelf = false;
+	std::vector<lxq::NativeNodePtr> stack;
+	stack.push_back(root);
+	while (!stack.empty())
+	{
+		lxq::NativeNodePtr cur = stack.back();
+		stack.pop_back();
+		if (lxq::dom::nodeType(cur) == lxq::NodeType::Element)
+		{
+			if (cur == node)
+			{
+				seenSelf = true;
+			}
+			else if (seenSelf && IsEqualElement(cur, "input") &&
+			         toLower(GetAttributeValue(cur, "type").value_or("")) == "radio" &&
+			         GetAttributeValue(cur, "name") == name && hasAttribute(cur, "checked") &&
+			         findFormOwner(cur) == owner)
+			{
+				return true;
+			}
+			for (lxq::NativeNodePtr c = lxq::dom::lastChild(cur); c != nullptr; c = lxq::dom::prevSibling(c))
+			{
+				if (lxq::dom::nodeType(c) == lxq::NodeType::Element)
+				{
+					stack.push_back(c);
+				}
+			}
+		}
+	}
+	return false;
 }
 
 static inline bool checkedMatch(lxq::NativeNodePtr node)
@@ -252,8 +367,21 @@ static inline bool checkedMatch(lxq::NativeNodePtr node)
 
 	if (IsEqualElement(node, "input") || IsEqualElement(node, "menuitem"))
 	{
-		std::string type = GetAttributeValue(node, "type").value_or("");
-		if (type == "radio" || type == "checkbox")
+		std::string type = toLower(GetAttributeValue(node, "type").value_or(""));
+		if (type == "radio")
+		{
+			if (!hasAttribute(node, "checked"))
+			{
+				return false;
+			}
+			auto name = GetAttributeValue(node, "name");
+			if (name.has_value() && !name->empty() && hasLaterCheckedRadioInGroup(node, *name))
+			{
+				return false;
+			}
+			return true;
+		}
+		if (type == "checkbox")
 		{
 			return hasAttribute(node, "checked");
 		}
@@ -366,6 +494,45 @@ static inline lxq::NativeNodePtr findAncestorForm(lxq::NativeNodePtr node)
 	return nullptr;
 }
 
+static inline lxq::NativeNodePtr findFormById(lxq::NativeDocPtr doc, std::string_view id)
+{
+	lxq::NativeNodePtr root = lxq::dom::docRoot(doc);
+	if (root == nullptr || id.empty())
+	{
+		return nullptr;
+	}
+	std::vector<lxq::NativeNodePtr> stack;
+	stack.push_back(root);
+	while (!stack.empty())
+	{
+		lxq::NativeNodePtr cur = stack.back();
+		stack.pop_back();
+		if (lxq::dom::nodeType(cur) == lxq::NodeType::Element)
+		{
+			if (IsEqualElement(cur, "form") && GetAttributeValue(cur, "id") == id)
+			{
+				return cur;
+			}
+			for (lxq::NativeNodePtr c = lxq::dom::lastChild(cur); c != nullptr; c = lxq::dom::prevSibling(c))
+			{
+				if (lxq::dom::nodeType(c) == lxq::NodeType::Element)
+				{
+					stack.push_back(c);
+				}
+			}
+		}
+	}
+	return nullptr;
+}
+
+static inline lxq::NativeNodePtr findFormOwner(lxq::NativeNodePtr node)
+{
+	if (auto formAttr = GetAttributeValue(node, "form"); formAttr.has_value())
+	{
+		return findFormById(lxq::dom::ownerDoc(node), *formAttr);
+	}
+	return findAncestorForm(node);
+}
 static inline lxq::NativeNodePtr findSearchRoot(lxq::NativeNodePtr node)
 {
 	if (lxq::NativeNodePtr form = findAncestorForm(node))
@@ -473,8 +640,8 @@ static inline bool isIndeterminateMatch(lxq::NativeNodePtr node)
 			{
 				return true;
 			}
-			lxq::NativeNodePtr form = findAncestorForm(node);
-			lxq::NativeNodePtr root = findSearchRoot(node);
+			lxq::NativeNodePtr form = findFormOwner(node);
+			lxq::NativeNodePtr root = lxq::dom::docRoot(lxq::dom::ownerDoc(node));
 			if (root == nullptr)
 			{
 				return true;
@@ -489,7 +656,7 @@ static inline bool isIndeterminateMatch(lxq::NativeNodePtr node)
 				{
 					if (IsEqualElement(cur, "input") &&
 					    toLower(GetAttributeValue(cur, "type").value_or("")) == "radio" &&
-					    GetAttributeValue(cur, "name") == name && findAncestorForm(cur) == form &&
+					    GetAttributeValue(cur, "name") == name && findFormOwner(cur) == form &&
 					    hasAttribute(cur, "checked"))
 					{
 						return false;
@@ -680,6 +847,11 @@ bool TagSelector::matches(lxq::NativeNodePtr node, lxq::NativeNodePtr scope) con
 		case Operator::Link:
 		{
 			if (lxq::dom::nodeType(node) != lxq::NodeType::Element || lxq::dom::localName(node).empty())
+			{
+				return false;
+			}
+			if (lxq::NativeDocPtr doc = lxq::dom::ownerDoc(node);
+			    doc && !lxq::dom::isHtmlDoc(doc) && lxq::dom::namespaceUri(node) != "http://www.w3.org/1999/xhtml")
 			{
 				return false;
 			}

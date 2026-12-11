@@ -401,4 +401,43 @@ namespace lxml2query
         std::string matchesSelector = "div:matches(\"" + longRegex + "\")";
         EXPECT_THROW(Parse(matchesSelector), lxml2::ParseException);
     }
+
+    TEST_F(SelectorParserTest, CssSyntaxEscapesAndComments)
+    {
+        // Comments in compound selector are allowed, but not as implicit combinators
+        EXPECT_NO_THROW((void)Parse("span/* comment */[id]/* comment */:not([id=\"1\"])"));
+        EXPECT_THROW((void)Parse("div/* comment */span"), lxml2::ParseException);
+    }
+
+    TEST_F(SelectorParserTest, Css4MatchesAndNestingAmp)
+    {
+        ::Document doc;
+        ASSERT_TRUE(doc.parseMemory("<html id='root'><body><div><p><span id='1'>a</span><a id='2' href='#'>b</a></p></div></body></html>"));
+
+        auto m1 = doc.Find(":matches(span, a)");
+        ASSERT_EQ(m1.size(), 2u);
+        EXPECT_EQ(m1[0]->Attribute("id").value_or(""), "1");
+        EXPECT_EQ(m1[1]->Attribute("id").value_or(""), "2");
+
+        auto m2 = doc.Find(":matches(span, a:matches(#\\32))");
+        ASSERT_EQ(m2.size(), 2u);
+
+        auto r1 = doc.Find("&");
+        ASSERT_EQ(r1.size(), 1u);
+        EXPECT_EQ(r1[0]->Attribute("id").value_or(""), "root");
+
+        auto r2 = doc.Find("& > body > div");
+        ASSERT_EQ(r2.size(), 1u);
+    }
+
+#ifndef LXQ_BACKEND_LEXBOR
+    TEST_F(SelectorParserTest, XmlLinkPseudoClass)
+    {
+        ::Document doc;
+        ASSERT_TRUE(doc.parseXmlMemory("<Tag id='1'><a id='4' href='http://x.org'/></Tag>"));
+
+        auto rLink = doc.Find("a:link");
+        EXPECT_TRUE(rLink.empty());
+    }
+#endif
 } // namespace lxml2query

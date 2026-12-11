@@ -1302,8 +1302,7 @@ XPathExprPtr XPathParser::parsePrimaryExpr()
 	if (t.type == TokenType::Decimal)
 	{
 		const Token &numTok = advance();
-		return std::make_shared<LiteralExpr>(
-		    XdmAtomicValue(parseDoubleChecked(numTok.text, numTok.offset), AtomicType::Decimal));
+		return std::make_shared<LiteralExpr>(XdmAtomicValue::decimal(DecimalValue::parse(numTok.text)));
 	}
 	if (t.type == TokenType::Double)
 	{

@@ -578,7 +578,9 @@ SelectorPtr SelectorParser::ParseSelectorChain(SelectorPtr selector)
 	while (true)
 	{
 		char combinator = 0;
-		if (lx_.SkipSpaceCmts())
+		bool sawSpace = false;
+		lx_.SkipSpaceCmts(&sawSpace);
+		if (sawSpace)
 		{
 			combinator = ' ';
 		}
@@ -771,6 +773,11 @@ SelectorPtr SelectorParser::ParseSimpleSelectorSequence()
 			selector = std::make_shared<TagSelector>(lx_.ReadIdentifier(), Selector::NsMode::None);
 		}
 	}
+	else if (lx_.IsAnyOf('&'))
+	{
+		lx_.ConsumeChar();
+		selector = std::make_shared<TagSelector>(TagSelector::Operator::Scope);
+	}
 	else if (lx_.IsNotAnyOf('#', '.', '[', ':'))
 	{
 		selector = ParseTypeSelector();
@@ -779,6 +786,11 @@ SelectorPtr SelectorParser::ParseSimpleSelectorSequence()
 	std::size_t chainDepth = 0;
 	while (lx_.HasRemaining())
 	{
+		lx_.SkipComments();
+		if (!lx_.HasRemaining())
+		{
+			break;
+		}
 		SelectorPtr rselector = nullptr;
 		bool breakloop = false;
 
@@ -889,9 +901,30 @@ SelectorPtr SelectorParser::ParsePseudoclassSelector()
 			auto op = (type == SelectorType::Not) ? UnarySelector::Operator::Not : UnarySelector::Operator::HasChild;
 			return std::make_shared<UnarySelector>(op, sel);
 		}
+		case SelectorType::Matches:
+		{
+			// Support both legacy regex :matches("...") / :matches(/.../) and CSS4 :matches(<selector-list>)
+			if (lx_.IsAnyOf('('))
+			{
+				const std::string_view rest = lx_.PeekSubstring(64);
+				std::size_t pos = 1;
+				while (pos < rest.size() && isAsciiSpace(rest[pos]))
+				{
+					++pos;
+				}
+				if (pos < rest.size() && (rest[pos] == '"' || rest[pos] == '\'' || rest[pos] == '/'))
+				{
+					return parseTextPseudo(lx_, type);
+				}
+			}
+			DepthGuard guard(depth_, lx_.GetOffset());
+			expectOpenParen(lx_, "Matches");
+			SelectorPtr sel = ParseForgivingSelectorList();
+			expectCloseParen(lx_, "Matches");
+			return std::make_shared<UnarySelector>(UnarySelector::Operator::Is, sel);
+		}
 		case SelectorType::Contains:
 		case SelectorType::ContainsOwn:
-		case SelectorType::Matches:
 		case SelectorType::MatchesOwn:
 			return parseTextPseudo(lx_, type);
 		case SelectorType::NthChild:

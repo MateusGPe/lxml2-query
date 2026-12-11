@@ -174,4 +174,49 @@ namespace lxml2query
         xmlFreeNode(standalone);
 #endif
     }
+
+    TEST_F(TagSelectorTest, FormDisabledEnabledSelectOptgroupDatalist)
+    {
+        ::Document doc;
+        ASSERT_TRUE(doc.parseMemory(
+            "<form>"
+            "<select id='s1' disabled><option id='o1'/><optgroup id='g1'><option id='o2'/></optgroup></select>"
+            "<select id='s2'><optgroup id='g2' disabled><option id='o3'/></optgroup><option id='o4'/></select>"
+            "<datalist id='dl'><option id='o5'/></datalist>"
+            "</form>"));
+
+        auto dis = doc.Find(":disabled");
+        std::vector<std::string> disIds;
+        for (const auto &n : dis) disIds.push_back(n.Attribute("id").value_or(""));
+        EXPECT_EQ(disIds, (std::vector<std::string>{"s1", "o1", "g1", "o2", "g2", "o3"}));
+
+        auto en = doc.Find(":enabled");
+        std::vector<std::string> enIds;
+        for (const auto &n : en) enIds.push_back(n.Attribute("id").value_or(""));
+        EXPECT_EQ(enIds, (std::vector<std::string>{"s2", "o4"}));
+    }
+
+    TEST_F(TagSelectorTest, FormAttributeRadioCheckedAndIndeterminate)
+    {
+        ::Document doc1;
+        ASSERT_TRUE(doc1.parseMemory(
+            "<body>"
+            "<form id='f'><input type='radio' name='a' id='1' checked></form>"
+            "<input form='f' type='radio' name='a' id='2' checked>"
+            "</body>"));
+        auto chk = doc1.Find(":checked");
+        ASSERT_EQ(chk.size(), 1u);
+        EXPECT_EQ(chk[0]->Attribute("id").value_or(""), "2");
+
+        ::Document doc2;
+        ASSERT_TRUE(doc2.parseMemory(
+            "<body>"
+            "<form id='f'></form>"
+            "<input form='f' type='radio' name='a' id='1'>"
+            "<input type='radio' name='a' id='2' checked>"
+            "</body>"));
+        auto ind = doc2.Find(":indeterminate");
+        ASSERT_EQ(ind.size(), 1u);
+        EXPECT_EQ(ind[0]->Attribute("id").value_or(""), "1");
+    }
 } // namespace lxml2query

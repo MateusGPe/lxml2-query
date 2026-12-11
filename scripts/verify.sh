@@ -151,6 +151,7 @@ if [[ "$RUN_COVERAGE" -eq 1 ]]; then
 			--object-directory "$ROOT_DIR/build-coverage" \
 			--filter "$ROOT_DIR/include/" \
 			--filter "$ROOT_DIR/source/" \
+			--gcov-ignore-parse-errors=negative_hits.warn_once_per_file \
 			--fail-under-line "$MIN_COVERAGE" \
 			--txt
 	else

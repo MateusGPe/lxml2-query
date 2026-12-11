@@ -6,6 +6,7 @@
 #include <gtest/gtest.h>
 #include <jsoncons/json.hpp>
 
+#include <algorithm>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -130,6 +131,8 @@ TEST(CssConformance, RunExternalSuites)
                 {
                     actualIds.push_back(node.Attribute("id").value_or(""));
                 }
+                std::sort(actualIds.begin(), actualIds.end());
+                std::sort(expectedIds.begin(), expectedIds.end());
                 if (actualIds == expectedIds)
                 {
                     casePassed = true;

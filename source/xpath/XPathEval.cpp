@@ -431,8 +431,36 @@ XdmValue RangeExpr::evaluate(XPathContext &ctx) const
 	{
 		return {};
 	}
-	int64_t start = extractSingleAtomic(sVal).asInteger();
-	int64_t end = extractSingleAtomic(eVal).asInteger();
+	const XdmAtomicValue sAtom = extractSingleAtomic(sVal);
+	const XdmAtomicValue eAtom = extractSingleAtomic(eVal);
+	if (sAtom.isIntegerDerived() && eAtom.isIntegerDerived() &&
+	    (sAtom.type() != AtomicType::Integer || eAtom.type() != AtomicType::Integer ||
+	     sAtom.asBigInt() < BigInt(std::numeric_limits<int64_t>::min()) ||
+	     sAtom.asBigInt() > BigInt(std::numeric_limits<int64_t>::max()) ||
+	     eAtom.asBigInt() < BigInt(std::numeric_limits<int64_t>::min()) ||
+	     eAtom.asBigInt() > BigInt(std::numeric_limits<int64_t>::max())))
+	{
+		BigInt start = sAtom.asBigInt();
+		BigInt end = eAtom.asBigInt();
+		if (start > end)
+		{
+			return {};
+		}
+		BigInt span = end - start;
+		if (span > BigInt(static_cast<int64_t>(XPathContext::MAX_OPS)))
+		{
+			throw lxml2::XPathException("Range expression exceeds operation limit", "FOER0000");
+		}
+		std::vector<XdmItem> out;
+		out.reserve(static_cast<std::size_t>(span.toInt64() + 1));
+		for (BigInt i = std::move(start); i <= end; i = i + BigInt(1))
+		{
+			out.emplace_back(XdmAtomicValue::integer(i));
+		}
+		return XdmValue(std::move(out));
+	}
+	int64_t start = sAtom.asInteger();
+	int64_t end = eAtom.asInteger();
 	if (start > end)
 	{
 		return {};
@@ -555,10 +583,13 @@ void collectDescendantMatchingNodes(const NodeHandle &origin, Axis axis, const N
 		{
 			matchedNodes.push_back(h);
 		}
-		if (lxq::NativeNodePtr child = lxq::dom::firstChild(cur))
+		if (h.kind == NodeHandle::Kind::Element)
 		{
-			cur = child;
-			continue;
+			if (lxq::NativeNodePtr child = lxq::dom::firstChild(cur))
+			{
+				cur = child;
+				continue;
+			}
 		}
 		while (cur != origin.node && cur != nullptr && lxq::dom::nextSibling(cur) == nullptr)
 		{
@@ -780,21 +811,18 @@ XdmValue UnaryExpr::evaluate(XPathContext &ctx) const
 	{
 		throw lxml2::XPathTypeException("Unary +/- requires numeric operand", "XPTY0004");
 	}
-	if (atom.type() == AtomicType::Integer)
+	if (atom.isIntegerDerived())
 	{
-		int64_t v = atom.asInteger();
-		if (negate_ && v == std::numeric_limits<int64_t>::min())
-		{
-			throw lxml2::XPathException("Integer negation overflow", "FOAR0002");
-		}
-		return XdmValue::fromInteger(negate_ ? -v : v);
+		BigInt v = atom.asBigInt();
+		return XdmValue(XdmItem(XdmAtomicValue::integer(negate_ ? -v : std::move(v))));
+	}
+	if (atom.type() == AtomicType::Decimal)
+	{
+		DecimalValue d = atom.asDecimal();
+		return XdmValue(XdmItem(XdmAtomicValue::decimal(negate_ ? -d : std::move(d))));
 	}
 	double d = atom.asDouble();
 	double res = negate_ ? -d : d;
-	if (atom.type() == AtomicType::Decimal)
-	{
-		return XdmValue(XdmItem(XdmAtomicValue(res, AtomicType::Decimal)));
-	}
 	if (atom.type() == AtomicType::Float)
 	{
 		return XdmValue(XdmItem(XdmAtomicValue(res, AtomicType::Float)));
@@ -945,8 +973,31 @@ XdmValue evaluateIntegerArith(BinaryExpr::Op op, int64_t a, int64_t b)
 
 XdmValue evaluateFloatDecimalArith(BinaryExpr::Op op, const XdmAtomicValue &la, const XdmAtomicValue &rb)
 {
-	auto isDecimalLike = [](AtomicType t) { return t == AtomicType::Decimal || t == AtomicType::Integer; };
-	bool resultDecimal = isDecimalLike(la.type()) && isDecimalLike(rb.type());
+	auto isDecimalLike = [](const XdmAtomicValue &v) { return v.type() == AtomicType::Decimal || v.isIntegerDerived(); };
+	bool resultDecimal = isDecimalLike(la) && isDecimalLike(rb);
+	if (resultDecimal && op != BinaryExpr::Op::Mod)
+	{
+		DecimalValue da = la.asDecimal();
+		DecimalValue db = rb.asDecimal();
+		DecimalValue dres;
+		if (op == BinaryExpr::Op::Add)
+		{
+			dres = da + db;
+		}
+		else if (op == BinaryExpr::Op::Sub)
+		{
+			dres = da - db;
+		}
+		else if (op == BinaryExpr::Op::Mul)
+		{
+			dres = da * db;
+		}
+		else
+		{
+			dres = da.div(db);
+		}
+		return XdmValue(XdmItem(XdmAtomicValue::decimal(std::move(dres))));
+	}
 	bool resultFloat = !resultDecimal &&
 	                   (la.type() != AtomicType::Double && la.type() != AtomicType::UntypedAtomic &&
 	                    rb.type() != AtomicType::Double && rb.type() != AtomicType::UntypedAtomic) &&
