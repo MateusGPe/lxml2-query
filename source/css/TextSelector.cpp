@@ -6,8 +6,7 @@
 #include <re2/re2.h>
 #endif
 
-TextSelector::TextSelector(Operator _operator, std::string_view value)
-	: value_(value), operator_(_operator)
+TextSelector::TextSelector(Operator _operator, std::string_view value) : value_(value), operator_(_operator)
 {
 	if (operator_ == Operator::Matches || operator_ == Operator::MatchesOwn)
 	{
@@ -29,18 +28,18 @@ bool TextSelector::matches(lxq::NativeNodePtr node) const
 	std::string text;
 	switch (operator_)
 	{
-	case Operator::Contains:
-		text = normalizeHtmlText(NodeText(node));
-		break;
-	case Operator::OwnContains:
-		text = normalizeHtmlText(NodeOwnText(node));
-		break;
-	case Operator::Matches:
-		return lxml2::css::matchOptionalRegex(regex_, NodeText(node));
-	case Operator::MatchesOwn:
-		return lxml2::css::matchOptionalRegex(regex_, NodeOwnText(node));
-	default:
-		return false;
+		case Operator::Contains:
+			text = normalizeHtmlText(NodeText(node));
+			break;
+		case Operator::OwnContains:
+			text = normalizeHtmlText(NodeOwnText(node));
+			break;
+		case Operator::Matches:
+			return lxml2::css::matchOptionalRegex(regex_, NodeText(node));
+		case Operator::MatchesOwn:
+			return lxml2::css::matchOptionalRegex(regex_, NodeOwnText(node));
+		default:
+			return false;
 	}
 
 	text = toLower(text);
@@ -51,15 +50,15 @@ std::string TextSelector::toString() const
 {
 	switch (operator_)
 	{
-	case Operator::Contains:
-		return ":contains(" + value_ + ")";
-	case Operator::OwnContains:
-		return ":contains-own(" + value_ + ")";
-	case Operator::Matches:
-		return ":matches(" + value_ + ")";
-	case Operator::MatchesOwn:
-		return ":matches-own(" + value_ + ")";
-	default:
-		return std::string();
+		case Operator::Contains:
+			return ":contains(" + value_ + ")";
+		case Operator::OwnContains:
+			return ":contains-own(" + value_ + ")";
+		case Operator::Matches:
+			return ":matches(" + value_ + ")";
+		case Operator::MatchesOwn:
+			return ":matches-own(" + value_ + ")";
+		default:
+			return {};
 	}
 }

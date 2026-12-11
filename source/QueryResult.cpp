@@ -11,13 +11,11 @@ QueryResult::QueryResult(lxq::NativeNodePtr apNode)
 	}
 }
 
-QueryResult::QueryResult(const NodeSet &nodes)
-	: nodes_(nodes.begin(), nodes.end()), nodeSetCache_(nodes)
+QueryResult::QueryResult(const NodeSet &nodes) : nodes_(nodes.begin(), nodes.end()), nodeSetCache_(nodes)
 {
 }
 
-QueryResult::QueryResult(NodeSet &&nodes) noexcept
-	: nodes_(nodes.begin(), nodes.end()), nodeSetCache_(std::move(nodes))
+QueryResult::QueryResult(NodeSet &&nodes) noexcept : nodes_(nodes.begin(), nodes.end()), nodeSetCache_(std::move(nodes))
 {
 }
 
@@ -77,7 +75,7 @@ QueryResult QueryResult::Find(lxq::NativeNodePtr node, const SelectorPtr &select
 {
 	if (node == nullptr || !selector)
 	{
-		return QueryResult();
+		return {};
 	}
 	return QueryResult(selector->MatchAllOrdered(node));
 }

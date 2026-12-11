@@ -16,7 +16,8 @@ static inline bool hasDescendantMatch(lxq::NativeNodePtr node, const SelectorPtr
 		lxq::NativeNodePtr current = stack.back();
 		stack.pop_back();
 
-		for (lxq::NativeNodePtr child = lxq::dom::firstChild(current); child != nullptr; child = lxq::dom::nextSibling(child))
+		for (lxq::NativeNodePtr child = lxq::dom::firstChild(current); child != nullptr;
+		     child = lxq::dom::nextSibling(child))
 		{
 			if (lxq::dom::nodeType(child) != lxq::NodeType::Element)
 			{
@@ -91,44 +92,44 @@ bool UnarySelector::matches(lxq::NativeNodePtr node, lxq::NativeNodePtr scope) c
 
 	switch (operator_)
 	{
-	case Operator::Not:
-		return selector_ && !selector_->matches(node, scope);
-	case Operator::Is:
-	case Operator::Where:
-		return selector_ ? selector_->matches(node, scope) : false;
-	case Operator::HasDescendant:
-		if (!selector_ || lxq::dom::firstChild(node) == nullptr)
-		{
+		case Operator::Not:
+			return selector_ && !selector_->matches(node, scope);
+		case Operator::Is:
+		case Operator::Where:
+			return selector_ ? selector_->matches(node, scope) : false;
+		case Operator::HasDescendant:
+			if (!selector_ || lxq::dom::firstChild(node) == nullptr)
+			{
+				return false;
+			}
+			return hasDescendantMatch(node, selector_, scope);
+		case Operator::HasChild:
+			return selector_ && hasChildMatch(node, selector_, scope);
+		case Operator::HasRelative:
+			for (const auto &branch : branches_)
+			{
+				if (!branch.selector)
+				{
+					continue;
+				}
+				if (branch.combinator == '+' || branch.combinator == '~')
+				{
+					if (hasFollowingMatch(node, branch.selector, node))
+					{
+						return true;
+					}
+				}
+				else
+				{
+					if (lxq::dom::firstChild(node) != nullptr && hasDescendantMatch(node, branch.selector, node))
+					{
+						return true;
+					}
+				}
+			}
 			return false;
-		}
-		return hasDescendantMatch(node, selector_, scope);
-	case Operator::HasChild:
-		return selector_ && hasChildMatch(node, selector_, scope);
-	case Operator::HasRelative:
-		for (const auto &branch : branches_)
-		{
-			if (!branch.selector)
-			{
-				continue;
-			}
-			if (branch.combinator == '+' || branch.combinator == '~')
-			{
-				if (hasFollowingMatch(node, branch.selector, node))
-				{
-					return true;
-				}
-			}
-			else
-			{
-				if (lxq::dom::firstChild(node) != nullptr && hasDescendantMatch(node, branch.selector, node))
-				{
-					return true;
-				}
-			}
-		}
-		return false;
-	default:
-		return false;
+		default:
+			return false;
 	}
 }
 
@@ -137,32 +138,32 @@ std::string UnarySelector::toString() const
 	std::string inner = selector_ ? selector_->toString() : "";
 	switch (operator_)
 	{
-	case Operator::Not:
-		return ":not(" + inner + ")";
-	case Operator::Is:
-		return ":is(" + inner + ")";
-	case Operator::Where:
-		return ":where(" + inner + ")";
-	case Operator::HasDescendant:
-		return ":has(" + inner + ")";
-	case Operator::HasChild:
-		return ":has-child(" + inner + ")";
-	case Operator::HasRelative:
-	{
-		std::string result = ":has(";
-		for (std::size_t i = 0; i < branches_.size(); ++i)
+		case Operator::Not:
+			return ":not(" + inner + ")";
+		case Operator::Is:
+			return ":is(" + inner + ")";
+		case Operator::Where:
+			return ":where(" + inner + ")";
+		case Operator::HasDescendant:
+			return ":has(" + inner + ")";
+		case Operator::HasChild:
+			return ":has-child(" + inner + ")";
+		case Operator::HasRelative:
 		{
-			if (i > 0)
+			std::string result = ":has(";
+			for (std::size_t i = 0; i < branches_.size(); ++i)
 			{
-				result += ", ";
+				if (i > 0)
+				{
+					result += ", ";
+				}
+				result += branches_[i].display;
 			}
-			result += branches_[i].display;
+			result += ")";
+			return result;
 		}
-		result += ")";
-		return result;
+		default:
+			break;
 	}
-	default:
-		break;
-	}
-	return std::string();
+	return {};
 }

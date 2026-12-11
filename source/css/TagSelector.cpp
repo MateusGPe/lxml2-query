@@ -8,16 +8,10 @@
 
 namespace
 {
-	static const std::unordered_map<std::string_view, bool> togglabe{
-		{"optgroup", true},
-		{"menuitem", true},
-		{"fieldset", true},
-		{"button", false},
-		{"input", false},
-		{"select", false},
-		{"textarea", false},
-		{"option", false},
-	};
+static const std::unordered_map<std::string_view, bool> togglabe{
+    {"optgroup", true}, {"menuitem", true}, {"fieldset", true},  {"button", false},
+    {"input", false},   {"select", false},  {"textarea", false}, {"option", false},
+};
 }
 
 static inline std::vector<std::string> splitSubtags(std::string_view s)
@@ -114,7 +108,8 @@ static inline std::optional<std::string> getNodeLang(lxq::NativeNodePtr node)
 	return std::nullopt;
 }
 
-static inline bool langMatches(lxq::NativeNodePtr node, std::string_view singleRange, const std::vector<std::string> &ranges)
+static inline bool langMatches(lxq::NativeNodePtr node, std::string_view singleRange,
+                               const std::vector<std::string> &ranges)
 {
 	if (lxq::dom::nodeType(node) != lxq::NodeType::Element)
 	{
@@ -224,7 +219,7 @@ static inline bool disabledMatch(lxq::NativeNodePtr node)
 	{
 		return true;
 	}
-	else if (it->second)
+	if (it->second)
 	{
 		return false;
 	}
@@ -304,9 +299,8 @@ static inline bool isReadWrite(lxq::NativeNodePtr node)
 	if (tag == "input")
 	{
 		std::string type = toLower(GetAttributeValue(node, "type").value_or("text"));
-		if (type == "hidden" || type == "range" || type == "color" || type == "checkbox" ||
-			type == "radio" || type == "file" || type == "submit" || type == "reset" ||
-			type == "button" || type == "image")
+		if (type == "hidden" || type == "range" || type == "color" || type == "checkbox" || type == "radio" ||
+		    type == "file" || type == "submit" || type == "reset" || type == "button" || type == "image")
 		{
 			return false;
 		}
@@ -494,10 +488,9 @@ static inline bool isIndeterminateMatch(lxq::NativeNodePtr node)
 				if (lxq::dom::nodeType(cur) == lxq::NodeType::Element)
 				{
 					if (IsEqualElement(cur, "input") &&
-						toLower(GetAttributeValue(cur, "type").value_or("")) == "radio" &&
-						GetAttributeValue(cur, "name") == name &&
-						findAncestorForm(cur) == form &&
-						hasAttribute(cur, "checked"))
+					    toLower(GetAttributeValue(cur, "type").value_or("")) == "radio" &&
+					    GetAttributeValue(cur, "name") == name && findAncestorForm(cur) == form &&
+					    hasAttribute(cur, "checked"))
 					{
 						return false;
 					}
@@ -580,183 +573,185 @@ bool TagSelector::matches(lxq::NativeNodePtr node, lxq::NativeNodePtr scope) con
 	}
 	switch (operator_)
 	{
-	case Operator::Empty:
-		return NodeIsEmpty(node);
-	case Operator::OnlyChild:
-		return NodeIsOnlyChild(node, oftype_);
-	case Operator::NthChild:
-	{
-		int node_count = 0;
-		int node_pos = -1;
-
-		if (filterSelector_)
+		case Operator::Empty:
+			return NodeIsEmpty(node);
+		case Operator::OnlyChild:
+			return NodeIsOnlyChild(node, oftype_);
+		case Operator::NthChild:
 		{
-			lxq::NativeNodePtr p = lxq::dom::parent(node);
-			if (lxq::dom::nodeType(node) != lxq::NodeType::Element || p == nullptr || !filterSelector_->matches(node, scope))
+			int node_count = 0;
+			int node_pos = -1;
+
+			if (filterSelector_)
 			{
-				return false;
-			}
-			for (lxq::NativeNodePtr child = lxq::dom::firstChild(p); child != nullptr; child = lxq::dom::nextSibling(child))
-			{
-				if (lxq::dom::nodeType(child) != lxq::NodeType::Element || !filterSelector_->matches(child, scope))
+				lxq::NativeNodePtr p = lxq::dom::parent(node);
+				if (lxq::dom::nodeType(node) != lxq::NodeType::Element || p == nullptr ||
+				    !filterSelector_->matches(node, scope))
 				{
-					continue;
+					return false;
 				}
-				node_count++;
-				if (child == node)
+				for (lxq::NativeNodePtr child = lxq::dom::firstChild(p); child != nullptr;
+				     child = lxq::dom::nextSibling(child))
 				{
-					node_pos = node_count;
-					if (!last_)
+					if (lxq::dom::nodeType(child) != lxq::NodeType::Element || !filterSelector_->matches(child, scope))
 					{
-						break;
+						continue;
+					}
+					node_count++;
+					if (child == node)
+					{
+						node_pos = node_count;
+						if (!last_)
+						{
+							break;
+						}
 					}
 				}
 			}
-		}
-		else
-		{
-			auto counts = NodeSiblingsCount(node, oftype_, last_);
-			node_count = counts.first;
-			node_pos = counts.second;
-		}
+			else
+			{
+				auto counts = NodeSiblingsCount(node, oftype_, last_);
+				node_count = counts.first;
+				node_pos = counts.second;
+			}
 
-		if (node_pos == -1)
-		{
-			return false;
-		}
-
-		if (last_)
-		{
-			node_pos = node_count - node_pos + 1;
-		}
-
-		int64_t diff = static_cast<int64_t>(node_pos) - static_cast<int64_t>(b_);
-		if (a_ == 0)
-		{
-			return diff == 0;
-		}
-
-		if (static_cast<int64_t>(a_) == diff)
-		{
-			return true;
-		}
-
-		return ((diff % a_) == 0) && ((diff / a_) >= 0);
-	}
-	case Operator::Tag:
-	{
-		if (lxq::dom::nodeType(node) != lxq::NodeType::Element)
-		{
-			return false;
-		}
-		if (nsMode_ == NsMode::None)
-		{
-			const std::string_view uri = lxq::dom::namespaceUri(node);
-			if (!lxq::dom::prefix(node).empty() || (!uri.empty() && uri != "http://www.w3.org/1999/xhtml"))
+			if (node_pos == -1)
 			{
 				return false;
 			}
-		}
-		if (nsMode_ == NsMode::Prefix)
-		{
-			if (lxq::dom::prefix(node) != nsPrefix_)
+
+			if (last_)
 			{
-				return false;
+				node_pos = node_count - node_pos + 1;
 			}
-		}
-		if (refvalue_ == "*")
-		{
-			return true;
-		}
-		return IsEqualElement(node, refvalue_);
-	}
-	case Operator::Root:
-		return lxq::dom::docRoot(lxq::dom::ownerDoc(node)) == node;
-	case Operator::Scope:
-		if (lxq::dom::nodeType(node) != lxq::NodeType::Element)
-		{
-			return false;
-		}
-		if (scope != nullptr)
-		{
-			return node == scope;
-		}
-		return lxq::dom::docRoot(lxq::dom::ownerDoc(node)) == node;
-	case Operator::Link:
-	{
-		if (lxq::dom::nodeType(node) != lxq::NodeType::Element || lxq::dom::localName(node).empty())
-		{
-			return false;
-		}
-		const std::string tname = getLowerElementName(node);
-		return hasAttribute(node, "href") && (tname == "a" || tname == "area" || tname == "link");
-	}
-	case Operator::Lang:
-		return langMatches(node, refvalue_, langRanges_);
-	case Operator::Dir:
-		return dirMatches(node, refvalue_);
-	case Operator::Enabled:
-		return enabledMatch(node);
-	case Operator::Disabled:
-		return disabledMatch(node);
-	case Operator::Checked:
-		return checkedMatch(node);
-	case Operator::Required:
-		return isRequiredControl(node) && hasAttribute(node, "required");
-	case Operator::Optional:
-		return isRequiredControl(node) && !hasAttribute(node, "required");
-	case Operator::ReadWrite:
-		return isReadWrite(node);
-	case Operator::ReadOnly:
-		return lxq::dom::nodeType(node) == lxq::NodeType::Element && !isReadWrite(node);
-	case Operator::PlaceholderShown:
-		return isPlaceholderShown(node);
-	case Operator::Default:
-		return isDefaultMatch(node);
-	case Operator::Indeterminate:
-		return isIndeterminateMatch(node);
-	case Operator::Blank:
-		return isBlankMatch(node);
-	case Operator::Open:
-	{
-		if (lxq::dom::nodeType(node) != lxq::NodeType::Element)
-		{
-			return false;
-		}
-		std::string tag = getLowerElementName(node);
-		return (tag == "details" || tag == "dialog") && hasAttribute(node, "open");
-	}
-	case Operator::Closed:
-	{
-		if (lxq::dom::nodeType(node) != lxq::NodeType::Element)
-		{
-			return false;
-		}
-		std::string tag = getLowerElementName(node);
-		return (tag == "details" || tag == "dialog") && !hasAttribute(node, "open");
-	}
-	case Operator::Heading:
-	{
-		int lvl = getHeadingLevel(node);
-		if (lvl <= 0)
-		{
-			return false;
-		}
-		if (headingLevels_.empty())
-		{
-			return true;
-		}
-		for (int target : headingLevels_)
-		{
-			if (lvl == target)
+
+			int64_t diff = static_cast<int64_t>(node_pos) - static_cast<int64_t>(b_);
+			if (a_ == 0)
+			{
+				return diff == 0;
+			}
+
+			if (static_cast<int64_t>(a_) == diff)
 			{
 				return true;
 			}
+
+			return ((diff % a_) == 0) && ((diff / a_) >= 0);
 		}
-		return false;
-	}
-	default:
-		return false;
+		case Operator::Tag:
+		{
+			if (lxq::dom::nodeType(node) != lxq::NodeType::Element)
+			{
+				return false;
+			}
+			if (nsMode_ == NsMode::None)
+			{
+				const std::string_view uri = lxq::dom::namespaceUri(node);
+				if (!lxq::dom::prefix(node).empty() || (!uri.empty() && uri != "http://www.w3.org/1999/xhtml"))
+				{
+					return false;
+				}
+			}
+			if (nsMode_ == NsMode::Prefix)
+			{
+				if (lxq::dom::prefix(node) != nsPrefix_)
+				{
+					return false;
+				}
+			}
+			if (refvalue_ == "*")
+			{
+				return true;
+			}
+			return IsEqualElement(node, refvalue_);
+		}
+		case Operator::Root:
+			return lxq::dom::docRoot(lxq::dom::ownerDoc(node)) == node;
+		case Operator::Scope:
+			if (lxq::dom::nodeType(node) != lxq::NodeType::Element)
+			{
+				return false;
+			}
+			if (scope != nullptr)
+			{
+				return node == scope;
+			}
+			return lxq::dom::docRoot(lxq::dom::ownerDoc(node)) == node;
+		case Operator::Link:
+		{
+			if (lxq::dom::nodeType(node) != lxq::NodeType::Element || lxq::dom::localName(node).empty())
+			{
+				return false;
+			}
+			const std::string tname = getLowerElementName(node);
+			return hasAttribute(node, "href") && (tname == "a" || tname == "area" || tname == "link");
+		}
+		case Operator::Lang:
+			return langMatches(node, refvalue_, langRanges_);
+		case Operator::Dir:
+			return dirMatches(node, refvalue_);
+		case Operator::Enabled:
+			return enabledMatch(node);
+		case Operator::Disabled:
+			return disabledMatch(node);
+		case Operator::Checked:
+			return checkedMatch(node);
+		case Operator::Required:
+			return isRequiredControl(node) && hasAttribute(node, "required");
+		case Operator::Optional:
+			return isRequiredControl(node) && !hasAttribute(node, "required");
+		case Operator::ReadWrite:
+			return isReadWrite(node);
+		case Operator::ReadOnly:
+			return lxq::dom::nodeType(node) == lxq::NodeType::Element && !isReadWrite(node);
+		case Operator::PlaceholderShown:
+			return isPlaceholderShown(node);
+		case Operator::Default:
+			return isDefaultMatch(node);
+		case Operator::Indeterminate:
+			return isIndeterminateMatch(node);
+		case Operator::Blank:
+			return isBlankMatch(node);
+		case Operator::Open:
+		{
+			if (lxq::dom::nodeType(node) != lxq::NodeType::Element)
+			{
+				return false;
+			}
+			std::string tag = getLowerElementName(node);
+			return (tag == "details" || tag == "dialog") && hasAttribute(node, "open");
+		}
+		case Operator::Closed:
+		{
+			if (lxq::dom::nodeType(node) != lxq::NodeType::Element)
+			{
+				return false;
+			}
+			std::string tag = getLowerElementName(node);
+			return (tag == "details" || tag == "dialog") && !hasAttribute(node, "open");
+		}
+		case Operator::Heading:
+		{
+			int lvl = getHeadingLevel(node);
+			if (lvl <= 0)
+			{
+				return false;
+			}
+			if (headingLevels_.empty())
+			{
+				return true;
+			}
+			for (int target : headingLevels_)
+			{
+				if (lvl == target)
+				{
+					return true;
+				}
+			}
+			return false;
+		}
+		default:
+			return false;
 	}
 }
 
@@ -766,142 +761,142 @@ std::string TagSelector::toString() const
 
 	switch (operator_)
 	{
-	case Operator::Empty:
-		ss << ":empty()";
-		break;
-	case Operator::OnlyChild:
-		ss << ":only-" << (oftype_ ? "of-type()" : "child()");
-		break;
-	case Operator::NthChild:
-		if (a_ == 0 && b_ == 1 && !filterSelector_)
-		{
-			ss << (last_ ? ":last-" : ":first-") << (oftype_ ? "of-type" : "child") << "()";
-		}
-		else
-		{
-			ss << ":nth-" << (last_ ? "last-" : "") << (oftype_ ? "of-type" : "child") << "(";
-			if (a_ == 2 && b_ == 0)
+		case Operator::Empty:
+			ss << ":empty()";
+			break;
+		case Operator::OnlyChild:
+			ss << ":only-" << (oftype_ ? "of-type()" : "child()");
+			break;
+		case Operator::NthChild:
+			if (a_ == 0 && b_ == 1 && !filterSelector_)
 			{
-				ss << "even";
-			}
-			else if (a_ == 2 && b_ == 1)
-			{
-				ss << "odd";
+				ss << (last_ ? ":last-" : ":first-") << (oftype_ ? "of-type" : "child") << "()";
 			}
 			else
 			{
-				ss << a_ << "n";
-				if (b_ != 0)
+				ss << ":nth-" << (last_ ? "last-" : "") << (oftype_ ? "of-type" : "child") << "(";
+				if (a_ == 2 && b_ == 0)
 				{
-					ss << (b_ > 0 ? "+" : "") << b_;
+					ss << "even";
 				}
-			}
-			if (filterSelector_)
-			{
-				ss << " of " << filterSelector_->toString();
-			}
-			ss << ")";
-		}
-		break;
-	case Operator::Tag:
-		if (nsMode_ == NsMode::None)
-		{
-			ss << "|";
-		}
-		else if (nsMode_ == NsMode::Prefix)
-		{
-			ss << nsPrefix_ << "|";
-		}
-		ss << refvalue_;
-		break;
-	case Operator::Lang:
-		ss << ":lang(";
-		if (!langRanges_.empty())
-		{
-			for (std::size_t i = 0; i < langRanges_.size(); ++i)
-			{
-				if (i > 0)
+				else if (a_ == 2 && b_ == 1)
 				{
-					ss << ", ";
+					ss << "odd";
 				}
-				ss << langRanges_[i];
+				else
+				{
+					ss << a_ << "n";
+					if (b_ != 0)
+					{
+						ss << (b_ > 0 ? "+" : "") << b_;
+					}
+				}
+				if (filterSelector_)
+				{
+					ss << " of " << filterSelector_->toString();
+				}
+				ss << ")";
 			}
-		}
-		else
-		{
+			break;
+		case Operator::Tag:
+			if (nsMode_ == NsMode::None)
+			{
+				ss << "|";
+			}
+			else if (nsMode_ == NsMode::Prefix)
+			{
+				ss << nsPrefix_ << "|";
+			}
 			ss << refvalue_;
-		}
-		ss << ")";
-		break;
-	case Operator::Dir:
-		ss << ":dir(" << refvalue_ << ")";
-		break;
-	case Operator::Root:
-		ss << ":root()";
-		break;
-	case Operator::Scope:
-		ss << ":scope";
-		break;
-	case Operator::Link:
-		ss << ":link()";
-		break;
-	case Operator::Enabled:
-		ss << ":enabled()";
-		break;
-	case Operator::Disabled:
-		ss << ":disabled()";
-		break;
-	case Operator::Checked:
-		ss << ":checked()";
-		break;
-	case Operator::Required:
-		ss << ":required";
-		break;
-	case Operator::Optional:
-		ss << ":optional";
-		break;
-	case Operator::ReadOnly:
-		ss << ":read-only";
-		break;
-	case Operator::ReadWrite:
-		ss << ":read-write";
-		break;
-	case Operator::PlaceholderShown:
-		ss << ":placeholder-shown";
-		break;
-	case Operator::Default:
-		ss << ":default";
-		break;
-	case Operator::Indeterminate:
-		ss << ":indeterminate";
-		break;
-	case Operator::Blank:
-		ss << ":blank";
-		break;
-	case Operator::Open:
-		ss << ":open";
-		break;
-	case Operator::Closed:
-		ss << ":closed";
-		break;
-	case Operator::Heading:
-		ss << ":heading";
-		if (!headingLevels_.empty())
-		{
-			ss << "(";
-			for (std::size_t i = 0; i < headingLevels_.size(); ++i)
+			break;
+		case Operator::Lang:
+			ss << ":lang(";
+			if (!langRanges_.empty())
 			{
-				if (i > 0)
+				for (std::size_t i = 0; i < langRanges_.size(); ++i)
 				{
-					ss << ", ";
+					if (i > 0)
+					{
+						ss << ", ";
+					}
+					ss << langRanges_[i];
 				}
-				ss << headingLevels_[i];
+			}
+			else
+			{
+				ss << refvalue_;
 			}
 			ss << ")";
-		}
-		break;
-	default:
-		break;
+			break;
+		case Operator::Dir:
+			ss << ":dir(" << refvalue_ << ")";
+			break;
+		case Operator::Root:
+			ss << ":root()";
+			break;
+		case Operator::Scope:
+			ss << ":scope";
+			break;
+		case Operator::Link:
+			ss << ":link()";
+			break;
+		case Operator::Enabled:
+			ss << ":enabled()";
+			break;
+		case Operator::Disabled:
+			ss << ":disabled()";
+			break;
+		case Operator::Checked:
+			ss << ":checked()";
+			break;
+		case Operator::Required:
+			ss << ":required";
+			break;
+		case Operator::Optional:
+			ss << ":optional";
+			break;
+		case Operator::ReadOnly:
+			ss << ":read-only";
+			break;
+		case Operator::ReadWrite:
+			ss << ":read-write";
+			break;
+		case Operator::PlaceholderShown:
+			ss << ":placeholder-shown";
+			break;
+		case Operator::Default:
+			ss << ":default";
+			break;
+		case Operator::Indeterminate:
+			ss << ":indeterminate";
+			break;
+		case Operator::Blank:
+			ss << ":blank";
+			break;
+		case Operator::Open:
+			ss << ":open";
+			break;
+		case Operator::Closed:
+			ss << ":closed";
+			break;
+		case Operator::Heading:
+			ss << ":heading";
+			if (!headingLevels_.empty())
+			{
+				ss << "(";
+				for (std::size_t i = 0; i < headingLevels_.size(); ++i)
+				{
+					if (i > 0)
+					{
+						ss << ", ";
+					}
+					ss << headingLevels_[i];
+				}
+				ss << ")";
+			}
+			break;
+		default:
+			break;
 	}
 	return ss.str();
 }
