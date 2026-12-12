@@ -342,8 +342,9 @@ inline void freeDoc(NativeDocPtr doc) noexcept
 		return std::nullopt;
 	}
 	size_t valLen = 0;
-	const lxb_char_t *val = lxb_dom_attr_value(attr, &valLen);
-	return (val != nullptr && valLen > 0) ? std::string(reinterpret_cast<const char *>(val), valLen) : std::string{};
+	const lxb_char_t *attrVal = lxb_dom_attr_value(attr, &valLen);
+	return (attrVal != nullptr && valLen > 0) ? std::string(reinterpret_cast<const char *>(attrVal), valLen)
+	                                          : std::string{};
 }
 
 [[nodiscard]] inline bool hasAttribute(NativeNodePtr node, std::string_view key) noexcept
@@ -400,8 +401,8 @@ inline void freeDoc(NativeDocPtr doc) noexcept
 		return {};
 	}
 	size_t len = 0;
-	const lxb_char_t *val = lxb_dom_attr_value(attr, &len);
-	return (val != nullptr && len > 0) ? std::string(reinterpret_cast<const char *>(val), len) : std::string{};
+	const lxb_char_t *attrVal = lxb_dom_attr_value(attr, &len);
+	return (attrVal != nullptr && len > 0) ? std::string(reinterpret_cast<const char *>(attrVal), len) : std::string{};
 }
 
 [[nodiscard]] inline NativeNodePtr attrParent(NativeAttrPtr attr) noexcept

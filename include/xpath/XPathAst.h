@@ -52,7 +52,7 @@ struct LXQ_API VarBinding
 class LXQ_API LiteralExpr final : public XPathExpr
 {
 public:
-	explicit LiteralExpr(XdmAtomicValue val) : value_(std::move(val)) {}
+	explicit LiteralExpr(XdmAtomicValue value) : value_(std::move(value)) {}
 	[[nodiscard]] XdmValue evaluate(XPathContext &ctx) const override;
 	[[nodiscard]] std::string toString() const override;
 	[[nodiscard]] bool mayDependOnOuterPosition() const noexcept override { return false; }
