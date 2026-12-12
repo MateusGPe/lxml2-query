@@ -5,7 +5,7 @@
 **lxml2-query** implements a CSS Selectors engine (Levels 1–4 plus select CSS5 draft and non-standard text-matching pseudo-classes) over `libxml2` and `lexbor` HTML/XML DOM trees.
 
 > [!NOTE]
-> Verified against **346** vendored pure-DOM conformance cases from WPT, `soupsieve`, and `css-select` (**249 passing**, 92 tracked xfails, 5 skipped). See [Standards Conformance](conformance.md) for details.
+> Verified against **346** vendored pure-DOM conformance cases from WPT, `soupsieve`, and `css-select` (**268 passing**, 73 tracked xfails, 5 skipped). See [Standards Conformance](conformance.md) for details.
 
 ---
 

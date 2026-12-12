@@ -22,8 +22,8 @@
 ```mermaid
 flowchart TB
     subgraph External["Vendored Standards Suites (lxml2-query-conformance)"]
-        QT3["W3C QT3 XPath 3.1\n13,273 passing · 7,701 xfail"]
-        CSS["WPT / soupsieve / css-select\n249 passing · 92 xfail · 5 skipped"]
+        QT3["W3C QT3 XPath 3.1\n15,258 passing · 5,717 xfail"]
+        CSS["WPT / soupsieve / css-select\n268 passing · 73 xfail · 5 skipped"]
     end
     subgraph Internal["Native Test Suites (lxml2-query-test)"]
         Unit["Unit & Adversarial Tests\nCSS, XPath, DOM, Resource Limits"]
@@ -39,9 +39,9 @@ flowchart TB
 
 | Suite / Layer | Runner Binary / Target | Coverage & Metrics | Source |
 | :--- | :--- | :--- | :--- |
-| **W3C QT3 (XPath 3.1)** | `lxml2-query-conformance` (`Qt3Conformance.RunXP31Suite`) | **13,273 passing** / 20,975 vendored XP31+ cases (7,701 tracked xfails) | [w3c/qt3tests](https://github.com/w3c/qt3tests) |
-| **CSS Selectors** | `lxml2-query-conformance` (`CssConformance.RunExternalSuites`) | **249 passing** / 346 vendored pure-DOM cases (92 tracked xfails, 5 skipped) | [WPT](https://github.com/web-platform-tests/wpt), [soupsieve](https://github.com/facelessuser/soupsieve), [css-select](https://github.com/fb55/css-select) |
-| **Unit, Parity & E2E** | `lxml2-query-test` | **695 CTest cases** across CSS, XPath 3.1, DOM, backend parity, resource limits, and E2E Tiers 1–5 | `tests/*Test.cpp`, `tests/e2e/` |
+| **W3C QT3 (XPath 3.1)** | `lxml2-query-conformance` (`Qt3Conformance.RunXP31Suite`) | **15,258 passing** / 20,975 vendored XP31+ cases (5,717 tracked xfails) | [w3c/qt3tests](https://github.com/w3c/qt3tests) |
+| **CSS Selectors** | `lxml2-query-conformance` (`CssConformance.RunExternalSuites`) | **268 passing** / 346 vendored pure-DOM cases (73 tracked xfails, 5 skipped) | [WPT](https://github.com/web-platform-tests/wpt), [soupsieve](https://github.com/facelessuser/soupsieve), [css-select](https://github.com/fb55/css-select) |
+| **Unit, Parity & E2E** | `lxml2-query-test` | **706 CTest cases** across CSS, XPath 3.1, DOM, backend parity, resource limits, and E2E Tiers 1–5 | `tests/*Test.cpp`, `tests/e2e/` |
 | **Sanitizers & Fuzzing** | `lxml2-query-test`, `fuzz-parser` | AddressSanitizer + UndefinedBehaviorSanitizer (`LXML2_QUERY_SANITIZE=ON`), parser fuzzing (`LXML2_QUERY_FUZZING=ON`) | [FuzzParser.cpp](../tests/FuzzParser.cpp) |
 
 ---
@@ -50,8 +50,8 @@ flowchart TB
 
 The XPath 3.1 conformance runner ([Qt3ConformanceTest.cpp](../tests/conformance/Qt3ConformanceTest.cpp)) executes **20,975** vendored `XP31+` test cases extracted from the official W3C [qt3tests](https://github.com/w3c/qt3tests) repository (commit `201a6e466940cdfc727f4babfedcde5332b9f578`, W3C Test Suite License).
 
-* **Passing Cases:** **13,273** verified passing assertions covering core path navigation, all 13 axes, `NameTest`/`KindTest`, arithmetic, comparisons, sequence expressions, FLWOR (`for`/`let`/`where`), quantified expressions, `try`/`catch`, maps, arrays, inline/higher-order functions, arrow/simple-map/lookup operators, `fn:*`, `math:*`, `map:*`, `array:*`, and `xs:*` constructors.
-* **Tracked Expected Failures (`xfail`):** **7,701** cases are tracked in [qt3_manifest.json](../tests/conformance/qt3_manifest.json). These represent features outside the library's HTML5-profile scope (such as XML Schema-aware typing, XSLT/XQuery-specific environment dependencies, or unimplemented optional specs—see [XPath 3.1 Spec Gaps](xpath.md#unsupported-features-spec-gaps)).
+* **Passing Cases:** **15,258** verified passing assertions covering core path navigation, all 13 axes, `NameTest`/`KindTest`, arithmetic, comparisons, sequence expressions, FLWOR (`for`/`let`/`where`), quantified expressions, `try`/`catch`, maps, arrays, inline/higher-order functions, arrow/simple-map/lookup operators, `fn:*`, `math:*`, `map:*`, `array:*`, and `xs:*` constructors.
+* **Tracked Expected Failures (`xfail`):** **5,717** cases are tracked in [qt3_manifest.json](../tests/conformance/qt3_manifest.json). These represent features outside the library's HTML5-profile scope (such as XML Schema-aware typing, XSLT/XQuery-specific environment dependencies, or unimplemented optional specs—see [XPath 3.1 Spec Gaps](xpath.md#unsupported-features-spec-gaps)).
 * **Fixture Documents:** Associated W3C XML fixtures are vendored under `tests/conformance/data/qt3_docs/`.
 
 ---
@@ -64,8 +64,8 @@ The CSS conformance runner ([CssConformanceTest.cpp](../tests/conformance/CssCon
 2. **Soup Sieve (`soupsieve`):** CSS1–4 selector suite (MIT License).
 3. **css-select (`css-select`):** Sizzle, Qwery, and NWMatcher selector suites (BSD-2-Clause License).
 
-* **Passing Cases:** **249** verified passing cases.
-* **Tracked Expected Failures (`xfail`):** **92** cases tracked in [css_manifest.json](../tests/conformance/css_manifest.json) (e.g., browser-layout pseudo-classes like `:hover`/`:focus`, pseudo-elements, or unimplemented CSS4/5 features—see [CSS Spec Gaps](css.md#unsupported-features-spec-gaps)).
+* **Passing Cases:** **268** verified passing cases.
+* **Tracked Expected Failures (`xfail`):** **73** cases tracked in [css_manifest.json](../tests/conformance/css_manifest.json) (e.g., browser-layout pseudo-classes like `:hover`/`:focus`, pseudo-elements, or unimplemented CSS4/5 features—see [CSS Spec Gaps](css.md#unsupported-features-spec-gaps)).
 * **Skipped Cases:** **5** cases skipped at runtime by the runner.
 
 ---
@@ -79,7 +79,7 @@ Conformance tests are **enabled automatically** whenever `LXML2_QUERY_TESTS=ON` 
 cmake -B build -DCMAKE_BUILD_TYPE=Release -DLXML2_QUERY_TESTS=ON
 cmake --build build --config Release --parallel
 
-# Run all 697 CTest targets (695 unit/E2E + 2 conformance suites)
+# Run all 709 CTest targets (706 unit/E2E + 3 conformance suites)
 ctest --test-dir build --output-on-failure
 ```
 

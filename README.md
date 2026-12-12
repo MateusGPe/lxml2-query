@@ -6,15 +6,15 @@
 [![DevSkim](https://github.com/MateusGPe/lxml2-query/actions/workflows/devskim.yml/badge.svg)](https://github.com/MateusGPe/lxml2-query/actions/workflows/devskim.yml)
 [![C++17](https://img.shields.io/badge/C%2B%2B-17-blue.svg)](https://en.cppreference.com/w/cpp/17)
 [![CMake](https://img.shields.io/badge/CMake-3.20%2B-064F8C.svg)](https://cmake.org/)
-[![W3C QT3](https://img.shields.io/badge/W3C%20QT3%20XPath%203.1-13%2C273%20passing-brightgreen.svg)](docs/conformance.md)
-[![CSS Conformance](https://img.shields.io/badge/CSS%20WPT%20%2F%20Suites-249%20passing-brightgreen.svg)](docs/conformance.md)
+[![W3C QT3](https://img.shields.io/badge/W3C%20QT3%20XPath%203.1-15%2C258%20passing-brightgreen.svg)](docs/conformance.md)
+[![CSS Conformance](https://img.shields.io/badge/CSS%20WPT%20%2F%20Suites-268%20passing-brightgreen.svg)](docs/conformance.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](THIRD_PARTY_NOTICES.md)
 
 [API Reference](docs/api.md) · [CSS Selectors](docs/css.md) · [XPath 3.1](docs/xpath.md) · [Standards Conformance](docs/conformance.md) · [DOM Backends](docs/backends.md)
 
 ---
 
-**lxml2-query** brings both **CSS Selectors** and **XPath 3.1 (HTML5 Profile)** querying to HTML and XML documents over a single cohesive, zero-allocation-friendly C++17 DOM surface (`Document`, `Node`, `QueryResult`). Choose between [libxml2](https://gitlab.gnome.org/GNOME/libxml2) (optionally paired with [lexbor](https://github.com/lexbor/lexbor) WHATWG HTML5 parsing) or standalone `lexbor` as a compile-time backend, backed by **14,200+ passing automated tests** including vendored W3C and Web Platform Tests conformance suites.
+**lxml2-query** brings both **CSS Selectors** and **XPath 3.1 (HTML5 Profile)** querying to HTML and XML documents over a single cohesive, zero-allocation-friendly C++17 DOM surface (`Document`, `Node`, `QueryResult`). Choose between [libxml2](https://gitlab.gnome.org/GNOME/libxml2) (optionally paired with [lexbor](https://github.com/lexbor/lexbor) WHATWG HTML5 parsing) or standalone `lexbor` as a compile-time backend, backed by **16,200+ passing automated tests** including vendored W3C and Web Platform Tests conformance suites.
 
 ```mermaid
 flowchart LR
@@ -35,7 +35,7 @@ flowchart LR
 
 ## Key Features
 
-* **Standards-Verified Conformance:** Continuously tested against **20,975** vendored W3C `qt3tests` XPath 3.1 cases (**13,273 passing**) and **346** pure-DOM CSS selector cases from WPT, `soupsieve`, and `css-select` (**249 passing**), alongside **695** native unit, backend-parity, and E2E tests. See [Standards Conformance](docs/conformance.md).
+* **Standards-Verified Conformance:** Continuously tested against **20,975** vendored W3C `qt3tests` XPath 3.1 cases (**15,258 passing**) and **346** pure-DOM CSS selector cases from WPT, `soupsieve`, and `css-select` (**268 passing**), alongside **706** native unit, backend-parity, and E2E tests. See [Standards Conformance](docs/conformance.md).
 * **Dual Query Engines on One DOM:** Query `Document` and `Node` using CSS selectors (`Find`, `FindFirst`, `Matches`) or XPath 3.1 (`EvaluateXPath`, `FindXPath`), with clean compile-time separation (`LXML2_QUERY_XPATH3=ON/OFF`).
 * **Pluggable Compile-Time DOM Backends:** Build against `libxml2` (`LXML2_QUERY_BACKEND=LIBXML2`), `libxml2` + WHATWG `lexbor` HTML5 parsing (`LXML2_QUERY_HTML5=ON`), or standalone `lexbor` (`LXML2_QUERY_BACKEND=LEXBOR`) with zero external system dependencies. See [DOM Backends](docs/backends.md).
 * **Zero-Allocation Traversal & Views:** High-throughput scraping primitives on `Node` and `Helpers.h` (`ForEachElementChild`, `ForEachDescendant`, `ForEachAttribute`, `LocalNameView`, `TextData`, `IsTag`, `FindFirst`, `Matches`, `OuterXml`, `InnerXml`) avoid intermediate allocations and raw handle unwrapping.
@@ -50,9 +50,9 @@ flowchart LR
 
 | Test Suite | Target / Runner | Verified Coverage | Reference |
 | :--- | :--- | :--- | :--- |
-| **W3C QT3 (XPath 3.1)** | `lxml2-query-conformance` (`Qt3Conformance.RunXP31Suite`) | **13,273 passing** / 20,975 vendored XP31+ cases (7,701 tracked xfails) | [docs/conformance.md](docs/conformance.md) |
-| **CSS Selectors (WPT / soupsieve / css-select)** | `lxml2-query-conformance` (`CssConformance.RunExternalSuites`) | **249 passing** / 346 vendored pure-DOM cases (92 tracked xfails, 5 skipped) | [docs/conformance.md](docs/conformance.md) |
-| **Unit, Parity & E2E Tiers 1–5** | `lxml2-query-test` | **695 passing** CTest cases (CSS, XPath 3.1, DOM, backend parity, DoS/limits) | [tests/](tests/) |
+| **W3C QT3 (XPath 3.1)** | `lxml2-query-conformance` (`Qt3Conformance.RunXP31Suite`) | **15,258 passing** / 20,975 vendored XP31+ cases (5,717 tracked xfails) | [docs/conformance.md](docs/conformance.md) |
+| **CSS Selectors (WPT / soupsieve / css-select)** | `lxml2-query-conformance` (`CssConformance.RunExternalSuites`) | **268 passing** / 346 vendored pure-DOM cases (73 tracked xfails, 5 skipped) | [docs/conformance.md](docs/conformance.md) |
+| **Unit, Parity & E2E Tiers 1–5** | `lxml2-query-test` | **706 passing** CTest cases (CSS, XPath 3.1, DOM, backend parity, DoS/limits) | [tests/](tests/) |
 | **Sanitizers & Fuzzing** | `LXML2_QUERY_SANITIZE=ON`, `LXML2_QUERY_FUZZING=ON` | ASan + UBSan clean across CI; `fuzz-parser` target | [FuzzParser.cpp](tests/FuzzParser.cpp) |
 
 ---
@@ -278,7 +278,7 @@ cmake --build build --config Release --parallel
 cmake -B build -DCMAKE_BUILD_TYPE=Release -DLXML2_QUERY_TESTS=ON
 cmake --build build --config Release --parallel
 
-# Run all 697 CTest targets (unit, E2E, QT3 XPath 3.1, and CSS conformance)
+# Run all 709 CTest targets (unit, E2E, QT3 XPath 3.1, CSS, and HTML5 conformance)
 ctest --test-dir build --output-on-failure
 
 # Or print detailed conformance metrics

@@ -5,7 +5,7 @@
 **lxml2-query** includes an HTML5-profile XPath 3.1 engine (`namespace lxml2::xpath`) built over `libxml2` and `lexbor` DOM trees.
 
 > [!NOTE]
-> Verified against **20,975** vendored `XP31+` cases from the W3C [qt3tests](https://github.com/w3c/qt3tests) suite (**13,273 passing**, 7,701 tracked xfails for schema-aware/XQuery/unsupported optional features). See [Standards Conformance](conformance.md) for details.
+> Verified against **20,975** vendored `XP31+` cases from the W3C [qt3tests](https://github.com/w3c/qt3tests) suite (**15,258 passing**, 5,717 tracked xfails for schema-aware/XQuery/unsupported optional features). See [Standards Conformance](conformance.md) for details.
 
 ---
 
