@@ -7,9 +7,11 @@
 #include "css/TagSelector.h"
 #include "css/TextSelector.h"
 #include "css/UnarySelector.h"
+#include <array>
 #include <cstdint>
-#include <unordered_map>
+#include <optional>
 #include <sstream>
+#include <utility>
 
 SelectorParser::~SelectorParser() = default;
 
@@ -58,7 +60,7 @@ enum class SelectorType : std::uint8_t
 	Heading
 };
 
-static const std::unordered_map<std::string_view, SelectorType> selectorNames = {
+constexpr std::array<std::pair<std::string_view, SelectorType>, 40> kSelectorNames = {{
     {"not", SelectorType::Not},
     {"is", SelectorType::Is},
     {"where", SelectorType::Where},
@@ -98,7 +100,20 @@ static const std::unordered_map<std::string_view, SelectorType> selectorNames = 
     {"blank", SelectorType::Blank},
     {"open", SelectorType::Open},
     {"closed", SelectorType::Closed},
-    {"heading", SelectorType::Heading}};
+    {"heading", SelectorType::Heading},
+}};
+
+[[nodiscard]] std::optional<SelectorType> lookupSelectorName(std::string_view name) noexcept
+{
+	for (const auto &entry : kSelectorNames)
+	{
+		if (entry.first == name)
+		{
+			return entry.second;
+		}
+	}
+	return std::nullopt;
+}
 
 std::vector<std::string_view> splitTopLevelCommas(std::string_view content)
 {
@@ -359,7 +374,7 @@ SelectorPtr parseTextPseudo(SelectorLexer &lx, SelectorType type)
 		return std::make_shared<TextSelector>(op, value);
 	}
 	lx.SkipSpaceCmts();
-	value = std::string(lx.ReadString());
+	value = lx.ReadString();
 	lx.SkipSpaceCmts();
 	if (value.length() > SelectorParser::MAX_REGEX_LENGTH)
 	{
@@ -859,13 +874,13 @@ SelectorPtr SelectorParser::ParsePseudoclassSelector()
 	}
 
 	std::string name = toLower(lx_.ReadIdentifier());
-	auto it = selectorNames.find(name);
-	if (it == selectorNames.end())
+	std::optional<SelectorType> optType = lookupSelectorName(name);
+	if (!optType.has_value())
 	{
 		throw lxml2::ParseException("unsupported pseudoclass: " + name, lx_.GetOffset());
 	}
 
-	SelectorType type = it->second;
+	SelectorType type = *optType;
 	if (const auto *simple = lookupSimpleTagPseudo(type))
 	{
 		consumeOptionalEmptyParens(lx_, simple->name);

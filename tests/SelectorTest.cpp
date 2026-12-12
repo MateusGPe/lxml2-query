@@ -7,11 +7,12 @@ namespace lxml2query
     {
     public:
         MockSelector(bool match) : match_(match) {}
-        bool matches(lxq::NativeNodePtr node) const override { return match_; }
-        std::string toString() const override { return match_ ? "MockTrue" : "MockFalse"; }
+	    using Selector::matches;
+	    bool matches(lxq::NativeNodePtr /*node*/) const override { return match_; }
+	    std::string toString() const override { return match_ ? "MockTrue" : "MockFalse"; }
 
-    private:
-        bool match_;
+	private:
+	    bool match_;
     };
 
     TEST(SelectorTest, Filter_AllMatch)
@@ -61,21 +62,19 @@ namespace lxml2query
         class PartialMockSelector : public Selector
         {
         public:
-            bool matches(lxq::NativeNodePtr node) const override
-            {
-                return lxq::dom::localName(node) == "div";
-            }
-            std::string toString() const override { return "PartialMock"; }
-        };
+		    using Selector::matches;
+		    bool matches(lxq::NativeNodePtr node) const override { return lxq::dom::localName(node) == "div"; }
+		    std::string toString() const override { return "PartialMock"; }
+	    };
 
-        PartialMockSelector selector;
-        Selector::NodeSet result = selector.Filter(nodes);
+	    PartialMockSelector selector;
+	    Selector::NodeSet result = selector.Filter(nodes);
 
-        EXPECT_EQ(result.size(), 1);
-        EXPECT_EQ(result.count(node1), 1);
+	    EXPECT_EQ(result.size(), 1);
+	    EXPECT_EQ(result.count(node1), 1);
 
-        freeNode(node1);
-        freeNode(node2);
+	    freeNode(node1);
+	    freeNode(node2);
     }
 
     TEST(SelectorTest, MatchAll_EmptyNode)
@@ -114,18 +113,16 @@ namespace lxml2query
         class PartialMockSelector : public Selector
         {
         public:
-            bool matches(lxq::NativeNodePtr node) const override
-            {
-                return lxq::dom::localName(node) == "span";
-            }
-            std::string toString() const override { return "PartialMock"; }
-        };
+		    using Selector::matches;
+		    bool matches(lxq::NativeNodePtr node) const override { return lxq::dom::localName(node) == "span"; }
+		    std::string toString() const override { return "PartialMock"; }
+	    };
 
-        PartialMockSelector selector;
-        Selector::NodeSet result = selector.MatchAll(node);
-        EXPECT_EQ(result.size(), 1);
-        EXPECT_EQ(result.count(lxq::dom::firstChild(node)), 1);
-        freeNode(node);
+	    PartialMockSelector selector;
+	    Selector::NodeSet result = selector.MatchAll(node);
+	    EXPECT_EQ(result.size(), 1);
+	    EXPECT_EQ(result.count(lxq::dom::firstChild(node)), 1);
+	    freeNode(node);
     }
 
     TEST(SelectorTest, MatchAll_TextNodes)
@@ -150,4 +147,4 @@ namespace lxml2query
         MockSelector selector(true);
         EXPECT_EQ(selector.toString(), "MockTrue");
     }
-}
+    } // namespace lxml2query

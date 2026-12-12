@@ -305,7 +305,7 @@ private:
 class LXQ_API PlaceholderExpr final : public XPathExpr
 {
 public:
-	[[nodiscard]] XdmValue evaluate(XPathContext &ctx) const override;
+	[[noreturn]] XdmValue evaluate(XPathContext &ctx) const override;
 	[[nodiscard]] std::string toString() const override { return "?"; }
 };
 

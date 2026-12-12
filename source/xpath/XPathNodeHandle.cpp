@@ -183,14 +183,16 @@ std::string NodeHandle::stringValue() const
 #endif
     case Kind::Attribute:
         return attr != nullptr ? lxq::dom::attrValue(attr, ownerDocument()) : "";
-    case Kind::Document:
-    case Kind::Element:
-    case Kind::Text:
-    case Kind::Comment:
-    case Kind::ProcessingInstruction:
-        return node != nullptr ? lxq::dom::nodeContent(node) : "";
-    }
-    return "";
+	default:
+		break;
+	case Kind::Document:
+	case Kind::Element:
+	case Kind::Text:
+	case Kind::Comment:
+	case Kind::ProcessingInstruction:
+		return node != nullptr ? lxq::dom::nodeContent(node) : "";
+	}
+	return "";
 }
 
 lxq::NativeDocPtr NodeHandle::ownerDocument() const noexcept

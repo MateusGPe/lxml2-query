@@ -647,7 +647,7 @@ template <typename FloatT> std::string formatFloatOrDoubleXPath(FloatT v)
 	{
 		return v < 0 ? "-INF" : "INF";
 	}
-	if (v == static_cast<FloatT>(0))
+	if (std::fpclassify(v) == FP_ZERO)
 	{
 		// Policy Decision #1: -0.0 serializes as "0"
 		return "0";
@@ -1326,7 +1326,9 @@ bool sameNumericKey(const XdmAtomicValue &a, const XdmAtomicValue &b)
 
 	if (!aExact && !bExact)
 	{
-		return getFloatDouble(a) == getFloatDouble(b);
+		const double da = getFloatDouble(a);
+		const double db = getFloatDouble(b);
+		return !std::isnan(da) && !std::isnan(db) && !(da < db) && !(db < da);
 	}
 
 	const XdmAtomicValue &exactVal = aExact ? a : b;

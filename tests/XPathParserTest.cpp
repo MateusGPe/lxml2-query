@@ -43,7 +43,9 @@ TEST(XPathParserTest, ParseValidXPath31Expressions)
         auto s = ast->toString();
         EXPECT_FALSE(s.empty()) << expr;
         if (!expectedSubstr.empty())
-            EXPECT_NE(s.find(expectedSubstr), std::string::npos) << expr << " -> " << s;
+		{
+			EXPECT_NE(s.find(expectedSubstr), std::string::npos) << expr << " -> " << s;
+		}
     };
 
     checkAst("//div[@class = 'main']/p[1]/text()", "/div/p/");

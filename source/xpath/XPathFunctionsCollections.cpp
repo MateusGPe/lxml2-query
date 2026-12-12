@@ -328,7 +328,7 @@ XdmValue arrayInsertBefore(const std::vector<XdmValue> &args, XPathContext &)
 	{
 		throw lxml2::XPathException("Array index out of bounds", "FOAY0001");
 	}
-	members.insert(members.begin() + static_cast<std::ptrdiff_t>(pos - 1), args[2]);
+	members.insert(members.begin() + (pos - 1), args[2]);
 	return XdmValue(XdmItem(std::make_shared<const XdmArray>(std::move(members))));
 }
 

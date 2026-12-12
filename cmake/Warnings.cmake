@@ -66,9 +66,64 @@ function(target_set_warnings)
   set(multiValueArgs ENABLE DISABLE AS_ERROR)
   cmake_parse_arguments(this "" "" "${multiValueArgs}" ${ARGN})
   list(FIND this_ENABLE "ALL" enable_all)
+  list(FIND this_ENABLE "STRICT" enable_strict)
   list(FIND this_DISABLE "ALL" disable_all)
   list(FIND this_AS_ERROR "ALL" as_error_all)
-  if(NOT ${enable_all} EQUAL -1)
+  if(NOT ${enable_strict} EQUAL -1)
+    if(WMSVC)
+      list(
+        APPEND
+        WarningFlags
+        "/W4"
+        "/w14242"
+        "/w14254"
+        "/w14263"
+        "/w14265"
+        "/w14287"
+        "/we4289"
+        "/w14296"
+        "/w14311"
+        "/w14545"
+        "/w14546"
+        "/w14547"
+        "/w14549"
+        "/w14555"
+        "/w14619"
+        "/w14640"
+        "/w14826"
+        "/w14905"
+        "/w14906"
+        "/w14928")
+    elseif(WGCC)
+      list(
+        APPEND
+        WarningFlags
+        "-Wall"
+        "-Wextra"
+        "-Wpedantic"
+        "-Wshadow"
+        "-Wconversion"
+        "-Wsign-conversion"
+        "-Wdouble-promotion"
+        "-Wfloat-conversion"
+        "-Wold-style-cast"
+        "-Wnon-virtual-dtor"
+        "-Woverloaded-virtual"
+        "-Wformat=2"
+        "-Wimplicit-fallthrough"
+        "-Wcast-align"
+        "-Wcast-qual"
+        "-Wnull-dereference"
+        "-Wuseless-cast"
+        "-Wlogical-op"
+        "-Wduplicated-cond"
+        "-Wduplicated-branches"
+        "-Wextra-semi"
+        "-Wundef")
+    elseif(WCLANG)
+      list(APPEND WarningFlags "-Wall" "-Weverything" "-Wpedantic")
+    endif()
+  elseif(NOT ${enable_all} EQUAL -1)
     if(WMSVC)
       # Not all the warnings, but WAll is unusable when using libraries Unless
       # you'd like to support MSVC in the code with pragmas, this is probably
@@ -103,9 +158,10 @@ function(target_set_warnings)
           WarningFlags
           -Wno-unknown-warning-option
           -Wno-padded
-          -Wno-undef
-          -Wno-reserved-id-macro
-          -Wno-inconsistent-missing-destructor-override
+          -Wno-covered-switch-default
+          -Wno-unsafe-buffer-usage
+          -Wno-unsafe-buffer-usage-in-libc-call
+          -Wno-nrvo
           -fcomment-block-commands=test,retval)
         if(NOT CMAKE_CXX_STANDARD EQUAL 98)
           list(APPEND WarningFlags -Wno-c++98-compat -Wno-c++98-compat-pedantic)
@@ -129,7 +185,7 @@ function(target_set_warnings)
   endif()
 
   if(this_ENABLE)
-    list(REMOVE_ITEM this_ENABLE ALL)
+    list(REMOVE_ITEM this_ENABLE ALL STRICT)
     foreach(warning-name IN LISTS this_ENABLE)
       list(APPEND WarningFlags "${WARNING_ENABLE_PREFIX}${warning-name}")
     endforeach()

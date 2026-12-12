@@ -167,11 +167,11 @@ namespace lxml2query
 
 #ifdef LXQ_BACKEND_LIBXML2
         // Create standalone node without doc
-        xmlNodePtr standalone = xmlNewNode(nullptr, BAD_CAST "div");
-        TagSelector rootSel(TagSelector::Operator::Root);
-        EXPECT_FALSE(rootSel.matches(standalone));
-        EXPECT_FALSE(rootSel.matches(nullptr));
-        xmlFreeNode(standalone);
+	    xmlNodePtr standalone = xmlNewNode(nullptr, reinterpret_cast<const xmlChar *>("div"));
+	    TagSelector rootSel(TagSelector::Operator::Root);
+	    EXPECT_FALSE(rootSel.matches(standalone));
+	    EXPECT_FALSE(rootSel.matches(nullptr));
+	    xmlFreeNode(standalone);
 #endif
     }
 
@@ -219,4 +219,12 @@ namespace lxml2query
         ASSERT_EQ(ind.size(), 1u);
         EXPECT_EQ(ind[0]->Attribute("id").value_or(""), "1");
     }
-} // namespace lxml2query
+
+    TEST_F(TagSelectorTest, MatchesWithScopeOverloadVisible)
+    {
+	    TagSelector sel("p");
+	    lxq::NativeNodePtr p1 = GetElementById(root_, "p1");
+	    ASSERT_NE(p1, nullptr);
+	    EXPECT_TRUE(sel.matches(p1, root_));
+    }
+    } // namespace lxml2query

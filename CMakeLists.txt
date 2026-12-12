@@ -104,10 +104,10 @@ target_compile_features(${PROJECT_NAME} PUBLIC cxx_std_17)
 target_compile_options(
   ${PROJECT_NAME}
   PRIVATE $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:
-            $<$<CONFIG:Debug>:-O0;-g;-Wall;-Wextra>
+            $<$<CONFIG:Debug>:-O0;-g>
             $<$<CONFIG:Release>:-O3;-DNDEBUG>
-            $<$<CONFIG:RelWithDebInfo>:-O2;-g;-DNDEBUG;-Wall;-Wextra>
-            $<$<CONFIG:MinSizeRel>:-Os;-DNDEBUG;-Wall;-Wextra>>
+            $<$<CONFIG:RelWithDebInfo>:-O2;-g;-DNDEBUG>
+            $<$<CONFIG:MinSizeRel>:-Os;-DNDEBUG>>
           $<$<CXX_COMPILER_ID:MSVC>:
             /permissive-
             /utf-8
@@ -120,6 +120,10 @@ endif()
 
 function(_lxq_mark_target_system tgt)
   if(TARGET "${tgt}")
+    get_target_property(_aliased "${tgt}" ALIASED_TARGET)
+    if(_aliased)
+      set(tgt "${_aliased}")
+    endif()
     get_target_property(_inc "${tgt}" INTERFACE_INCLUDE_DIRECTORIES)
     if(_inc)
       set_target_properties("${tgt}" PROPERTIES INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${_inc}")
@@ -127,12 +131,24 @@ function(_lxq_mark_target_system tgt)
   endif()
 endfunction()
 
-option(LXML2_QUERY_STRICT "Enable strict compiler warnings (-Werror, -Wpedantic, -Wshadow, -Wconversion)" OFF)
+option(LXML2_QUERY_STRICT "Enable maximum practical compiler warnings with -Werror" OFF)
 if(LXML2_QUERY_STRICT)
-  target_set_warnings(${PROJECT_NAME} ENABLE ALL shadow conversion DISABLE Annoying AS_ERROR ALL)
+  target_set_warnings(${PROJECT_NAME} ENABLE STRICT DISABLE Annoying AS_ERROR ALL)
 else()
   target_set_warnings(${PROJECT_NAME} ENABLE ALL DISABLE Annoying)
 endif()
+
+function(_lxq_apply_test_warnings tgt)
+  if(LXML2_QUERY_STRICT AND TARGET "${tgt}")
+    target_set_warnings("${tgt}" ENABLE STRICT DISABLE Annoying AS_ERROR ALL)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+      # GoogleTest TEST()/TEST_F() macros expand to global/exit-time registrations,
+      # test-only fixtures/mocks defined in .cpp files trigger -Wweak-vtables,
+      # and SKIP_IF_LEXBOR() / GTEST_SKIP() early-returns trigger -Wunreachable-code.
+      target_compile_options("${tgt}" PRIVATE -Wno-global-constructors -Wno-exit-time-destructors -Wno-weak-vtables -Wno-unreachable-code)
+    endif()
+  endif()
+endfunction()
 
 option(LXML2_QUERY_SANITIZE "Enable Address and Undefined Behavior Sanitizers" OFF)
 if(LXML2_QUERY_SANITIZE)
@@ -266,8 +282,10 @@ if(LXML2_QUERY_BACKEND STREQUAL "LIBXML2")
   endif()
 
   if(TARGET LibXml2::LibXml2)
+    _lxq_mark_target_system(LibXml2::LibXml2)
     target_link_libraries(${PROJECT_NAME} PUBLIC LibXml2::LibXml2)
   elseif(TARGET LibXml2)
+    _lxq_mark_target_system(LibXml2)
     target_link_libraries(${PROJECT_NAME} PUBLIC LibXml2)
   endif()
 endif()
@@ -289,6 +307,7 @@ if(LXML2_QUERY_XPATH3)
     )
   endif()
   if(TARGET utf8proc)
+    _lxq_mark_target_system(utf8proc)
     target_link_libraries(${PROJECT_NAME} ${LXQ_XPATH_DEP_LINK} utf8proc)
     target_compile_definitions(${PROJECT_NAME} PRIVATE UTF8PROC_STATIC)
   endif()
@@ -303,8 +322,10 @@ if(LXML2_QUERY_XPATH3)
     )
   endif()
   if(TARGET FastFloat::fast_float)
+    _lxq_mark_target_system(FastFloat::fast_float)
     target_link_libraries(${PROJECT_NAME} ${LXQ_XPATH_DEP_LINK} FastFloat::fast_float)
   elseif(TARGET fast_float)
+    _lxq_mark_target_system(fast_float)
     target_link_libraries(${PROJECT_NAME} ${LXQ_XPATH_DEP_LINK} fast_float)
   endif()
 
@@ -334,8 +355,10 @@ if(LXML2_QUERY_XPATH3 OR LXML2_QUERY_CSS_RE2)
     )
   endif()
   if(TARGET re2::re2)
+    _lxq_mark_target_system(re2::re2)
     target_link_libraries(${PROJECT_NAME} ${LXQ_XPATH_DEP_LINK} re2::re2)
   elseif(TARGET re2)
+    _lxq_mark_target_system(re2)
     target_link_libraries(${PROJECT_NAME} ${LXQ_XPATH_DEP_LINK} re2)
   endif()
 endif()

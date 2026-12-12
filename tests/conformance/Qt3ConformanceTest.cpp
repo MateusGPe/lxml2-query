@@ -4,7 +4,14 @@
 #include "xpath/XPathTypes.h"
 
 #include <gtest/gtest.h>
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wnull-dereference"
+#endif
 #include <jsoncons/json.hpp>
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
 
 #include <cstdlib>
 #include <filesystem>
@@ -36,25 +43,26 @@ std::string normalizeWhitespace(const std::string &s)
 {
     std::string out;
     bool inSpace = true;
-    for (unsigned char c : s)
-    {
-        if (c == ' ' || c == '\t' || c == '\r' || c == '\n')
-        {
-            if (!inSpace && !out.empty())
-            {
-                out.push_back(' ');
-                inSpace = true;
-            }
-        }
-        else
-        {
-            out.push_back(static_cast<char>(c));
-            inSpace = false;
-        }
-    }
-    if (!out.empty() && out.back() == ' ')
-        out.pop_back();
-    return out;
+	for (char ch : s)
+	{
+		unsigned char c = static_cast<unsigned char>(ch);
+		if (c == ' ' || c == '\t' || c == '\r' || c == '\n')
+		{
+			if (!inSpace && !out.empty())
+			{
+				out.push_back(' ');
+				inSpace = true;
+			}
+		}
+		else
+		{
+			out.push_back(static_cast<char>(c));
+			inSpace = false;
+		}
+	}
+	if (!out.empty() && out.back() == ' ')
+		out.pop_back();
+	return out;
 }
 
 struct Qt3Manifest
@@ -133,105 +141,105 @@ bool evaluateAssertion(
     }
     if (tag == "not")
     {
-        for (const auto &c : assertObj["children"].array_range())
-        {
-            return !evaluateAssertion(c, outcome, stubDoc, baseCtx);
-        }
-        return false;
-    }
-    if (tag == "error")
-    {
-        if (!outcome.threw)
-            return false;
-        std::string expectedCode = assertObj.contains("code") ? assertObj["code"].as<std::string>() : "*";
-        if (expectedCode.empty() || expectedCode == "*")
-            return true;
-        return outcome.errorCode == expectedCode;
-    }
+		const auto &children = assertObj["children"];
+		if (!children.empty())
+		{
+			return !evaluateAssertion(children[0], outcome, stubDoc, baseCtx);
+		}
+		return false;
+	}
+	if (tag == "error")
+	{
+		if (!outcome.threw)
+			return false;
+		std::string expectedCode = assertObj.contains("code") ? assertObj["code"].as<std::string>() : "*";
+		if (expectedCode.empty() || expectedCode == "*")
+			return true;
+		return outcome.errorCode == expectedCode;
+	}
 
-    if (outcome.threw)
-        return false;
+	if (outcome.threw)
+		return false;
 
-    if (tag == "assert-true")
-    {
-        if (outcome.value.size() != 1 || !outcome.value[0].isAtomic())
-            return false;
-        const auto &av = outcome.value[0].asAtomic();
-        return av.type() == lxml2::xpath::AtomicType::Boolean && av.asBoolean();
-    }
-    if (tag == "assert-false")
-    {
-        if (outcome.value.size() != 1 || !outcome.value[0].isAtomic())
-            return false;
-        const auto &av = outcome.value[0].asAtomic();
-        return av.type() == lxml2::xpath::AtomicType::Boolean && !av.asBoolean();
-    }
-    if (tag == "assert-empty")
-    {
-        return outcome.value.empty();
-    }
-    if (tag == "assert-count")
-    {
-        size_t expected = std::stoull(trim(assertObj["value"].as<std::string>()));
-        return outcome.value.size() == expected;
-    }
-    if (tag == "assert-string-value")
-    {
-        std::string actual = valueToJoinedString(outcome.value);
-        std::string expected = assertObj["value"].as<std::string>();
-        if (assertObj.contains("normalize") && assertObj["normalize"].as<bool>())
-        {
-            return normalizeWhitespace(actual) == normalizeWhitespace(expected);
-        }
-        return actual == expected;
-    }
-    if (tag == "assert-eq" || tag == "assert-deep-eq")
-    {
-        std::string expectedExpr = assertObj["value"].as<std::string>();
-        try
-        {
-            auto expectedVal = stubDoc.EvaluateXPath(expectedExpr, baseCtx.withoutFocus());
-            return lxml2::xpath::deepEqual(outcome.value, expectedVal);
-        }
-        catch (...)
-        {
-            return false;
-        }
-    }
-    if (tag == "assert-type")
-    {
-        std::string typeExpr = assertObj["value"].as<std::string>();
-        try
-        {
-            auto ctx = baseCtx.withoutFocus();
-            ctx.setVariable("result", outcome.value);
-            auto check = stubDoc.EvaluateXPath("$result instance of " + typeExpr, ctx);
-            return check.size() == 1 && check[0].isAtomic() &&
-                   check[0].asAtomic().type() == lxml2::xpath::AtomicType::Boolean &&
-                   check[0].asAtomic().asBoolean();
-        }
-        catch (...)
-        {
-            return false;
-        }
-    }
-    if (tag == "assert")
-    {
-        std::string predExpr = assertObj["value"].as<std::string>();
-        try
-        {
-            auto ctx = baseCtx.withoutFocus();
-            ctx.setVariable("result", outcome.value);
-            auto check = stubDoc.EvaluateXPath(predExpr, ctx);
-            return check.effectiveBooleanValue();
-        }
-        catch (...)
-        {
-            return false;
-        }
-    }
+	if (tag == "assert-true")
+	{
+		if (outcome.value.size() != 1 || !outcome.value[0].isAtomic())
+			return false;
+		const auto &av = outcome.value[0].asAtomic();
+		return av.type() == lxml2::xpath::AtomicType::Boolean && av.asBoolean();
+	}
+	if (tag == "assert-false")
+	{
+		if (outcome.value.size() != 1 || !outcome.value[0].isAtomic())
+			return false;
+		const auto &av = outcome.value[0].asAtomic();
+		return av.type() == lxml2::xpath::AtomicType::Boolean && !av.asBoolean();
+	}
+	if (tag == "assert-empty")
+	{
+		return outcome.value.empty();
+	}
+	if (tag == "assert-count")
+	{
+		size_t expected = std::stoull(trim(assertObj["value"].as<std::string>()));
+		return outcome.value.size() == expected;
+	}
+	if (tag == "assert-string-value")
+	{
+		std::string actual = valueToJoinedString(outcome.value);
+		std::string expected = assertObj["value"].as<std::string>();
+		if (assertObj.contains("normalize") && assertObj["normalize"].as<bool>())
+		{
+			return normalizeWhitespace(actual) == normalizeWhitespace(expected);
+		}
+		return actual == expected;
+	}
+	if (tag == "assert-eq" || tag == "assert-deep-eq")
+	{
+		std::string expectedExpr = assertObj["value"].as<std::string>();
+		try
+		{
+			auto expectedVal = stubDoc.EvaluateXPath(expectedExpr, baseCtx.withoutFocus());
+			return lxml2::xpath::deepEqual(outcome.value, expectedVal);
+		}
+		catch (...)
+		{
+			return false;
+		}
+	}
+	if (tag == "assert-type")
+	{
+		std::string typeExpr = assertObj["value"].as<std::string>();
+		try
+		{
+			auto ctx = baseCtx.withoutFocus();
+			ctx.setVariable("result", outcome.value);
+			auto check = stubDoc.EvaluateXPath("$result instance of " + typeExpr, ctx);
+			return check.size() == 1 && check[0].isAtomic() &&
+			       check[0].asAtomic().type() == lxml2::xpath::AtomicType::Boolean && check[0].asAtomic().asBoolean();
+		}
+		catch (...)
+		{
+			return false;
+		}
+	}
+	if (tag == "assert")
+	{
+		std::string predExpr = assertObj["value"].as<std::string>();
+		try
+		{
+			auto ctx = baseCtx.withoutFocus();
+			ctx.setVariable("result", outcome.value);
+			auto check = stubDoc.EvaluateXPath(predExpr, ctx);
+			return check.effectiveBooleanValue();
+		}
+		catch (...)
+		{
+			return false;
+		}
+	}
 
-    return false;
+	return false;
 }
 
 TEST(Qt3Conformance, RunXP31Suite)

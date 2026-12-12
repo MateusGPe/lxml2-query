@@ -80,95 +80,114 @@ static inline std::string generateRandomSelector()
 {
     static std::random_device rd;
     static std::mt19937 gen(rd());
-    static std::uniform_int_distribution<> dist(0, 99);
+	static std::uniform_int_distribution<std::size_t> dist(0, 99);
 
-    static const std::vector<std::string> types = {"div", "span", "p", "a", "button", "input", "ul", "li", "article", "section", "header", "footer", "nav", "aside", "main", "form", "table", "td", "th"};
-    static const std::vector<std::string> ids = {"#main", "#header", "#content", "#sidebar", "#footer", "#nav", "#search", "#submit", "#form", "#item"};
-    static const std::vector<std::string> classes = {".text", ".button", ".link", ".item", ".container", ".highlight", ".error", ".active", ".hidden", ".selected", ".menu", ".title", ".image", ".data", ".field"};
-    static const std::vector<std::string> attributes = {
-        "[data-value=\"123\"]", "[href=\"#\"]", "[type=\"text\"]", "[disabled]", "[data-index]", "[lang=\"en\"s]",
-        "[data-type=\"image\"]", "[aria-hidden=\"true\"]", "[data-status=\"success\"]", "[required]", "[data-id=\"abc\"s]",
-        "[data-name=\"user\"]", "[data-count=\"10\"]", "[data-target=\"#target\"]", "[data-action=\"submit\"]", "[data-url=\"https://example.com\" s]"};
-    static const std::vector<std::string> pseudoClasses = {
-        ":contains(a10)", ":first-child()", ":last-child", ":nth-child(3n+1)", ":not(.hidden)", ":empty",
-        ":nth-of-type(2n-10)", ":only-child", ":only-of-type", ":first-of-type", ":last-of-type", ":nth-last-child(6n+1)"};
-    static const std::vector<std::string> combinators = {"  ", " > ", " + ", " ~ ", ", "};
-    static const std::vector<std::string> attributeOperators = {"=", "~=", "|=", "^=", "$=", "*="};
+	static const std::vector<std::string> types = {"div",  "span",    "p",       "a",      "button", "input", "ul",
+	                                               "li",   "article", "section", "header", "footer", "nav",   "aside",
+	                                               "main", "form",    "table",   "td",     "th"};
+	static const std::vector<std::string> ids = {"#main", "#header", "#content", "#sidebar", "#footer",
+	                                             "#nav",  "#search", "#submit",  "#form",    "#item"};
+	static const std::vector<std::string> classes = {".text",      ".button", ".link",   ".item",   ".container",
+	                                                 ".highlight", ".error",  ".active", ".hidden", ".selected",
+	                                                 ".menu",      ".title",  ".image",  ".data",   ".field"};
+	static const std::vector<std::string> attributes = {"[data-value=\"123\"]",
+	                                                    "[href=\"#\"]",
+	                                                    "[type=\"text\"]",
+	                                                    "[disabled]",
+	                                                    "[data-index]",
+	                                                    "[lang=\"en\"s]",
+	                                                    "[data-type=\"image\"]",
+	                                                    "[aria-hidden=\"true\"]",
+	                                                    "[data-status=\"success\"]",
+	                                                    "[required]",
+	                                                    "[data-id=\"abc\"s]",
+	                                                    "[data-name=\"user\"]",
+	                                                    "[data-count=\"10\"]",
+	                                                    "[data-target=\"#target\"]",
+	                                                    "[data-action=\"submit\"]",
+	                                                    "[data-url=\"https://example.com\" s]"};
+	static const std::vector<std::string> pseudoClasses = {
+	    ":contains(a10)", ":first-child()", ":last-child",         ":nth-child(3n+1)",
+	    ":not(.hidden)",  ":empty",         ":nth-of-type(2n-10)", ":only-child",
+	    ":only-of-type",  ":first-of-type", ":last-of-type",       ":nth-last-child(6n+1)"};
+	static const std::vector<std::string> combinators = {"  ", " > ", " + ", " ~ ", ", "};
+	static const std::vector<std::string> attributeOperators = {"=", "~=", "|=", "^=", "$=", "*="};
 
-    std::stringstream selector;
+	std::stringstream selector;
 
-    if (dist(gen) % 3 != 0)
-    {
-        selector << types[dist(gen) % types.size()];
-    }
+	if (dist(gen) % 3 != 0)
+	{
+		selector << types[dist(gen) % types.size()];
+	}
 
-    std::vector<std::string> selectors;
+	std::vector<std::string> selectors;
 
-    if (dist(gen) % 4 == 0)
-    {
-        selectors.push_back(ids[dist(gen) % ids.size()]);
-    }
+	if (dist(gen) % 4 == 0)
+	{
+		selectors.push_back(ids[dist(gen) % ids.size()]);
+	}
 
-    int numClasses = dist(gen) % 4;
-    std::vector<std::string> shuffledClasses = classes;
-    std::sample(classes.begin(), classes.end(), std::back_inserter(shuffledClasses), numClasses, gen);
-    for (int i = 0; i < numClasses; ++i)
-    {
-        if (dist(gen) % 2 == 0)
-        {
-            selectors.push_back(shuffledClasses[i]);
-        }
-    }
+	std::size_t numClasses = dist(gen) % 4;
+	std::vector<std::string> shuffledClasses = classes;
+	std::sample(classes.begin(), classes.end(), std::back_inserter(shuffledClasses), numClasses, gen);
+	for (std::size_t i = 0; i < numClasses; ++i)
+	{
+		if (dist(gen) % 2 == 0)
+		{
+			selectors.push_back(shuffledClasses[i]);
+		}
+	}
 
-    int numAttributes = dist(gen) % 3;
-    std::vector<std::string> shuffledAttributes = attributes;
-    std::sample(attributes.begin(), attributes.end(), std::back_inserter(shuffledAttributes), numAttributes, gen);
-    for (int i = 0; i < numAttributes; ++i)
-    {
-        if (dist(gen) % 2 == 0)
-        {
-            std::string attr = shuffledAttributes[i];
-            size_t equalPos = attr.find('=');
-            if (equalPos != std::string::npos)
-            {
-                std::string operatorStr = attributeOperators[dist(gen) % attributeOperators.size()];
-                if (operatorStr != "=")
-                {
-                    attr.replace(equalPos, 1, operatorStr);
-                }
-            }
-            selectors.push_back(attr);
-        }
-    }
+	std::size_t numAttributes = dist(gen) % 3;
+	std::vector<std::string> shuffledAttributes = attributes;
+	std::sample(attributes.begin(), attributes.end(), std::back_inserter(shuffledAttributes), numAttributes, gen);
+	for (std::size_t i = 0; i < numAttributes; ++i)
+	{
+		if (dist(gen) % 2 == 0)
+		{
+			std::string attr = shuffledAttributes[i];
+			size_t equalPos = attr.find('=');
+			if (equalPos != std::string::npos)
+			{
+				std::string operatorStr = attributeOperators[dist(gen) % attributeOperators.size()];
+				if (operatorStr != "=")
+				{
+					attr.replace(equalPos, 1, operatorStr);
+				}
+			}
+			selectors.push_back(attr);
+		}
+	}
 
-    int numPseudoClasses = dist(gen) % 3;
-    std::vector<std::string> shuffledPseudoClasses = pseudoClasses;
-    std::sample(pseudoClasses.begin(), pseudoClasses.end(), std::back_inserter(shuffledPseudoClasses), numPseudoClasses, gen);
-    for (int i = 0; i < numPseudoClasses; ++i)
-    {
-        if (dist(gen) % 2 == 0)
-        {
-            selectors.push_back(shuffledPseudoClasses[i]);
-        }
-    }
+	std::size_t numPseudoClasses = dist(gen) % 3;
+	std::vector<std::string> shuffledPseudoClasses = pseudoClasses;
+	std::sample(pseudoClasses.begin(), pseudoClasses.end(), std::back_inserter(shuffledPseudoClasses), numPseudoClasses,
+	            gen);
+	for (std::size_t i = 0; i < numPseudoClasses; ++i)
+	{
+		if (dist(gen) % 2 == 0)
+		{
+			selectors.push_back(shuffledPseudoClasses[i]);
+		}
+	}
 
-    std::shuffle(selectors.begin(), selectors.end(), gen);
-    for (const auto &sel : selectors)
-    {
-        selector << sel;
-    }
+	std::shuffle(selectors.begin(), selectors.end(), gen);
+	for (const auto &sel : selectors)
+	{
+		selector << sel;
+	}
 
-    if (dist(gen) % 3 == 0 && !selector.str().empty())
-    {
-        selector << combinators[dist(gen) % combinators.size()] << generateRandomSelector();
-    }
+	if (dist(gen) % 3 == 0 && !selector.str().empty())
+	{
+		selector << combinators[dist(gen) % combinators.size()] << generateRandomSelector();
+	}
 
-    if (selector.str().empty())
-    {
-        return generateRandomSelector();
-    }
+	if (selector.str().empty())
+	{
+		return generateRandomSelector();
+	}
 
-    return selector.str();
+	return selector.str();
 }
 // #include <algorithm>
 

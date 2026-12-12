@@ -7,11 +7,12 @@ namespace lxml2query
     {
     public:
         MockSelector(bool match) : match_(match) {}
-        bool matches(lxq::NativeNodePtr node) const override { return match_; }
-        std::string toString() const override { return match_ ? "MockTrue" : "MockFalse"; }
+	    using Selector::matches;
+	    bool matches(lxq::NativeNodePtr /*node*/) const override { return match_; }
+	    std::string toString() const override { return match_ ? "MockTrue" : "MockFalse"; }
 
-    private:
-        bool match_;
+	private:
+	    bool match_;
     };
 
     TEST(UnarySelectorTest, Not_Match)
@@ -128,4 +129,4 @@ namespace lxml2query
         EXPECT_FALSE(unarySelector.matches(textNode));
         freeNode(node);
     }
-}
+    } // namespace lxml2query

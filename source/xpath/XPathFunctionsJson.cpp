@@ -3,7 +3,14 @@
 
 #include <charconv>
 #include <fast_float/fast_float.h>
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wnull-dereference"
+#endif
 #include <jsoncons/json.hpp>
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
 #include <sstream>
 
 namespace lxml2::xpath::detail

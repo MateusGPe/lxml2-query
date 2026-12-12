@@ -440,4 +440,4 @@ namespace lxml2query
         EXPECT_TRUE(rLink.empty());
     }
 #endif
-} // namespace lxml2query
+    } // namespace lxml2query

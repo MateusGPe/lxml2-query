@@ -75,7 +75,8 @@ void attachAttributes(xmlNodePtr xmlElem, lxb_dom_element_t *lxbElem)
 									  ? std::string(reinterpret_cast<const char *>(valPtr), valLen)
 									  : std::string();
 
-		xmlNewProp(xmlElem, BAD_CAST name.c_str(), BAD_CAST value.c_str());
+		xmlNewProp(xmlElem, reinterpret_cast<const xmlChar *>(name.c_str()),
+		           reinterpret_cast<const xmlChar *>(value.c_str()));
 	}
 }
 
@@ -93,7 +94,7 @@ xmlNodePtr convertSingleNode(xmlDocPtr xmlDoc, xmlNodePtr xmlParent, lxb_dom_nod
 			return nullptr;
 		}
 		const std::string name(reinterpret_cast<const char *>(namePtr), nameLen);
-		xmlNodePtr xmlElem = xmlNewDocNode(xmlDoc, nullptr, BAD_CAST name.c_str(), nullptr);
+		xmlNodePtr xmlElem = xmlNewDocNode(xmlDoc, nullptr, reinterpret_cast<const xmlChar *>(name.c_str()), nullptr);
 		if (xmlElem == nullptr)
 		{
 			return nullptr;
@@ -107,10 +108,10 @@ xmlNodePtr convertSingleNode(xmlDocPtr xmlDoc, xmlNodePtr xmlParent, lxb_dom_nod
 
 		if (const char *nsHref = foreignNamespaceHref(lxbNode->ns))
 		{
-			xmlNsPtr ns = xmlSearchNsByHref(xmlDoc, xmlParent, BAD_CAST nsHref);
+			xmlNsPtr ns = xmlSearchNsByHref(xmlDoc, xmlParent, reinterpret_cast<const xmlChar *>(nsHref));
 			if (ns == nullptr)
 			{
-				ns = xmlNewNs(xmlElem, BAD_CAST nsHref, nullptr);
+				ns = xmlNewNs(xmlElem, reinterpret_cast<const xmlChar *>(nsHref), nullptr);
 			}
 			if (ns != nullptr)
 			{
@@ -129,8 +130,7 @@ xmlNodePtr convertSingleNode(xmlDocPtr xmlDoc, xmlNodePtr xmlParent, lxb_dom_nod
 			return nullptr;
 		}
 		xmlNodePtr textNode = xmlNewDocTextLen(
-			xmlDoc,
-			cdata->data.data != nullptr ? BAD_CAST cdata->data.data : BAD_CAST "",
+			xmlDoc, cdata->data.data != nullptr ? cdata->data.data : reinterpret_cast<const xmlChar *>(""),
 			static_cast<int>(cdata->data.length));
 		if (textNode != nullptr && xmlAddChild(xmlParent, textNode) == nullptr)
 		{
@@ -147,8 +147,7 @@ xmlNodePtr convertSingleNode(xmlDocPtr xmlDoc, xmlNodePtr xmlParent, lxb_dom_nod
 			return nullptr;
 		}
 		xmlNodePtr cdataNode = xmlNewCDataBlock(
-			xmlDoc,
-			cdata->data.data != nullptr ? BAD_CAST cdata->data.data : BAD_CAST "",
+			xmlDoc, cdata->data.data != nullptr ? cdata->data.data : reinterpret_cast<const xmlChar *>(""),
 			static_cast<int>(cdata->data.length));
 		if (cdataNode != nullptr && xmlAddChild(xmlParent, cdataNode) == nullptr)
 		{
@@ -163,7 +162,7 @@ xmlNodePtr convertSingleNode(xmlDocPtr xmlDoc, xmlNodePtr xmlParent, lxb_dom_nod
 		const std::string comment = (cdata->data.data != nullptr && cdata->data.length > 0)
 										? std::string(reinterpret_cast<const char *>(cdata->data.data), cdata->data.length)
 										: std::string();
-		xmlNodePtr commentNode = xmlNewDocComment(xmlDoc, BAD_CAST comment.c_str());
+		xmlNodePtr commentNode = xmlNewDocComment(xmlDoc, reinterpret_cast<const xmlChar *>(comment.c_str()));
 		if (commentNode != nullptr && xmlAddChild(xmlParent, commentNode) == nullptr)
 		{
 			xmlFreeNode(commentNode);
@@ -192,11 +191,9 @@ xmlNodePtr convertSingleNode(xmlDocPtr xmlDoc, xmlNodePtr xmlParent, lxb_dom_nod
 									  ? std::string(reinterpret_cast<const char *>(sysPtr), sysLen)
 									  : std::string();
 
-		xmlCreateIntSubset(
-			xmlDoc,
-			BAD_CAST dtName.c_str(),
-			pubId.empty() ? nullptr : BAD_CAST pubId.c_str(),
-			sysId.empty() ? nullptr : BAD_CAST sysId.c_str());
+		xmlCreateIntSubset(xmlDoc, reinterpret_cast<const xmlChar *>(dtName.c_str()),
+			               pubId.empty() ? nullptr : reinterpret_cast<const xmlChar *>(pubId.c_str()),
+			               sysId.empty() ? nullptr : reinterpret_cast<const xmlChar *>(sysId.c_str()));
 		return nullptr;
 	}
 	default:

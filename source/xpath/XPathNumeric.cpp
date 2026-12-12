@@ -98,17 +98,17 @@ bool dyadicEqualsDecimal(const DyadicRational &dy, const DecimalValue &dec)
 
 std::pair<BigInt, BigInt> integerBoundsForSubtype(AtomicType t)
 {
-	static const BigInt kMinLong = BigInt::fromInt64(std::numeric_limits<int64_t>::min());
-	static const BigInt kMaxLong = BigInt::fromInt64(std::numeric_limits<int64_t>::max());
-	static const BigInt kMaxULong = BigInt::fromUInt64(std::numeric_limits<uint64_t>::max());
-	static const BigInt kZero(0);
-	static const BigInt kOne(1);
-	static const BigInt kNegOne(-1);
+	static const BigInt *const kMinLong = new BigInt(BigInt::fromInt64(std::numeric_limits<int64_t>::min()));
+	static const BigInt *const kMaxLong = new BigInt(BigInt::fromInt64(std::numeric_limits<int64_t>::max()));
+	static const BigInt *const kMaxULong = new BigInt(BigInt::fromUInt64(std::numeric_limits<uint64_t>::max()));
+	static const BigInt *const kZero = new BigInt(0);
+	static const BigInt *const kOne = new BigInt(1);
+	static const BigInt *const kNegOne = new BigInt(-1);
 
 	switch (t)
 	{
 		case AtomicType::Long:
-			return {kMinLong, kMaxLong};
+			return {*kMinLong, *kMaxLong};
 		case AtomicType::Int:
 			return {BigInt(-2147483648LL), BigInt(2147483647LL)};
 		case AtomicType::Short:
@@ -116,21 +116,21 @@ std::pair<BigInt, BigInt> integerBoundsForSubtype(AtomicType t)
 		case AtomicType::Byte:
 			return {BigInt(-128), BigInt(127)};
 		case AtomicType::UnsignedLong:
-			return {kZero, kMaxULong};
+			return {*kZero, *kMaxULong};
 		case AtomicType::UnsignedInt:
-			return {kZero, BigInt(4294967295LL)};
+			return {*kZero, BigInt(4294967295LL)};
 		case AtomicType::UnsignedShort:
-			return {kZero, BigInt(65535)};
+			return {*kZero, BigInt(65535)};
 		case AtomicType::UnsignedByte:
-			return {kZero, BigInt(255)};
+			return {*kZero, BigInt(255)};
 		case AtomicType::NonNegativeInteger:
-			return {kZero, BigInt()};
+			return {*kZero, BigInt()};
 		case AtomicType::PositiveInteger:
-			return {kOne, BigInt()};
+			return {*kOne, BigInt()};
 		case AtomicType::NonPositiveInteger:
-			return {BigInt(), kZero};
+			return {BigInt(), *kZero};
 		case AtomicType::NegativeInteger:
-			return {BigInt(), kNegOne};
+			return {BigInt(), *kNegOne};
 		default:
 			return {BigInt(), BigInt()};
 	}
@@ -168,8 +168,9 @@ bool applyCmpOp(AtomicCmpOp op, int cmp) noexcept
 			return cmp > 0;
 		case AtomicCmpOp::Ge:
 			return cmp >= 0;
+		default:
+			return false;
 	}
-	return false;
 }
 
 std::string_view normalizePrefixXsd(std::string_view name, std::string &scratch)
@@ -358,6 +359,8 @@ std::string_view atomicTypeName(AtomicType t) noexcept
 			return "xs:IDREF";
 		case AtomicType::ENTITY:
 			return "xs:ENTITY";
+		default:
+			break;
 	}
 	return "xs:anyAtomicType";
 }
@@ -615,9 +618,9 @@ BigInt BigInt::parse(std::string_view sv)
 
 bool BigInt::fitsInt64() const noexcept
 {
-	static const BigInt kMin = BigInt::fromInt64(std::numeric_limits<int64_t>::min());
-	static const BigInt kMax = BigInt::fromInt64(std::numeric_limits<int64_t>::max());
-	return *this >= kMin && *this <= kMax;
+	static const BigInt *const kMin = new BigInt(BigInt::fromInt64(std::numeric_limits<int64_t>::min()));
+	static const BigInt *const kMax = new BigInt(BigInt::fromInt64(std::numeric_limits<int64_t>::max()));
+	return *this >= *kMin && *this <= *kMax;
 }
 
 int64_t BigInt::toInt64() const
@@ -648,8 +651,8 @@ int64_t BigInt::toInt64() const
 
 bool BigInt::fitsUInt64() const noexcept
 {
-	static const BigInt kMax = BigInt::fromUInt64(std::numeric_limits<uint64_t>::max());
-	return !negative_ && *this <= kMax;
+	static const BigInt *const kMax = new BigInt(BigInt::fromUInt64(std::numeric_limits<uint64_t>::max()));
+	return !negative_ && *this <= *kMax;
 }
 
 uint64_t BigInt::toUInt64() const
@@ -1005,10 +1008,10 @@ void DecimalValue::normalize()
 	{
 		return;
 	}
-	static const BigInt kTen(10);
+	static const BigInt *const kTen = new BigInt(10);
 	while (scale > 0)
 	{
-		auto [q, r] = coeff.divMod(kTen);
+		auto [q, r] = coeff.divMod(*kTen);
 		if (!r.isZero())
 		{
 			break;

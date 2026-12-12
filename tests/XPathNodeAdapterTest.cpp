@@ -181,11 +181,11 @@ TEST(XPathNodeAdapterTest, HtmlVsXmlCaseSensitivity)
     EXPECT_TRUE(htmlRoot.isHtml());
 
 #ifdef LXQ_BACKEND_LIBXML2
-    Document xmlDoc;
-    ASSERT_TRUE(xmlDoc.parseXmlMemory(SAMPLE_XML));
-    EXPECT_EQ(xmlDoc.EvaluateXPath("//ITEM").size(), 0u);
-    EXPECT_EQ(xmlDoc.EvaluateXPath("//item").size(), 1u);
-    EXPECT_EQ(xmlDoc.EvaluateXPath("//element(ITEM)").size(), 0u);
+	Document xmlTestDoc;
+	ASSERT_TRUE(xmlTestDoc.parseXmlMemory(SAMPLE_XML));
+	EXPECT_EQ(xmlTestDoc.EvaluateXPath("//ITEM").size(), 0u);
+	EXPECT_EQ(xmlTestDoc.EvaluateXPath("//item").size(), 1u);
+	EXPECT_EQ(xmlTestDoc.EvaluateXPath("//element(ITEM)").size(), 0u);
 #endif
 }
 

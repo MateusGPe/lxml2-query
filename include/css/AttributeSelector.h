@@ -33,7 +33,8 @@ public:
     AttributeSelector() = delete;
     AttributeSelector(Operator _operator, std::string_view key, std::string_view value, bool sensitive);
     AttributeSelector(Operator _operator, std::string_view key, std::string_view value, bool sensitive, NsMode nsMode, std::string_view nsPrefix = "");
-    [[nodiscard]] bool matches(lxq::NativeNodePtr node) const override;
+	using Selector::matches;
+	[[nodiscard]] bool matches(lxq::NativeNodePtr node) const override;
 #ifdef LXQ_CSS_USE_RE2
     ~AttributeSelector() override;
 #else

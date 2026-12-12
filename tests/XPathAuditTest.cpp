@@ -26,8 +26,8 @@ void expectXPathCode(Document &doc, const std::string &expr, const std::string &
     }
 }
 
-void expectXPathCodeWithCtx(Document &doc, const std::string &expr, const lxml2::xpath::XPathContext &ctx,
-                            const std::string &expectedCode)
+[[maybe_unused]] void expectXPathCodeWithCtx(Document &doc, const std::string &expr,
+                                             const lxml2::xpath::XPathContext &ctx, const std::string &expectedCode)
 {
     try
     {
@@ -40,7 +40,7 @@ void expectXPathCodeWithCtx(Document &doc, const std::string &expr, const lxml2:
     }
 }
 
-std::vector<std::string> collectNames(const lxml2::xpath::XdmValue &val)
+[[maybe_unused]] std::vector<std::string> collectNames(const lxml2::xpath::XdmValue &val)
 {
     std::vector<std::string> names;
     for (std::size_t i = 0; i < val.size(); ++i)

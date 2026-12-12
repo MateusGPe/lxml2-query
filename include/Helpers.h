@@ -109,43 +109,36 @@
         return "";
     }
 
-    auto end = text.begin() + lastNonSpace + 1;
-    auto it = text.begin();
+	std::size_t firstNonSpace = text.find_first_not_of(" \t\n\r\f\v");
+	if (firstNonSpace == std::string_view::npos)
+	{
+		return "";
+	}
 
-    while (it != end && isAsciiSpace(*it))
-    {
-        ++it;
-    }
+	const std::string_view trimmed = text.substr(firstNonSpace, lastNonSpace - firstNonSpace + 1);
 
-    auto size = end - it;
-    if (size < 1)
-    {
-        return "";
-    }
+	std::string normalized;
+	normalized.reserve(trimmed.size());
+	bool inWhitespace = false;
 
-    std::string normalized;
-    normalized.reserve(static_cast<std::size_t>(size));
-    bool inWhitespace = false;
+	for (char c : trimmed)
+	{
+		if (isAsciiSpace(c))
+		{
+			if (!inWhitespace)
+			{
+				normalized += ' ';
+				inWhitespace = true;
+			}
+		}
+		else
+		{
+			normalized += c;
+			inWhitespace = false;
+		}
+	}
 
-    for (; it != end; ++it)
-    {
-        char c = *it;
-        if (isAsciiSpace(c))
-        {
-            if (!inWhitespace)
-            {
-                normalized += ' ';
-                inWhitespace = true;
-            }
-        }
-        else
-        {
-            normalized += c;
-            inWhitespace = false;
-        }
-    }
-
-    return normalized;
+	return normalized;
 }
 
 [[nodiscard]] inline bool NodeIsEmpty(lxq::NativeNodePtr node)
@@ -510,19 +503,19 @@ inline void forEachAttribute(lxq::NativeNodePtr node, Fn &&fn)
         {
             continue;
         }
-        const std::string val = lxq::dom::attrValue(attr, doc);
-        if constexpr (std::is_convertible_v<decltype(fn(name, val)), bool>)
-        {
-            if (!fn(name, val))
-            {
-                return;
-            }
-        }
-        else
-        {
-            fn(name, val);
-        }
-    }
+		const std::string attrVal = lxq::dom::attrValue(attr, doc);
+		if constexpr (std::is_convertible_v<decltype(fn(name, attrVal)), bool>)
+		{
+			if (!fn(name, attrVal))
+			{
+				return;
+			}
+		}
+		else
+		{
+			fn(name, attrVal);
+		}
+	}
 }
 
 template <typename Fn>

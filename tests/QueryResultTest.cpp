@@ -224,4 +224,4 @@ namespace lxml2query
         QueryResult deduped = multiRoot.Find("p");
         EXPECT_EQ(deduped.size(), 2u);
     }
-}
+    } // namespace lxml2query

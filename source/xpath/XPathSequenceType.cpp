@@ -406,6 +406,8 @@ bool SequenceType::matches(const XdmValue &val, const std::unordered_map<std::st
 			break;
 		case Occurrence::ZeroOrMore:
 			break;
+		default:
+			break;
 	}
 	for (const auto &item : val.items())
 	{
@@ -643,8 +645,9 @@ bool SequenceType::matchesItem(const XdmItem &item,
 				return true;
 			}
 			return false;
+		default:
+			return false;
 	}
-	return false;
 }
 
 namespace
@@ -662,8 +665,9 @@ bool occurrenceIsSubtype(Occurrence a, Occurrence b) noexcept
 			return a == Occurrence::ExactlyOne || a == Occurrence::ZeroOrOne;
 		case Occurrence::ExactlyOne:
 			return a == Occurrence::ExactlyOne;
+		default:
+			return false;
 	}
-	return false;
 }
 
 bool isNodeKind(SequenceType::ItemKind k) noexcept

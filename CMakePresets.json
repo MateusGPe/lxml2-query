@@ -48,6 +48,32 @@
       }
     },
     {
+      "name": "strict-clang-libxml2",
+      "displayName": "Strict Clang -Weverything (libxml2, -Werror)",
+      "inherits": "base",
+      "binaryDir": "${sourceDir}/build-strict-clang-libxml2",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_CXX_COMPILER": "clang++",
+        "LXML2_QUERY_BACKEND": "LIBXML2",
+        "LXML2_QUERY_STRICT": "ON"
+      }
+    },
+    {
+      "name": "strict-clang-lexbor",
+      "displayName": "Strict Clang -Weverything (lexbor, -Werror)",
+      "inherits": "base",
+      "binaryDir": "${sourceDir}/build-strict-clang-lexbor",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_CXX_COMPILER": "clang++",
+        "LXML2_QUERY_BACKEND": "LEXBOR",
+        "LXML2_QUERY_STRICT": "ON"
+      }
+    },
+    {
       "name": "sanitizers-libxml2",
       "displayName": "Sanitizers (libxml2, ASan+UBSan)",
       "inherits": "base",
@@ -85,6 +111,8 @@
     { "name": "dev-libxml2", "configurePreset": "dev-libxml2" },
     { "name": "strict-libxml2", "configurePreset": "strict-libxml2" },
     { "name": "strict-lexbor", "configurePreset": "strict-lexbor" },
+    { "name": "strict-clang-libxml2", "configurePreset": "strict-clang-libxml2" },
+    { "name": "strict-clang-lexbor", "configurePreset": "strict-clang-lexbor" },
     { "name": "sanitizers-libxml2", "configurePreset": "sanitizers-libxml2" },
     { "name": "sanitizers-lexbor", "configurePreset": "sanitizers-lexbor" },
     { "name": "coverage", "configurePreset": "coverage" }
@@ -98,6 +126,16 @@
     {
       "name": "strict-lexbor",
       "configurePreset": "strict-lexbor",
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "strict-clang-libxml2",
+      "configurePreset": "strict-clang-libxml2",
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "strict-clang-lexbor",
+      "configurePreset": "strict-clang-lexbor",
       "output": { "outputOnFailure": true }
     },
     {

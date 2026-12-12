@@ -7,39 +7,42 @@ namespace lxml2query
     {
     public:
         MockSelector(bool match) : match_(match) {}
-        bool matches(lxq::NativeNodePtr node) const override { return match_; }
-        std::string toString() const override { return match_ ? "MockTrue" : "MockFalse"; }
+	    using Selector::matches;
+	    bool matches(lxq::NativeNodePtr /*node*/) const override { return match_; }
+	    std::string toString() const override { return match_ ? "MockTrue" : "MockFalse"; }
 
-    private:
-        bool match_;
+	private:
+	    bool match_;
     };
 
     class MockName : public Selector
     {
     public:
         MockName(const std::string &match) : match_(match) {}
-        bool matches(lxq::NativeNodePtr node) const override
-        {
-            const std::string_view name = lxq::dom::localName(node);
-            bool result = (name == match_);
-            GTEST_LOG_(INFO) << "node->name: " << name << " == " << match_ << " = " << std::boolalpha << result;
-            return result;
-        }
-        std::string toString() const override { return match_; }
+	    using Selector::matches;
+	    bool matches(lxq::NativeNodePtr node) const override
+	    {
+		    const std::string_view name = lxq::dom::localName(node);
+		    bool result = (name == match_);
+		    GTEST_LOG_(INFO) << "node->name: " << name << " == " << match_ << " = " << std::boolalpha << result;
+		    return result;
+	    }
+	    std::string toString() const override { return match_; }
 
-    private:
-        std::string match_;
+	private:
+	    std::string match_;
     };
 
     class MockAlphaSelector : public Selector
     {
     public:
         MockAlphaSelector(bool match) : match_(match) {}
-        bool matches(lxq::NativeNodePtr node) const override { return match_; }
-        std::string toString() const override { return match_ ? "alpha" : "beta"; }
+	    using Selector::matches;
+	    bool matches(lxq::NativeNodePtr /*node*/) const override { return match_; }
+	    std::string toString() const override { return match_ ? "alpha" : "beta"; }
 
-    private:
-        bool match_;
+	private:
+	    bool match_;
     };
 
     TEST(BinarySelectorTest, Union_TrueTrue)
@@ -152,24 +155,23 @@ namespace lxml2query
 
     TEST(BinarySelectorTest, Descendant_Match)
     {
-        lxq::NativeNodePtr node = createNode("<parent><grandparent><child></child></grandparent></parent>");
-        lxq::NativeNodePtr parent = node;
-        lxq::NativeNodePtr child = lxq::dom::firstChild(lxq::dom::firstChild(node));
+	    lxq::NativeNodePtr node = createNode("<parent><grandparent><child></child></grandparent></parent>");
+	    lxq::NativeNodePtr child = lxq::dom::firstChild(lxq::dom::firstChild(node));
 
-        auto lselector = std::make_shared<MockName>("parent");
-        auto rselector = std::make_shared<MockName>("child");
+	    auto lselector = std::make_shared<MockName>("parent");
+	    auto rselector = std::make_shared<MockName>("child");
 
-        BinarySelector selector1(BinarySelector::Operator::Descendant, lselector, rselector);
+	    BinarySelector selector1(BinarySelector::Operator::Descendant, lselector, rselector);
 
-        EXPECT_TRUE(selector1.matches(child));
-        EXPECT_EQ(selector1.toString(), "parent child");
+	    EXPECT_TRUE(selector1.matches(child));
+	    EXPECT_EQ(selector1.toString(), "parent child");
 
-        BinarySelector selector2(BinarySelector::Operator::Descendant, rselector, lselector);
+	    BinarySelector selector2(BinarySelector::Operator::Descendant, rselector, lselector);
 
-        EXPECT_FALSE(selector2.matches(child));
-        EXPECT_EQ(selector2.toString(), "child parent");
+	    EXPECT_FALSE(selector2.matches(child));
+	    EXPECT_EQ(selector2.toString(), "child parent");
 
-        freeNode(node);
+	    freeNode(node);
     }
 
     TEST(BinarySelectorTest, Descendant_NoMatchAncestor)
@@ -432,4 +434,4 @@ namespace lxml2query
         EXPECT_FALSE(selector.matches(nullptr));
         freeNode(node);
     }
-}
+    } // namespace lxml2query

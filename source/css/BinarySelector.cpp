@@ -92,8 +92,6 @@ bool BinarySelector::matches(lxq::NativeNodePtr node, lxq::NativeNodePtr scope) 
 		default:
 			return false;
 	}
-
-	return false;
 }
 
 std::string BinarySelector::toString() const

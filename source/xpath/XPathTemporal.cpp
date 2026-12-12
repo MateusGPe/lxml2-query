@@ -215,14 +215,8 @@ bool parseXsdYearPrefix(std::string_view s, std::size_t &pos, int64_t &yearOut, 
     return true;
 }
 
-bool parseTimeBody(
-    std::string_view s,
-    std::size_t &pos,
-    int &hour,
-    int &minute,
-    int &second,
-    int32_t &nanosecond,
-    bool &isMidnight24) noexcept
+static bool parseTimeBody(std::string_view s, std::size_t &pos, int &hour, int &minute, int &second,
+                          int32_t &nanosecond, bool &isMidnight24) noexcept
 {
     isMidnight24 = false;
     nanosecond = 0;
@@ -253,33 +247,33 @@ bool parseTimeBody(
             }
             if (scale > 0)
             {
-                ns += static_cast<int32_t>(s[pos] - '0') * scale;
-                scale /= 10;
-            }
-            ++pos;
-        }
-        if (pos == fracStart)
-        {
-            return false; // bare trailing '.'
-        }
-        if (hour == 24 && anyNonZero)
-        {
-            return false;
-        }
-        nanosecond = ns;
-    }
+				ns += (s[pos] - '0') * scale;
+				scale /= 10;
+			}
+			++pos;
+		}
+		if (pos == fracStart)
+		{
+			return false; // bare trailing '.'
+		}
+		if (hour == 24 && anyNonZero)
+		{
+			return false;
+		}
+		nanosecond = ns;
+	}
 
-    if (hour == 24)
-    {
-        if (minute != 0 || second != 0 || nanosecond != 0)
-        {
-            return false;
-        }
-        hour = 0;
-        isMidnight24 = true;
-        return true;
-    }
-    return hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59 && second >= 0 && second <= 59;
+	if (hour == 24)
+	{
+		if (minute != 0 || second != 0 || nanosecond != 0)
+		{
+			return false;
+		}
+		hour = 0;
+		isMidnight24 = true;
+		return true;
+	}
+	return hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59 && second >= 0 && second <= 59;
 }
 
 DateTimeValue parseGregorianToDateTime(AtomicType gType, std::string_view sv)
@@ -890,68 +884,66 @@ XdmAtomicValue addDurationToDateTime(
 
         if (dt.type() == AtomicType::Time)
         {
-            static const BigInt kDayNanos = BigInt(86400LL) * BigInt(1000000000LL);
-            int64_t curNanos = (static_cast<int64_t>(res.hour) * 3600 +
-                                static_cast<int64_t>(res.minute) * 60 +
-                                static_cast<int64_t>(res.second)) *
-                                   1000000000LL +
-                               res.nanosecond;
-            BigInt total = BigInt(curNanos) + durNanos;
-            auto [q, r] = total.divMod(kDayNanos);
-            (void)q;
-            if (r.isNegative())
-            {
-                r = r + kDayNanos;
-            }
-            int64_t remNanos = r.toInt64();
-            int64_t remSecs = remNanos / 1000000000LL;
-            res.nanosecond = static_cast<int32_t>(remNanos % 1000000000LL);
-            res.hour = static_cast<int>(remSecs / 3600);
-            res.minute = static_cast<int>((remSecs % 3600) / 60);
-            res.second = static_cast<int>(remSecs % 60);
-            return XdmAtomicValue(res, AtomicType::Time);
-        }
+			static const BigInt *const kDayNanos = new BigInt(BigInt(86400LL) * BigInt(1000000000LL));
+			int64_t curNanos = (static_cast<int64_t>(res.hour) * 3600 + static_cast<int64_t>(res.minute) * 60 +
+			                    static_cast<int64_t>(res.second)) *
+			                       1000000000LL +
+			                   res.nanosecond;
+			BigInt total = BigInt(curNanos) + durNanos;
+			auto [q, r] = total.divMod(*kDayNanos);
+			(void)q;
+			if (r.isNegative())
+			{
+				r = r + *kDayNanos;
+			}
+			int64_t remNanos = r.toInt64();
+			int64_t remSecs = remNanos / 1000000000LL;
+			res.nanosecond = static_cast<int32_t>(remNanos % 1000000000LL);
+			res.hour = static_cast<int>(remSecs / 3600);
+			res.minute = static_cast<int>((remSecs % 3600) / 60);
+			res.second = static_cast<int>(remSecs % 60);
+			return XdmAtomicValue(res, AtomicType::Time);
+		}
 
-        static const BigInt kDayNanos = BigInt(86400LL) * BigInt(1000000000LL);
-        int64_t curJdn = dateToJdnXsd(res.year, res.month, res.day);
-        int64_t curTimeNanos = (static_cast<int64_t>(res.hour) * 3600 +
-                                static_cast<int64_t>(res.minute) * 60 +
-                                static_cast<int64_t>(res.second)) *
-                                   1000000000LL +
-                               res.nanosecond;
-        BigInt total = BigInt(curJdn) * kDayNanos + BigInt(curTimeNanos) + durNanos;
-        auto [newJdnBig, remNanosBig] = total.divMod(kDayNanos);
-        if (remNanosBig.isNegative())
-        {
-            remNanosBig = remNanosBig + kDayNanos;
-            newJdnBig = newJdnBig - BigInt(1);
-        }
-        if (!newJdnBig.fitsInt64())
-        {
-            throw lxml2::XPathTypeException("Date/time arithmetic day overflow", "FODT0002");
-        }
-        jdnToDateXsd(newJdnBig.toInt64(), res.year, res.month, res.day);
-        if (res.year > MAX_TEMPORAL_YEAR || res.year < -MAX_TEMPORAL_YEAR)
-        {
-            throw lxml2::XPathTypeException("Result year out of range", "FODT0001");
-        }
-        int64_t remNanos = remNanosBig.toInt64();
-        int64_t remSecs = remNanos / 1000000000LL;
-        res.nanosecond = static_cast<int32_t>(remNanos % 1000000000LL);
-        res.hour = static_cast<int>(remSecs / 3600);
-        res.minute = static_cast<int>((remSecs % 3600) / 60);
-        res.second = static_cast<int>(remSecs % 60);
-    }
+		static const BigInt *const kDayNanos = new BigInt(BigInt(86400LL) * BigInt(1000000000LL));
+		int64_t curJdn = dateToJdnXsd(res.year, res.month, res.day);
+		int64_t curTimeNanos = (static_cast<int64_t>(res.hour) * 3600 + static_cast<int64_t>(res.minute) * 60 +
+		                        static_cast<int64_t>(res.second)) *
+		                           1000000000LL +
+		                       res.nanosecond;
+		BigInt total = BigInt(curJdn) * *kDayNanos + BigInt(curTimeNanos) + durNanos;
+		auto [newJdnBig, remNanosBig] = total.divMod(*kDayNanos);
+		if (remNanosBig.isNegative())
+		{
+			remNanosBig = remNanosBig + *kDayNanos;
+			newJdnBig = newJdnBig - BigInt(1);
+		}
+		if (!newJdnBig.fitsInt64())
+		{
+			throw lxml2::XPathTypeException("Date/time arithmetic day overflow", "FODT0002");
+		}
+		jdnToDateXsd(newJdnBig.toInt64(), res.year, res.month, res.day);
+		if (res.year > MAX_TEMPORAL_YEAR || res.year < -MAX_TEMPORAL_YEAR)
+		{
+			throw lxml2::XPathTypeException("Result year out of range", "FODT0001");
+		}
+		int64_t remNanos = remNanosBig.toInt64();
+		int64_t remSecs = remNanos / 1000000000LL;
+		res.nanosecond = static_cast<int32_t>(remNanos % 1000000000LL);
+		res.hour = static_cast<int>(remSecs / 3600);
+		res.minute = static_cast<int>((remSecs % 3600) / 60);
+		res.second = static_cast<int>(remSecs % 60);
+	}
 
-    if (dt.type() == AtomicType::Date)
-    {
-        res.hour = 0;
-        res.minute = 0;
-        res.second = 0;
-        res.nanosecond = 0;
-        return XdmAtomicValue(res, AtomicType::Date);
-    }
-    return XdmAtomicValue(res, AtomicType::DateTime);
+	if (dt.type() == AtomicType::Date)
+	{
+		res.hour = 0;
+		res.minute = 0;
+		res.second = 0;
+		res.nanosecond = 0;
+		return XdmAtomicValue(res, AtomicType::Date);
+	}
+	return XdmAtomicValue(res, AtomicType::DateTime);
 }
 
 XdmAtomicValue subtractDateTimes(
@@ -1071,31 +1063,31 @@ XdmAtomicValue scaleDuration(
         DecimalValue monthsDec = DecimalValue::fromInt64(d.negative ? -d.months : d.months);
         DecimalValue resDec = divide ? monthsDec.div(factor, 28) : (monthsDec * factor);
         // Round half towards +Infinity: floor(x + 0.5)
-        static const DecimalValue kHalf = DecimalValue::parse("0.5");
-        DecimalValue shifted = resDec + kHalf;
-        BigInt trunc = shifted.toBigInt();
-        DecimalValue rem = shifted - DecimalValue::fromBigInt(trunc);
-        if (rem.isNegative())
-        {
-            trunc = trunc - BigInt(1);
-        }
-        BigInt absM = trunc.abs();
-        if (!absM.fitsInt64())
-        {
-            throw lxml2::XPathTypeException("yearMonthDuration arithmetic overflow", "FODT0002");
-        }
-        DurationValue out;
-        out.negative = trunc.isNegative();
-        out.months = absM.toInt64();
-        return XdmAtomicValue(std::move(out), AtomicType::YearMonthDuration);
-    }
+		static const DecimalValue *const kHalf = new DecimalValue(DecimalValue::parse("0.5"));
+		DecimalValue shifted = resDec + *kHalf;
+		BigInt trunc = shifted.toBigInt();
+		DecimalValue rem = shifted - DecimalValue::fromBigInt(trunc);
+		if (rem.isNegative())
+		{
+			trunc = trunc - BigInt(1);
+		}
+		BigInt absM = trunc.abs();
+		if (!absM.fitsInt64())
+		{
+			throw lxml2::XPathTypeException("yearMonthDuration arithmetic overflow", "FODT0002");
+		}
+		DurationValue out;
+		out.negative = trunc.isNegative();
+		out.months = absM.toInt64();
+		return XdmAtomicValue(std::move(out), AtomicType::YearMonthDuration);
+	}
 
-    DecimalValue secsDec = d.negative ? -d.totalSeconds : d.totalSeconds;
-    DecimalValue resS = divide ? secsDec.div(factor, 28) : (secsDec * factor);
-    DurationValue out;
-    out.negative = resS.isNegative();
-    out.totalSeconds = resS.abs();
-    return XdmAtomicValue(std::move(out), AtomicType::DayTimeDuration);
+	DecimalValue secsDec = d.negative ? -d.totalSeconds : d.totalSeconds;
+	DecimalValue resS = divide ? secsDec.div(factor, 28) : (secsDec * factor);
+	DurationValue out;
+	out.negative = resS.isNegative();
+	out.totalSeconds = resS.abs();
+	return XdmAtomicValue(std::move(out), AtomicType::DayTimeDuration);
 }
 
 XdmAtomicValue divideDurations(const XdmAtomicValue &a, const XdmAtomicValue &b)

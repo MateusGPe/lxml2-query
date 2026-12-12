@@ -40,17 +40,30 @@ public:
         : operator_(_operator), oftype_(false), a_(0), b_(0), last_(false), langRanges_(std::move(langRanges)) {}
     TagSelector(Operator _operator, std::vector<int> headingLevels)
         : operator_(_operator), oftype_(false), a_(0), b_(0), last_(false), headingLevels_(std::move(headingLevels)) {}
-    TagSelector(bool oftype) : operator_(Operator::OnlyChild), oftype_(oftype), a_(0), b_(0), last_(false), refvalue_("") {}
-    TagSelector(int a, int b, bool last, bool oftype, SelectorPtr filterSelector = nullptr)
-        : operator_(Operator::NthChild), oftype_(oftype), a_(a), b_(b), last_(last), refvalue_(""), filterSelector_(std::move(filterSelector)) {}
-    TagSelector(std::string_view tagname) : operator_(Operator::Tag), oftype_(false), a_(0), b_(0), last_(false), refvalue_(tagname) {}
-    TagSelector(std::string_view tagname, NsMode nsMode, std::string_view nsPrefix = "")
-        : operator_(Operator::Tag), oftype_(false), a_(0), b_(0), last_(false), refvalue_(tagname), nsMode_(nsMode), nsPrefix_(nsPrefix) {}
-    ~TagSelector() override = default;
-    bool matches(lxq::NativeNodePtr node) const override;
-    bool matches(lxq::NativeNodePtr node, lxq::NativeNodePtr scope) const override;
+	explicit TagSelector(bool oftype)
+	    : operator_(Operator::OnlyChild), oftype_(oftype), a_(0), b_(0), last_(false), refvalue_("")
+	{
+	}
+	TagSelector(int a, int b, bool last, bool oftype, SelectorPtr filterSelector = nullptr)
+	    : operator_(Operator::NthChild), oftype_(oftype), a_(a), b_(b), last_(last), refvalue_(""),
+	      filterSelector_(std::move(filterSelector))
+	{
+	}
+	TagSelector(const char *tagname) : TagSelector(std::string_view(tagname ? tagname : "")) {}
+	TagSelector(std::string_view tagname)
+	    : operator_(Operator::Tag), oftype_(false), a_(0), b_(0), last_(false), refvalue_(tagname)
+	{
+	}
+	TagSelector(std::string_view tagname, NsMode nsMode, std::string_view nsPrefix = "")
+	    : operator_(Operator::Tag), oftype_(false), a_(0), b_(0), last_(false), refvalue_(tagname), nsMode_(nsMode),
+	      nsPrefix_(nsPrefix)
+	{
+	}
+	~TagSelector() override = default;
+	bool matches(lxq::NativeNodePtr node) const override;
+	bool matches(lxq::NativeNodePtr node, lxq::NativeNodePtr scope) const override;
 
-    std::string toString() const override;
+	std::string toString() const override;
 
 private:
     Operator operator_;

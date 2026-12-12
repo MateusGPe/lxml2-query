@@ -53,7 +53,9 @@ endif()
 
 target_compile_features(lxml2-query-e2e PRIVATE cxx_std_17)
 
-if(MSVC)
+if(COMMAND _lxq_apply_test_warnings)
+  _lxq_apply_test_warnings(lxml2-query-e2e)
+elseif(MSVC)
   target_compile_options(lxml2-query-e2e PRIVATE /W4)
 else()
   target_compile_options(lxml2-query-e2e PRIVATE -Wall -Wextra -Wpedantic)

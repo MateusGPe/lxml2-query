@@ -1,18 +1,39 @@
 #include "css/TagSelector.h"
 #include "Node.h"
 
+#include <array>
 #include <cstdint>
 #include <iostream>
 #include <iomanip>
+#include <optional>
 #include <sstream>
+#include <utility>
 
 namespace
 {
-static const std::unordered_map<std::string_view, bool> togglabe{
-    {"optgroup", true}, {"menuitem", true}, {"fieldset", true},  {"button", false},
-    {"input", false},   {"select", false},  {"textarea", false}, {"option", false},
-};
+constexpr std::array<std::pair<std::string_view, bool>, 8> kToggleableTags = {{
+    {"optgroup", true},
+    {"menuitem", true},
+    {"fieldset", true},
+    {"button", false},
+    {"input", false},
+    {"select", false},
+    {"textarea", false},
+    {"option", false},
+}};
+
+[[nodiscard]] std::optional<bool> lookupToggleableTag(std::string_view tag) noexcept
+{
+	for (const auto &entry : kToggleableTags)
+	{
+		if (entry.first == tag)
+		{
+			return entry.second;
+		}
+	}
+	return std::nullopt;
 }
+} // namespace
 
 static inline std::vector<std::string> splitSubtags(std::string_view s)
 {
@@ -242,8 +263,8 @@ static inline bool disabledMatch(lxq::NativeNodePtr node)
 	}
 
 	const std::string tag = getLowerElementName(node);
-	auto it = togglabe.find(tag);
-	if (it == togglabe.end())
+	std::optional<bool> isContainer = lookupToggleableTag(tag);
+	if (!isContainer.has_value())
 	{
 		return false;
 	}
@@ -287,7 +308,7 @@ static inline bool disabledMatch(lxq::NativeNodePtr node)
 	{
 		return true;
 	}
-	if (it->second)
+	if (*isContainer)
 	{
 		return false;
 	}
@@ -303,8 +324,8 @@ static inline bool enabledMatch(lxq::NativeNodePtr node)
 	}
 
 	const std::string tag = getLowerElementName(node);
-	auto it = togglabe.find(tag);
-	if (it == togglabe.end())
+	std::optional<bool> isContainer = lookupToggleableTag(tag);
+	if (!isContainer.has_value())
 	{
 		return false;
 	}

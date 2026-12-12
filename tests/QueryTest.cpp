@@ -275,4 +275,4 @@ namespace lxml2query
         EXPECT_EQ(h13[0]->Attribute("id"), "h1");
         EXPECT_EQ(h13[1]->Attribute("id"), "h3");
     }
-}
+    } // namespace lxml2query

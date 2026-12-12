@@ -344,4 +344,4 @@ namespace lxml2query
         freeNode(node);
     }
 #endif
-}
+    } // namespace lxml2query

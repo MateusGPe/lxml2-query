@@ -215,4 +215,4 @@ namespace lxml2query
         EXPECT_EQ(attrs[0].first, "id");
         EXPECT_EQ(attrs[0].second, "r");
     }
-}
+    } // namespace lxml2query

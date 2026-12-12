@@ -675,4 +675,4 @@ namespace lxml2query
         firstLi->ForEachDescendant([&nodeCount](const Node &) { ++nodeCount; });
         EXPECT_EQ(nodeCount, 2u); // <a> and "One"
     }
-}
+    } // namespace lxml2query

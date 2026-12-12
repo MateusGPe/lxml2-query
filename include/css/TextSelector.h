@@ -33,11 +33,12 @@ public:
     ~TextSelector() override = default;
 #endif
 
-    [[nodiscard]] bool matches(lxq::NativeNodePtr node) const override;
-    [[nodiscard]] std::string toString() const override;
+	using Selector::matches;
+	[[nodiscard]] bool matches(lxq::NativeNodePtr node) const override;
+	[[nodiscard]] std::string toString() const override;
 
-    [[nodiscard]] const std::string &getValue() const noexcept { return value_; }
-    [[nodiscard]] Operator getOperator() const noexcept { return operator_; }
+	[[nodiscard]] const std::string &getValue() const noexcept { return value_; }
+	[[nodiscard]] Operator getOperator() const noexcept { return operator_; }
 
 private:
     std::string value_;

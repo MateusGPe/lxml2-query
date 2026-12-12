@@ -115,13 +115,30 @@ if [[ "$MODE" != "quick" ]]; then
 	cmake --preset strict-lexbor
 	cmake --build --preset strict-lexbor --parallel
 	ctest --preset strict-lexbor
+
+	if command -v clang++ >/dev/null 2>&1; then
+		echo "==> [2c/4] Strict Clang -Weverything build & tests (libxml2 & lexbor)"
+		cmake --preset strict-clang-libxml2
+		cmake --build --preset strict-clang-libxml2 --parallel
+		ctest --preset strict-clang-libxml2
+
+		cmake --preset strict-clang-lexbor
+		cmake --build --preset strict-clang-lexbor --parallel
+		ctest --preset strict-clang-lexbor
+	else
+		echo "    WARNING: clang++ not found; skipping Clang -Weverything strict builds." >&2
+	fi
 fi
 
 echo "==> [3/4] Running clang-tidy"
 if command -v clang-tidy >/dev/null 2>&1; then
 	TIDY_FILES="$(echo "$CHANGED_FILES" | grep -E '^(include|source)/.*\.cpp$' || true)"
 	if [[ -n "$TIDY_FILES" ]]; then
-		echo "$TIDY_FILES" | xargs -r clang-tidy -p build-strict-libxml2
+		TIDY_BUILD_DIR="build-strict-libxml2"
+		if [[ -d "build-strict-clang-libxml2" ]]; then
+			TIDY_BUILD_DIR="build-strict-clang-libxml2"
+		fi
+		echo "$TIDY_FILES" | xargs -r clang-tidy -p "$TIDY_BUILD_DIR" --extra-arg=-Wno-unknown-warning-option
 		echo "    clang-tidy passed on $(echo "$TIDY_FILES" | wc -l) translation unit(s)."
 	else
 		echo "    No changed source/*.cpp files to analyze."

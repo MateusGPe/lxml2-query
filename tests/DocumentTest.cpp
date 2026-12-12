@@ -356,4 +356,4 @@ namespace lxml2query
 		EXPECT_EQ(doc.FindFirst(sel)->Id(), "1");
 		EXPECT_FALSE(doc.FindFirst("span").has_value());
 	}
-} // namespace lxml2query
+    } // namespace lxml2query
