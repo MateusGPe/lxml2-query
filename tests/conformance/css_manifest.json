@@ -38,8 +38,6 @@
         "soupsieve/test_level3/test_attribute/test_attribute_begins_cannot_have_empty#1",
         "soupsieve/test_level3/test_attribute/test_attribute_contains_cannot_have_empty#1",
         "soupsieve/test_level3/test_attribute/test_attribute_end_cannot_have_empty#1",
-        "soupsieve/test_level3/test_target/test_not_target#1",
-        "soupsieve/test_level3/test_target/test_target#1",
         "soupsieve/test_level4/test_current/test_current#1",
         "soupsieve/test_level4/test_current/test_current_func#1",
         "soupsieve/test_level4/test_current/test_current_func_nested#1",

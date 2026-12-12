@@ -441,7 +441,29 @@ EM_JS(void, js_free_browser_doc, (uint32_t doc_id), {
 	reg.docs.delete(doc_id);
 });
 
-EM_JS(int, js_pack_dom_tree, (emscripten::EM_VAL root_handle, uint32_t doc_id, uintptr_t dirty_ptr, int observe_mutations, uint32_t *out_meta), {
+EM_JS(int, js_has_pending_mutations, (uint32_t doc_id), {
+	const reg = globalThis.__lxqBrowserDom;
+	if (!reg) return 0;
+	const entry = reg.docs.get(doc_id);
+	if (!entry || !entry.observer) return 0;
+	const recs = entry.observer.takeRecords();
+	return (recs && recs.length > 0) ? 1 : 0;
+});
+
+EM_JS(int, js_matches_dynamic_pseudo, (uint32_t doc_id, uint32_t node_id, const char *pseudo_ptr, int pseudo_len), {
+	const reg = globalThis.__lxqBrowserDom;
+	if (!reg) return 0;
+	const el = reg.get(doc_id, node_id);
+	if (!el || typeof el.matches !== 'function') return 0;
+	const pseudo = UTF8ToString(pseudo_ptr, pseudo_len);
+	try {
+		return el.matches(':' + pseudo) ? 1 : 0;
+	} catch (_) {
+		return 0;
+	}
+});
+
+EM_JS(int, js_pack_dom_tree, (emscripten::EM_VAL root_handle, uint32_t doc_id, uintptr_t dirty_ptr, int observe_mutations, int pierce_shadow_dom, uint32_t *out_meta), {
 	const reg = globalThis.__lxqBrowserDom;
 	const inputNode = Emval.toValue(root_handle);
 	if (!reg || !inputNode) return 0;
@@ -537,6 +559,7 @@ EM_JS(int, js_pack_dom_tree, (emscripten::EM_VAL root_handle, uint32_t doc_id, u
 	}
 
 	const jsNodes = [null];
+	const shadowRootsToObserve = [];
 	const startNode = (nt === 9) ? inputNode : jsRoot;
 	const stack = [{ node: startNode, parentIdx: 0, prevSibIdx: 0 }];
 	const lastChildMap = new Map();
@@ -576,8 +599,18 @@ EM_JS(int, js_pack_dom_tree, (emscripten::EM_VAL root_handle, uint32_t doc_id, u
 		let textPair = [0, 0];
 		let firstAttrIdx = 0;
 		let aCount = 0;
+		let nodeFlags = 0;
 
 		if (nType === 1) {
+			nodeFlags = 2; // kNodeFlagLiveStateValid
+			if (n.checked) nodeFlags |= 4;
+			if (n.selected) nodeFlags |= 8;
+			if (n.indeterminate) nodeFlags |= 16;
+			if (n.disabled) nodeFlags |= 32;
+			if (n.readOnly) nodeFlags |= 64;
+			if (typeof n.value === 'string' && n.value.length > 0) nodeFlags |= 128;
+			if (n.open) nodeFlags |= 256;
+
 			const ln = n.localName || n.nodeName || '';
 			namePair = internString(isHtml ? String(ln).toLowerCase() : String(ln));
 			if (n.prefix) prefixPair = internString(String(n.prefix));
@@ -619,7 +652,7 @@ EM_JS(int, js_pack_dom_tree, (emscripten::EM_VAL root_handle, uint32_t doc_id, u
 		if (namePair[0] < 0 || textPair[0] < 0) return 0;
 
 		const nOff = (nodeBase >> 2) + idx * 16;
-		HEAPU32[nOff + 0] = mappedType & 0xFF;
+		HEAPU32[nOff + 0] = (mappedType & 0xFF) | ((nodeFlags & 0xFFFF) << 8);
 		HEAPU32[nOff + 1] = parentIdx;
 		HEAPU32[nOff + 2] = 0;
 		HEAPU32[nOff + 3] = 0;
@@ -636,6 +669,12 @@ EM_JS(int, js_pack_dom_tree, (emscripten::EM_VAL root_handle, uint32_t doc_id, u
 		HEAPU32[nOff + 14] = textPair[0];
 		HEAPU32[nOff + 15] = textPair[1];
 
+		if (pierce_shadow_dom && nType === 1 && n.shadowRoot) {
+			shadowRootsToObserve.push(n.shadowRoot);
+			for (let c = n.shadowRoot.lastChild; c; c = c.previousSibling) {
+				stack.push({ node: c, parentIdx: idx, prevSibIdx: 0 });
+			}
+		}
 		if (n.lastChild) {
 			for (let c = n.lastChild; c; c = c.previousSibling) {
 				stack.push({ node: c, parentIdx: idx, prevSibIdx: 0 });
@@ -654,18 +693,23 @@ EM_JS(int, js_pack_dom_tree, (emscripten::EM_VAL root_handle, uint32_t doc_id, u
 		observer = new MutationObserver(() => {
 			HEAPU8[dirty_ptr] = 1;
 		});
-		observer.observe(startNode, {
+		const obsOpts = {
 			subtree: true,
 			childList: true,
 			attributes: true,
 			characterData: true
-		});
+		};
+		observer.observe(startNode, obsOpts);
+		for (let i = 0; i < shadowRootsToObserve.length; ++i) {
+			observer.observe(shadowRootsToObserve[i], obsOpts);
+		}
 	}
 	reg.docs.set(doc_id, {
 		root: inputNode,
 		nodes: jsNodes,
 		observer,
-		observe: !!observe_mutations
+		observe: !!observe_mutations,
+		pierceShadow: !!pierce_shadow_dom
 	});
 
 	HEAPU32[(out_meta >> 2) + 0] = nodeCount;
@@ -691,7 +735,7 @@ EM_JS(emscripten::EM_VAL, js_parse_dom_memory, (const char *ptr, int len, int is
 });
 // clang-format on
 
-bool packIntoDoc(BrowserDoc *doc, emscripten::val dom_node, bool observe_mutations)
+bool packIntoDoc(BrowserDoc *doc, emscripten::val dom_node, bool observe_mutations, bool pierce_shadow_dom)
 {
 	if (doc == nullptr || dom_node.isNull() || dom_node.isUndefined())
 	{
@@ -703,7 +747,7 @@ bool packIntoDoc(BrowserDoc *doc, emscripten::val dom_node, bool observe_mutatio
 	activePackContext() = &ctx;
 	uint32_t meta[6] = {0, 0, 0, 0, 0, 1};
 	const int ok = js_pack_dom_tree(dom_node.as_handle(), doc->js_doc_id, reinterpret_cast<uintptr_t>(&doc->dirty_flag),
-	                                observe_mutations ? 1 : 0, meta);
+	                                observe_mutations ? 1 : 0, pierce_shadow_dom ? 1 : 0, meta);
 	activePackContext() = nullptr;
 	if (ok == 0)
 	{
@@ -910,6 +954,16 @@ uint32_t SnapshotBuilder::addProcessingInstruction(uint32_t parent_idx, std::str
 	return idx;
 }
 
+void SnapshotBuilder::setNodeFlags(uint32_t idx, uint16_t flags) noexcept
+{
+	if (idx == 0 || idx >= data_.nodes.size())
+	{
+		return;
+	}
+	data_.nodes[idx].type_and_flags =
+	    (data_.nodes[idx].type_and_flags & kTypeMask) | (static_cast<uint32_t>(flags) << 8u);
+}
+
 SnapshotData SnapshotBuilder::build()
 {
 	SnapshotData out = std::move(data_);
@@ -995,6 +1049,7 @@ void materializeNodes(BrowserDoc *doc, const browser::SnapshotData &snapshot)
 		bn.text_off = pn.text_off;
 		bn.text_len = pn.text_len;
 		bn.type = static_cast<NodeType>(pn.type_and_flags & kTypeMask);
+		bn.flags = static_cast<uint16_t>((pn.type_and_flags >> 8u) & 0xFFFFu);
 
 		const bool flaggedBlank = (pn.type_and_flags & kFlagBlankBit) != 0;
 		if (bn.type == NodeType::Text || bn.type == NodeType::CData)
@@ -1002,7 +1057,7 @@ void materializeNodes(BrowserDoc *doc, const browser::SnapshotData &snapshot)
 			const std::string_view txt(bn.text_len > 0 ? snapshot.strings.data() + bn.text_off : "", bn.text_len);
 			if (flaggedBlank || isAllAsciiSpace(txt))
 			{
-				bn.flags = browser::kNodeFlagBlank;
+				bn.flags |= browser::kNodeFlagBlank;
 			}
 		}
 	}
@@ -1068,7 +1123,35 @@ NativeDocPtr createFromSnapshot(SnapshotData &&snapshot) noexcept
 
 bool isStale(NativeDocPtr doc) noexcept
 {
-	return doc != nullptr && doc->dirty_flag != 0;
+	if (doc == nullptr)
+	{
+		return false;
+	}
+	if (doc->dirty_flag != 0)
+	{
+		return true;
+	}
+#ifdef __EMSCRIPTEN__
+	if (doc->js_doc_id != 0 && js_has_pending_mutations(doc->js_doc_id) != 0)
+	{
+		doc->dirty_flag = 1;
+		return true;
+	}
+#endif
+	return false;
+}
+
+void setAutoSync(NativeDocPtr doc, bool enabled) noexcept
+{
+	if (doc != nullptr)
+	{
+		doc->auto_sync = enabled;
+	}
+}
+
+bool autoSync(NativeDocPtr doc) noexcept
+{
+	return doc != nullptr && doc->auto_sync;
 }
 
 void markStale(NativeDocPtr doc) noexcept
@@ -1101,7 +1184,7 @@ bool sync(NativeDocPtr doc) noexcept
 		return false;
 	}
 	const bool observe = entry["observe"].as<bool>();
-	return packIntoDoc(doc, entry["root"], observe);
+	return packIntoDoc(doc, entry["root"], observe, doc->pierce_shadow_dom);
 #else
 	doc->dirty_flag = 0;
 	return true;
@@ -1110,6 +1193,13 @@ bool sync(NativeDocPtr doc) noexcept
 
 #ifdef __EMSCRIPTEN__
 NativeDocPtr attachDom(emscripten::val dom_node, bool observe_mutations)
+{
+	BrowserAttachOptions opts;
+	opts.observe_mutations = observe_mutations;
+	return attachDom(dom_node, opts);
+}
+
+NativeDocPtr attachDom(emscripten::val dom_node, const BrowserAttachOptions &opts)
 {
 	if (dom_node.isNull() || dom_node.isUndefined())
 	{
@@ -1122,7 +1212,9 @@ NativeDocPtr attachDom(emscripten::val dom_node, bool observe_mutations)
 
 	auto doc = std::make_unique<BrowserDoc>();
 	doc->js_doc_id = docId;
-	if (!packIntoDoc(doc.get(), dom_node, observe_mutations))
+	doc->auto_sync = opts.auto_sync;
+	doc->pierce_shadow_dom = opts.pierce_shadow_dom;
+	if (!packIntoDoc(doc.get(), dom_node, opts.observe_mutations, opts.pierce_shadow_dom))
 	{
 		js_free_browser_doc(docId);
 		throw lxml2::DocumentException("Failed to snapshot browser DOM.");
@@ -1307,6 +1399,22 @@ std::string innerXml(NativeNodePtr node)
 		return {};
 	}
 	return serializeNodes(firstChild(node), false, false);
+}
+
+bool matchesDynamicPseudo(NativeNodePtr node, std::string_view pseudo) noexcept
+{
+#ifdef __EMSCRIPTEN__
+	if (node == nullptr || node->doc == nullptr || node->doc->js_doc_id == 0 || pseudo.empty())
+	{
+		return false;
+	}
+	return js_matches_dynamic_pseudo(node->doc->js_doc_id, node->id, pseudo.data(), static_cast<int>(pseudo.size())) !=
+	       0;
+#else
+	(void)node;
+	(void)pseudo;
+	return false;
+#endif
 }
 
 } // namespace dom

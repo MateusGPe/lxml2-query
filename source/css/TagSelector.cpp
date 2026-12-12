@@ -203,6 +203,46 @@ static inline bool hasLegendInPreviousSiblings(lxq::NativeNodePtr node)
 	return false;
 }
 
+static inline bool hasDisabledState(lxq::NativeNodePtr node) noexcept
+{
+	return lxq::dom::liveDisabled(node).value_or(hasAttribute(node, "disabled"));
+}
+
+static inline bool hasReadOnlyState(lxq::NativeNodePtr node) noexcept
+{
+	return lxq::dom::liveReadOnly(node).value_or(hasAttribute(node, "readonly"));
+}
+
+static inline bool hasOpenState(lxq::NativeNodePtr node) noexcept
+{
+	return lxq::dom::liveOpen(node).value_or(hasAttribute(node, "open"));
+}
+
+static inline std::string_view dynamicPseudoName(TagSelector::Operator op) noexcept
+{
+	switch (op)
+	{
+		case TagSelector::Operator::Focus:
+			return "focus";
+		case TagSelector::Operator::Hover:
+			return "hover";
+		case TagSelector::Operator::Active:
+			return "active";
+		case TagSelector::Operator::FocusWithin:
+			return "focus-within";
+		case TagSelector::Operator::FocusVisible:
+			return "focus-visible";
+		case TagSelector::Operator::Valid:
+			return "valid";
+		case TagSelector::Operator::Invalid:
+			return "invalid";
+		case TagSelector::Operator::Target:
+			return "target";
+		default:
+			return {};
+	}
+}
+
 static inline bool inDisabledFieldset(lxq::NativeNodePtr node)
 {
 	for (lxq::NativeNodePtr cur = node; cur != nullptr && lxq::dom::parent(cur) != nullptr; cur = lxq::dom::parent(cur))
@@ -212,7 +252,7 @@ static inline bool inDisabledFieldset(lxq::NativeNodePtr node)
 			continue;
 		}
 		lxq::NativeNodePtr p = lxq::dom::parent(cur);
-		if (IsEqualElement(p, "fieldset") && hasAttribute(p, "disabled"))
+		if (IsEqualElement(p, "fieldset") && hasDisabledState(p))
 		{
 			if (!IsEqualElement(cur, "legend") || hasLegendInPreviousSiblings(cur))
 			{
@@ -275,12 +315,12 @@ static inline bool disabledMatch(lxq::NativeNodePtr node)
 		{
 			return false;
 		}
-		if (hasAttribute(node, "disabled"))
+		if (hasDisabledState(node))
 		{
 			return true;
 		}
 		if (lxq::NativeNodePtr optgroup = findAncestorTag(node, "optgroup");
-		    optgroup != nullptr && hasAttribute(optgroup, "disabled"))
+		    optgroup != nullptr && hasDisabledState(optgroup))
 		{
 			return true;
 		}
@@ -293,7 +333,7 @@ static inline bool disabledMatch(lxq::NativeNodePtr node)
 
 	if (tag == "optgroup")
 	{
-		if (hasAttribute(node, "disabled"))
+		if (hasDisabledState(node))
 		{
 			return true;
 		}
@@ -304,7 +344,7 @@ static inline bool disabledMatch(lxq::NativeNodePtr node)
 		return false;
 	}
 
-	if (hasAttribute(node, "disabled"))
+	if (hasDisabledState(node))
 	{
 		return true;
 	}
@@ -391,6 +431,10 @@ static inline bool checkedMatch(lxq::NativeNodePtr node)
 		std::string type = toLower(GetAttributeValue(node, "type").value_or(""));
 		if (type == "radio")
 		{
+			if (auto live = lxq::dom::liveChecked(node); live.has_value())
+			{
+				return *live;
+			}
 			if (!hasAttribute(node, "checked"))
 			{
 				return false;
@@ -404,12 +448,12 @@ static inline bool checkedMatch(lxq::NativeNodePtr node)
 		}
 		if (type == "checkbox")
 		{
-			return hasAttribute(node, "checked");
+			return lxq::dom::liveChecked(node).value_or(hasAttribute(node, "checked"));
 		}
 	}
 	else if (IsEqualElement(node, "option"))
 	{
-		return hasAttribute(node, "selected");
+		return lxq::dom::liveSelected(node).value_or(hasAttribute(node, "selected"));
 	}
 	return false;
 }
@@ -443,7 +487,7 @@ static inline bool isReadWrite(lxq::NativeNodePtr node)
 	std::string tag = getLowerElementName(node);
 	if (tag == "textarea")
 	{
-		return !disabledMatch(node) && !hasAttribute(node, "readonly");
+		return !disabledMatch(node) && !hasReadOnlyState(node);
 	}
 	if (tag == "input")
 	{
@@ -453,7 +497,7 @@ static inline bool isReadWrite(lxq::NativeNodePtr node)
 		{
 			return false;
 		}
-		return !disabledMatch(node) && !hasAttribute(node, "readonly");
+		return !disabledMatch(node) && !hasReadOnlyState(node);
 	}
 
 	for (lxq::NativeNodePtr cur = node; cur != nullptr; cur = lxq::dom::parent(cur))
@@ -494,6 +538,10 @@ static inline bool isPlaceholderShown(lxq::NativeNodePtr node)
 	if (!ph.has_value() || ph->empty())
 	{
 		return false;
+	}
+	if (auto liveVal = lxq::dom::liveHasValue(node); liveVal.has_value())
+	{
+		return !(*liveVal);
 	}
 	if (tag == "input")
 	{
@@ -648,11 +696,11 @@ static inline bool isIndeterminateMatch(lxq::NativeNodePtr node)
 		std::string type = toLower(GetAttributeValue(node, "type").value_or(""));
 		if (type == "checkbox")
 		{
-			return hasAttribute(node, "indeterminate");
+			return lxq::dom::liveIndeterminate(node).value_or(hasAttribute(node, "indeterminate"));
 		}
 		if (type == "radio")
 		{
-			if (hasAttribute(node, "checked"))
+			if (checkedMatch(node))
 			{
 				return false;
 			}
@@ -677,8 +725,7 @@ static inline bool isIndeterminateMatch(lxq::NativeNodePtr node)
 				{
 					if (IsEqualElement(cur, "input") &&
 					    toLower(GetAttributeValue(cur, "type").value_or("")) == "radio" &&
-					    GetAttributeValue(cur, "name") == name && findFormOwner(cur) == form &&
-					    hasAttribute(cur, "checked"))
+					    GetAttributeValue(cur, "name") == name && findFormOwner(cur) == form && checkedMatch(cur))
 					{
 						return false;
 					}
@@ -706,11 +753,19 @@ static inline bool isBlankMatch(lxq::NativeNodePtr node)
 	std::string tag = getLowerElementName(node);
 	if (tag == "input")
 	{
+		if (auto liveVal = lxq::dom::liveHasValue(node); liveVal.has_value())
+		{
+			return !(*liveVal);
+		}
 		auto val = GetAttributeValue(node, "value");
 		return !val.has_value() || val->empty();
 	}
 	if (tag == "textarea")
 	{
+		if (auto liveVal = lxq::dom::liveHasValue(node); liveVal.has_value())
+		{
+			return !(*liveVal);
+		}
 		return NodeText(node).empty();
 	}
 	return NodeIsEmpty(node);
@@ -912,7 +967,7 @@ bool TagSelector::matches(lxq::NativeNodePtr node, lxq::NativeNodePtr scope) con
 				return false;
 			}
 			std::string tag = getLowerElementName(node);
-			return (tag == "details" || tag == "dialog") && hasAttribute(node, "open");
+			return (tag == "details" || tag == "dialog") && hasOpenState(node);
 		}
 		case Operator::Closed:
 		{
@@ -921,8 +976,18 @@ bool TagSelector::matches(lxq::NativeNodePtr node, lxq::NativeNodePtr scope) con
 				return false;
 			}
 			std::string tag = getLowerElementName(node);
-			return (tag == "details" || tag == "dialog") && !hasAttribute(node, "open");
+			return (tag == "details" || tag == "dialog") && !hasOpenState(node);
 		}
+		case Operator::Focus:
+		case Operator::Hover:
+		case Operator::Active:
+		case Operator::FocusWithin:
+		case Operator::FocusVisible:
+		case Operator::Valid:
+		case Operator::Invalid:
+		case Operator::Target:
+			return lxq::dom::nodeType(node) == lxq::NodeType::Element &&
+			       lxq::dom::matchesDynamicPseudo(node, dynamicPseudoName(operator_));
 		case Operator::Heading:
 		{
 			int lvl = getHeadingLevel(node);
@@ -1071,6 +1136,16 @@ std::string TagSelector::toString() const
 			break;
 		case Operator::Closed:
 			ss << ":closed";
+			break;
+		case Operator::Focus:
+		case Operator::Hover:
+		case Operator::Active:
+		case Operator::FocusWithin:
+		case Operator::FocusVisible:
+		case Operator::Valid:
+		case Operator::Invalid:
+		case Operator::Target:
+			ss << ':' << dynamicPseudoName(operator_);
 			break;
 		case Operator::Heading:
 			ss << ":heading";

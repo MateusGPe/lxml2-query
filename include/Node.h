@@ -10,6 +10,9 @@
 #include "DomBackend.h"
 #include "css/Selector.h"
 #include "Helpers.h"
+#if defined(LXQ_BACKEND_BROWSER) && defined(__EMSCRIPTEN__)
+#include <emscripten/val.h>
+#endif
 #ifdef LXQ_HAS_XPATH3
 #include "xpath/XPathAst.h"
 #include "xpath/XPathContext.h"
@@ -271,6 +274,11 @@ public:
 	{
 		return node_;
 	}
+
+#if defined(LXQ_BACKEND_BROWSER) && defined(__EMSCRIPTEN__)
+	[[nodiscard]] emscripten::val ToJsVal() const;
+	[[nodiscard]] emscripten::val ShadowRoot() const;
+#endif
 
 protected:
 	lxq::NativeNodePtr node_;

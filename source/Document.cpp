@@ -77,12 +77,23 @@ bool Document::parseXmlMemory(std::string_view input)
 	return finalizeDocument(htmldoc_, root_, lxq::dom::parseXmlMemory(input));
 }
 
+void Document::maybeAutoSync() const
+{
+#ifdef LXQ_BACKEND_BROWSER
+	if (htmldoc_ && lxq::browser::autoSync(htmldoc_.get()))
+	{
+		const_cast<Document *>(this)->syncIfStale();
+	}
+#endif
+}
+
 QueryResult Document::Find(std::string_view strsel) const
 {
 	if (!htmldoc_ || !root_)
 	{
 		throw lxml2::DocumentException("Document not initialized");
 	}
+	maybeAutoSync();
 	return QueryResult::Find(root_, strsel);
 }
 
@@ -92,6 +103,7 @@ QueryResult Document::Find(const SelectorPtr &selector) const
 	{
 		throw lxml2::DocumentException("Document not initialized");
 	}
+	maybeAutoSync();
 	return QueryResult::Find(root_, selector);
 }
 
@@ -101,6 +113,7 @@ std::optional<Node> Document::FindFirst(std::string_view strsel) const
 	{
 		throw lxml2::DocumentException("Document not initialized");
 	}
+	maybeAutoSync();
 	return Node(root_).FindFirst(strsel);
 }
 
@@ -110,6 +123,7 @@ std::optional<Node> Document::FindFirst(const SelectorPtr &selector) const
 	{
 		throw lxml2::DocumentException("Document not initialized");
 	}
+	maybeAutoSync();
 	return Node(root_).FindFirst(selector);
 }
 
@@ -129,6 +143,7 @@ lxml2::xpath::XdmValue Document::EvaluateXPath(const lxml2::xpath::XPathExprPtr 
 	{
 		throw lxml2::XPathException("XPath expression is null", "XPTY0004");
 	}
+	maybeAutoSync();
 	lxq::NativeNodePtr docNode = lxq::dom::docAsNode(htmldoc_.get());
 	lxml2::xpath::XPathContext ctx(docNode != nullptr ? lxml2::xpath::NodeHandle::fromNativeDoc(htmldoc_.get())
 	                                                  : lxml2::xpath::NodeHandle::fromNativeNode(root_));
@@ -141,6 +156,7 @@ lxml2::xpath::XdmValue Document::EvaluateXPath(std::string_view expr, const lxml
 	{
 		throw lxml2::DocumentException("Document not initialized");
 	}
+	maybeAutoSync();
 	auto parsed = lxml2::xpath::XPathParser::Create(expr);
 	lxml2::xpath::XPathContext copy = ctx;
 	return parsed->evaluate(copy);
@@ -172,6 +188,18 @@ Document Document::fromBrowserDom(emscripten::val dom_node, bool observe_mutatio
 	finalizeDocument(doc.htmldoc_, doc.root_, lxq::browser::attachDom(dom_node, observe_mutations));
 	return doc;
 }
+
+Document Document::fromBrowserDom(emscripten::val dom_node, const lxq::browser::BrowserAttachOptions &opts)
+{
+	Document doc;
+	finalizeDocument(doc.htmldoc_, doc.root_, lxq::browser::attachDom(dom_node, opts));
+	return doc;
+}
+
+emscripten::val Document::toJsVal() const
+{
+	return lxq::browser::getDocVal(htmldoc_.get());
+}
 #endif
 
 bool Document::isStale() const noexcept
@@ -200,5 +228,15 @@ bool Document::syncIfStale()
 		return false;
 	}
 	return sync();
+}
+
+void Document::setAutoSync(bool enabled) noexcept
+{
+	lxq::browser::setAutoSync(htmldoc_.get(), enabled);
+}
+
+bool Document::autoSync() const noexcept
+{
+	return lxq::browser::autoSync(htmldoc_.get());
 }
 #endif

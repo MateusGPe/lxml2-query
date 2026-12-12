@@ -741,3 +741,24 @@ QueryResult Node::FindXPath(const lxml2::xpath::XPathExprPtr &expr) const
 }
 #endif
 
+#if defined(LXQ_BACKEND_BROWSER) && defined(__EMSCRIPTEN__)
+emscripten::val Node::ToJsVal() const
+{
+	return lxq::browser::getNodeVal(node_);
+}
+
+emscripten::val Node::ShadowRoot() const
+{
+	emscripten::val el = ToJsVal();
+	if (el.isNull() || el.isUndefined())
+	{
+		return emscripten::val::null();
+	}
+	emscripten::val sr = el["shadowRoot"];
+	if (sr.isNull() || sr.isUndefined())
+	{
+		return emscripten::val::null();
+	}
+	return sr;
+}
+#endif

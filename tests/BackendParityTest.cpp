@@ -260,4 +260,19 @@ namespace lxml2query
 		EXPECT_EQ(joined, "1,2,3");
 	}
 #endif
+
+    TEST(BackendParityTest, DynamicUiPseudoClassesStaticFallbackParity)
+    {
+	    Document doc;
+	    ASSERT_TRUE(doc.parseMemory("<form><input id='in' type='text' required></form>"));
+	    EXPECT_TRUE(doc.Find("#in:focus").empty());
+	    EXPECT_TRUE(doc.Find("#in:hover").empty());
+	    EXPECT_TRUE(doc.Find("#in:active").empty());
+	    EXPECT_TRUE(doc.Find("#in:focus-within").empty());
+	    EXPECT_TRUE(doc.Find("#in:focus-visible").empty());
+	    EXPECT_TRUE(doc.Find("#in:valid").empty());
+	    EXPECT_TRUE(doc.Find("#in:invalid").empty());
+	    EXPECT_TRUE(doc.Find("#in:target").empty());
+	    EXPECT_EQ(doc.Find("#in:not(:focus):not(:hover):not(:target)").size(), 1u);
+    }
 } // namespace lxml2query

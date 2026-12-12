@@ -303,3 +303,119 @@ TEST(BrowserBackendTest, RejectsMalformedAndResourceExhaustingSnapshots)
 		EXPECT_FALSE(doc.isValid());
 	}
 }
+
+TEST(BrowserBackendTest, LiveStateFlagsOverrideStaticAttributes)
+{
+	lxq::browser::SnapshotBuilder b(true);
+	const uint32_t docIdx = b.addNode(lxq::NodeType::HtmlDocument, 0);
+	const uint32_t htmlIdx = b.addElement(docIdx, "html");
+	const uint32_t bodyIdx = b.addElement(htmlIdx, "body");
+
+	// Checkbox without 'checked' attribute, but live checked + indeterminate
+	const uint32_t cbLiveChecked = b.addElement(bodyIdx, "input", {{"id", "cb1"}, {"type", "checkbox"}});
+	b.setNodeFlags(cbLiveChecked, lxq::browser::kNodeFlagLiveStateValid | lxq::browser::kNodeFlagChecked |
+	                                  lxq::browser::kNodeFlagIndeterminate);
+
+	// Checkbox WITH 'checked' attribute, but live unchecked
+	const uint32_t cbLiveUnchecked =
+	    b.addElement(bodyIdx, "input", {{"id", "cb2"}, {"type", "checkbox"}, {"checked", ""}});
+	b.setNodeFlags(cbLiveUnchecked, lxq::browser::kNodeFlagLiveStateValid);
+
+	// Option without 'selected' attribute, but live selected
+	const uint32_t selIdx = b.addElement(bodyIdx, "select", {{"id", "sel"}});
+	const uint32_t optIdx = b.addElement(selIdx, "option", {{"id", "opt1"}});
+	b.setNodeFlags(optIdx, lxq::browser::kNodeFlagLiveStateValid | lxq::browser::kNodeFlagSelected);
+
+	// Fieldset with live disabled flag disables child input even if child liveDisabled is false
+	const uint32_t fsIdx = b.addElement(bodyIdx, "fieldset", {{"id", "fs"}});
+	b.setNodeFlags(fsIdx, lxq::browser::kNodeFlagLiveStateValid | lxq::browser::kNodeFlagDisabled);
+	const uint32_t fsInput = b.addElement(fsIdx, "input", {{"id", "fs-in"}, {"type", "text"}});
+	b.setNodeFlags(fsInput, lxq::browser::kNodeFlagLiveStateValid);
+
+	// Input with placeholder + liveHasValue vs empty
+	const uint32_t phTyped = b.addElement(bodyIdx, "input", {{"id", "ph1"}, {"type", "text"}, {"placeholder", "Name"}});
+	b.setNodeFlags(phTyped, lxq::browser::kNodeFlagLiveStateValid | lxq::browser::kNodeFlagHasValue);
+	const uint32_t phEmpty =
+	    b.addElement(bodyIdx, "input", {{"id", "ph2"}, {"type", "text"}, {"placeholder", "Email"}, {"value", "x"}});
+	b.setNodeFlags(phEmpty, lxq::browser::kNodeFlagLiveStateValid);
+
+	// Input with liveReadOnly
+	const uint32_t roInput = b.addElement(bodyIdx, "input", {{"id", "ro1"}, {"type", "text"}});
+	b.setNodeFlags(roInput, lxq::browser::kNodeFlagLiveStateValid | lxq::browser::kNodeFlagReadOnly);
+
+	// Details with liveOpen
+	const uint32_t detOpen = b.addElement(bodyIdx, "details", {{"id", "det1"}});
+	b.setNodeFlags(detOpen, lxq::browser::kNodeFlagLiveStateValid | lxq::browser::kNodeFlagOpen);
+	const uint32_t detClosed = b.addElement(bodyIdx, "details", {{"id", "det2"}, {"open", ""}});
+	b.setNodeFlags(detClosed, lxq::browser::kNodeFlagLiveStateValid);
+
+	b.setDocNode(docIdx);
+	b.setRootNode(htmlIdx);
+
+	Document doc = Document::fromBrowserSnapshot(b.build());
+	ASSERT_TRUE(doc.isValid());
+
+	// :checked
+	auto checked = doc.Find(":checked");
+	ASSERT_EQ(checked.size(), 2u);
+	EXPECT_EQ(checked.at(0)->Id(), "cb1");
+	EXPECT_EQ(checked.at(1)->Id(), "opt1");
+
+	// :indeterminate
+	auto indet = doc.Find("#cb1:indeterminate");
+	EXPECT_EQ(indet.size(), 1u);
+
+	// :disabled via fieldset live flag
+	EXPECT_EQ(doc.Find("#fs-in:disabled").size(), 1u);
+	EXPECT_EQ(doc.Find("#fs-in:enabled").size(), 0u);
+
+	// :placeholder-shown & :blank
+	EXPECT_EQ(doc.Find("#ph1:placeholder-shown").size(), 0u);
+	EXPECT_EQ(doc.Find("#ph1:blank").size(), 0u);
+	EXPECT_EQ(doc.Find("#ph2:placeholder-shown").size(), 1u);
+	EXPECT_EQ(doc.Find("#ph2:blank").size(), 1u);
+
+	// :read-only / :read-write
+	EXPECT_EQ(doc.Find("#ro1:read-only").size(), 1u);
+	EXPECT_EQ(doc.Find("#ro1:read-write").size(), 0u);
+
+	// :open / :closed
+	EXPECT_EQ(doc.Find("#det1:open").size(), 1u);
+	EXPECT_EQ(doc.Find("#det1:closed").size(), 0u);
+	EXPECT_EQ(doc.Find("#det2:open").size(), 0u);
+	EXPECT_EQ(doc.Find("#det2:closed").size(), 1u);
+}
+
+TEST(BrowserBackendTest, AutoSyncClearsStaleOnQueriesWhenEnabled)
+{
+	Document doc = Document::fromBrowserSnapshot(buildSampleHtmlSnapshot());
+	ASSERT_TRUE(doc.isValid());
+	EXPECT_FALSE(doc.autoSync());
+
+	lxq::browser::markStale(doc.getNativeDoc());
+	EXPECT_TRUE(doc.isStale());
+	// autoSync disabled -> Find leaves document stale
+	EXPECT_EQ(doc.Find("body").size(), 1u);
+	EXPECT_TRUE(doc.isStale());
+
+	doc.setAutoSync(true);
+	EXPECT_TRUE(doc.autoSync());
+	Document moved = std::move(doc);
+	EXPECT_TRUE(moved.autoSync());
+
+	// autoSync enabled -> Find / FindFirst / EvaluateXPath invoke syncIfStale()
+	EXPECT_EQ(moved.Find("body").size(), 1u);
+	EXPECT_FALSE(moved.isStale());
+
+	lxq::browser::markStale(moved.getNativeDoc());
+	EXPECT_TRUE(moved.isStale());
+	EXPECT_TRUE(moved.FindFirst("body").has_value());
+	EXPECT_FALSE(moved.isStale());
+
+#ifdef LXQ_HAS_XPATH3
+	lxq::browser::markStale(moved.getNativeDoc());
+	EXPECT_TRUE(moved.isStale());
+	EXPECT_EQ(moved.EvaluateXPath("count(//body)").stringValue(), "1");
+	EXPECT_FALSE(moved.isStale());
+#endif
+}

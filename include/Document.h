@@ -102,13 +102,19 @@ public:
 	[[nodiscard]] static Document fromBrowserSnapshot(lxq::browser::SnapshotData &&snapshot);
 #ifdef __EMSCRIPTEN__
 	[[nodiscard]] static Document fromBrowserDom(emscripten::val dom_node, bool observe_mutations = true);
+	[[nodiscard]] static Document fromBrowserDom(emscripten::val dom_node,
+	                                             const lxq::browser::BrowserAttachOptions &opts);
+	[[nodiscard]] emscripten::val toJsVal() const;
 #endif
 	[[nodiscard]] bool isStale() const noexcept;
 	bool sync();
 	bool syncIfStale();
+	void setAutoSync(bool enabled) noexcept;
+	[[nodiscard]] bool autoSync() const noexcept;
 #endif
 
 protected:
+	void maybeAutoSync() const;
 	std::unique_ptr<std::remove_pointer_t<lxq::NativeDocPtr>, void (*)(lxq::NativeDocPtr) noexcept> htmldoc_;
 	lxq::NativeNodePtr root_{nullptr};
 };

@@ -147,4 +147,24 @@ namespace lxml2query
         MockSelector selector(true);
         EXPECT_EQ(selector.toString(), "MockTrue");
     }
+
+    TEST(SelectorTest, DynamicUiPseudoClassesParseAndStaticFallback)
+    {
+	    lxq::NativeNodePtr node = createNode("<input type='text' required='required'/>");
+	    ASSERT_NE(node, nullptr);
+	    const std::vector<std::string> pseudos = {
+	        ":focus", ":hover", ":active", ":focus-within", ":focus-visible", ":valid", ":invalid", ":target",
+	    };
+	    for (const auto &pseudo : pseudos)
+	    {
+		    SelectorPtr sel = SelectorParser::Create(pseudo);
+		    ASSERT_NE(sel, nullptr) << pseudo;
+		    EXPECT_FALSE(sel->matches(node)) << pseudo;
+		    EXPECT_FALSE(sel->toString().empty()) << pseudo;
+	    }
+	    SelectorPtr notFocus = SelectorParser::Create(":not(:focus)");
+	    ASSERT_NE(notFocus, nullptr);
+	    EXPECT_TRUE(notFocus->matches(node));
+	    freeNode(node);
+    }
     } // namespace lxml2query

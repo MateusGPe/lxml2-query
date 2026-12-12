@@ -12,6 +12,18 @@
     <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40">
       <circle cx="20" cy="20" r="15" />
     </svg>
+    <form id="live-form">
+      <input id="live-cb" type="checkbox" />
+      <select id="live-sel">
+        <option id="opt-a" value="a">A</option>
+        <option id="opt-b" value="b">B</option>
+      </select>
+      <input id="live-text" type="text" placeholder="Enter name" required />
+      <fieldset id="live-fs">
+        <input id="fs-input" type="text" />
+      </fieldset>
+      <details id="live-details"><summary>More</summary><p>Body</p></details>
+    </form>
   </div>
   <div id="shadow-host"></div>
   <div id="bench-root"></div>
@@ -41,26 +53,63 @@
 
         const mod = await createLxqE2E();
         const app = document.getElementById('app');
+        // Mutate live JS properties before attaching
+        const cb = document.getElementById('live-cb');
+        cb.checked = true;
+        cb.indeterminate = true;
+        document.getElementById('opt-b').selected = true;
+        const liveText = document.getElementById('live-text');
+        liveText.focus();
+        document.getElementById('live-fs').disabled = true;
+        document.getElementById('live-details').open = true;
+
         const suiteRes = mod.runLiveDomSuite(app, host, benchRoot);
         if (!suiteRes.ok) {
           report.error = suiteRes.error || 'runLiveDomSuite failed';
         } else {
-          // Mutate live DOM and yield so MutationObserver fires
-          const ul = app.querySelector('ul');
-          const li = document.createElement('li');
-          li.className = 'dynamically-added';
-          li.textContent = 'Dynamic Item';
-          ul.appendChild(li);
+          // Test Embind LxqDocument directly from JS (piercing shadow DOM + autoSync)
+          const embDoc = mod.LxqDocument.attach(document, {
+            observeMutations: true,
+            pierceShadowDom: true,
+            autoSync: true
+          });
+          const shadowHits = embDoc.find('#shadow-host > span.shadow-label');
+          if (shadowHits.length !== 1 || shadowHits[0].text() !== 'Shadow Hello') {
+            report.error = 'Embind pierced shadow DOM query failed';
+            embDoc.delete();
+          } else {
+            shadowHits[0].delete();
+            // Same-turn mutation inside shadow DOM -> autoSync picks it up immediately!
+            const srSpan = document.createElement('span');
+            srSpan.className = 'shadow-added';
+            srSpan.textContent = 'Shadow Dynamic';
+            shadow.appendChild(srSpan);
+            const srNew = embDoc.findFirst('#shadow-host > span.shadow-added');
+            const srOk = srNew && srNew.text() === 'Shadow Dynamic';
+            if (srNew) srNew.delete();
+            embDoc.delete();
 
-          await new Promise((r) => setTimeout(r, 20));
-          const mutRes = mod.checkMutationAndSync(suiteRes.obsDocPtr);
-          report.ok = !!mutRes.ok;
-          report.packMs = suiteRes.packMs;
-          report.cssMs = suiteRes.cssMs;
-          report.xpMs = suiteRes.xpMs;
-          report.mutation = mutRes;
-          if (!report.ok) {
-            report.error = mutRes.error || 'MutationObserver/sync check failed';
+            if (!srOk) {
+              report.error = 'Embind same-turn shadow DOM autoSync failed';
+            } else {
+              // Mutate live DOM and yield so MutationObserver fires
+              const ul = app.querySelector('ul');
+              const li = document.createElement('li');
+              li.className = 'dynamically-added';
+              li.textContent = 'Dynamic Item';
+              ul.appendChild(li);
+
+              await new Promise((r) => setTimeout(r, 20));
+              const mutRes = mod.checkMutationAndSync(suiteRes.obsDocPtr);
+              report.ok = !!mutRes.ok;
+              report.packMs = suiteRes.packMs;
+              report.cssMs = suiteRes.cssMs;
+              report.xpMs = suiteRes.xpMs;
+              report.mutation = mutRes;
+              if (!report.ok) {
+                report.error = mutRes.error || 'MutationObserver/sync check failed';
+              }
+            }
           }
         }
       } catch (err) {

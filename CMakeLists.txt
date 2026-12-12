@@ -36,6 +36,7 @@ option(LXML2_QUERY_XPATH3 "Build XPath 3.1 module" ON)
 option(LXML2_QUERY_PUBLIC_XPATH_DEPS "Link XPath third-party dependencies publicly" OFF)
 option(LXML2_QUERY_CSS_RE2 "Use RE2 instead of std::regex in CSS selectors" OFF)
 option(LXML2_QUERY_HTML5 "Use lexbor HTML5 parser backend in Document::parse/parseMemory" OFF)
+option(LXML2_QUERY_BROWSER_EMBIND "Build Embind JS bindings when using BROWSER backend" OFF)
 set(LXML2_QUERY_BACKEND "LIBXML2" CACHE STRING "DOM parser backend: LIBXML2, LEXBOR, or BROWSER")
 set_property(CACHE LXML2_QUERY_BACKEND PROPERTY STRINGS LIBXML2 LEXBOR BROWSER)
 string(TOUPPER "${LXML2_QUERY_BACKEND}" LXML2_QUERY_BACKEND)
@@ -185,6 +186,20 @@ endif()
 
 target_include_directories(${PROJECT_NAME}
                            PUBLIC $<BUILD_INTERFACE:${PROJECT_INCLUDE_DIR}>)
+
+if(LXML2_QUERY_BACKEND STREQUAL "BROWSER" AND LXML2_QUERY_BROWSER_EMBIND AND EMSCRIPTEN)
+  add_library(lxml2-query-embind OBJECT ${PROJECT_SOURCE_DIR}/backend/DomBrowserEmbind.cpp)
+  target_compile_features(lxml2-query-embind PRIVATE cxx_std_17)
+  target_include_directories(lxml2-query-embind PRIVATE ${PROJECT_INCLUDE_DIR})
+  target_compile_definitions(lxml2-query-embind PRIVATE LXQ_BACKEND_BROWSER)
+  if(LXML2_QUERY_XPATH3)
+    target_compile_definitions(lxml2-query-embind PRIVATE LXQ_HAS_XPATH3)
+  endif()
+  if(NOT BUILD_SHARED_LIBS)
+    target_compile_definitions(lxml2-query-embind PRIVATE LXQ_STATIC_DEFINE)
+  endif()
+  target_sources(${PROJECT_NAME} INTERFACE $<TARGET_OBJECTS:lxml2-query-embind>)
+endif()
 
 set(LXQ_PUBLIC_HEADERS
     "${PROJECT_INCLUDE_DIR}/Platform.h"

@@ -6,34 +6,42 @@
 class LXQ_API TagSelector : public Selector
 {
 public:
-    enum class Operator
-    {
-        Empty,
-        Root,
-        Link,
-        Lang,
-        OnlyChild,
-        NthChild,
-        Tag,
-        Enabled,
-        Disabled,
-        Checked,
-        Scope,
-        Dir,
-        Required,
-        Optional,
-        ReadOnly,
-        ReadWrite,
-        PlaceholderShown,
-        Default,
-        Indeterminate,
-        Blank,
-        Open,
-        Closed,
-        Heading,
-    };
+	enum class Operator
+	{
+		Empty,
+		Root,
+		Link,
+		Lang,
+		OnlyChild,
+		NthChild,
+		Tag,
+		Enabled,
+		Disabled,
+		Checked,
+		Scope,
+		Dir,
+		Required,
+		Optional,
+		ReadOnly,
+		ReadWrite,
+		PlaceholderShown,
+		Default,
+		Indeterminate,
+		Blank,
+		Open,
+		Closed,
+		Heading,
+		Focus,
+		Hover,
+		Active,
+		FocusWithin,
+		FocusVisible,
+		Valid,
+		Invalid,
+		Target,
+	};
 
-    TagSelector() = delete;
+	TagSelector() = delete;
     TagSelector(Operator _operator) : operator_(_operator), oftype_(false), a_(0), b_(0), last_(false), refvalue_("") {}
     TagSelector(Operator _operator, std::string_view refval) : operator_(_operator), oftype_(false), a_(0), b_(0), last_(false), refvalue_(refval) {}
     TagSelector(Operator _operator, std::vector<std::string> langRanges)

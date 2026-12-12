@@ -39,7 +39,7 @@ struct BrowserNode
 	uint32_t text_off{0};
 	uint32_t text_len{0};
 	NodeType type{NodeType::Unknown};
-	uint8_t flags{0};
+	uint16_t flags{0};
 };
 
 struct BrowserAttr
@@ -64,7 +64,22 @@ inline constexpr uint32_t kMaxNodes = 2000000u;
 inline constexpr uint32_t kMaxAttrs = 8000000u;
 inline constexpr uint32_t kMaxStringBytes = 256u * 1024u * 1024u;
 inline constexpr uint32_t kMaxDepth = 4096u;
-inline constexpr uint8_t kNodeFlagBlank = 1u;
+inline constexpr uint16_t kNodeFlagBlank = 1u << 0;
+inline constexpr uint16_t kNodeFlagLiveStateValid = 1u << 1;
+inline constexpr uint16_t kNodeFlagChecked = 1u << 2;
+inline constexpr uint16_t kNodeFlagSelected = 1u << 3;
+inline constexpr uint16_t kNodeFlagIndeterminate = 1u << 4;
+inline constexpr uint16_t kNodeFlagDisabled = 1u << 5;
+inline constexpr uint16_t kNodeFlagReadOnly = 1u << 6;
+inline constexpr uint16_t kNodeFlagHasValue = 1u << 7;
+inline constexpr uint16_t kNodeFlagOpen = 1u << 8;
+
+struct BrowserAttachOptions
+{
+	bool observe_mutations{true};
+	bool pierce_shadow_dom{false};
+	bool auto_sync{false};
+};
 
 struct PackedNode
 {
@@ -137,6 +152,7 @@ public:
 
 	void setDocNode(uint32_t idx) noexcept { data_.doc_node_idx = idx; }
 	void setRootNode(uint32_t idx) noexcept { data_.root_node_idx = idx; }
+	void setNodeFlags(uint32_t idx, uint16_t flags) noexcept;
 
 	[[nodiscard]] SnapshotData build();
 
@@ -163,6 +179,8 @@ struct BrowserDoc
 	uint32_t js_doc_id{0};
 	uint8_t dirty_flag{0};
 	bool is_html{true};
+	bool auto_sync{false};
+	bool pierce_shadow_dom{false};
 
 	[[nodiscard]] bool loadFromPacked(browser::SnapshotData &&snapshot) noexcept;
 };
@@ -178,9 +196,12 @@ namespace browser
 [[nodiscard]] LXQ_API bool isStale(NativeDocPtr doc) noexcept;
 LXQ_API void markStale(NativeDocPtr doc) noexcept;
 LXQ_API bool sync(NativeDocPtr doc) noexcept;
+LXQ_API void setAutoSync(NativeDocPtr doc, bool enabled) noexcept;
+[[nodiscard]] LXQ_API bool autoSync(NativeDocPtr doc) noexcept;
 
 #ifdef __EMSCRIPTEN__
 [[nodiscard]] LXQ_API NativeDocPtr attachDom(emscripten::val dom_node, bool observe_mutations = true);
+[[nodiscard]] LXQ_API NativeDocPtr attachDom(emscripten::val dom_node, const BrowserAttachOptions &opts);
 [[nodiscard]] LXQ_API emscripten::val getNodeVal(NativeNodePtr node);
 [[nodiscard]] LXQ_API emscripten::val getDocVal(NativeDocPtr doc);
 #endif
@@ -269,6 +290,55 @@ LXQ_API void freeDoc(NativeDocPtr doc) noexcept;
 {
 	return node != nullptr && (node->flags & browser::kNodeFlagBlank) != 0;
 }
+
+namespace detail
+{
+[[nodiscard]] inline std::optional<bool> liveFlag(NativeNodePtr node, uint16_t flag) noexcept
+{
+	if (node == nullptr || (node->flags & browser::kNodeFlagLiveStateValid) == 0)
+	{
+		return std::nullopt;
+	}
+	return (node->flags & flag) != 0;
+}
+} // namespace detail
+
+[[nodiscard]] inline std::optional<bool> liveChecked(NativeNodePtr node) noexcept
+{
+	return detail::liveFlag(node, browser::kNodeFlagChecked);
+}
+
+[[nodiscard]] inline std::optional<bool> liveSelected(NativeNodePtr node) noexcept
+{
+	return detail::liveFlag(node, browser::kNodeFlagSelected);
+}
+
+[[nodiscard]] inline std::optional<bool> liveIndeterminate(NativeNodePtr node) noexcept
+{
+	return detail::liveFlag(node, browser::kNodeFlagIndeterminate);
+}
+
+[[nodiscard]] inline std::optional<bool> liveDisabled(NativeNodePtr node) noexcept
+{
+	return detail::liveFlag(node, browser::kNodeFlagDisabled);
+}
+
+[[nodiscard]] inline std::optional<bool> liveReadOnly(NativeNodePtr node) noexcept
+{
+	return detail::liveFlag(node, browser::kNodeFlagReadOnly);
+}
+
+[[nodiscard]] inline std::optional<bool> liveHasValue(NativeNodePtr node) noexcept
+{
+	return detail::liveFlag(node, browser::kNodeFlagHasValue);
+}
+
+[[nodiscard]] inline std::optional<bool> liveOpen(NativeNodePtr node) noexcept
+{
+	return detail::liveFlag(node, browser::kNodeFlagOpen);
+}
+
+[[nodiscard]] LXQ_API bool matchesDynamicPseudo(NativeNodePtr node, std::string_view pseudo) noexcept;
 
 [[nodiscard]] inline NativeNodePtr parent(NativeNodePtr node) noexcept
 {

@@ -57,10 +57,18 @@ enum class SelectorType : std::uint8_t
 	Blank,
 	Open,
 	Closed,
-	Heading
+	Heading,
+	Focus,
+	Hover,
+	Active,
+	FocusWithin,
+	FocusVisible,
+	Valid,
+	Invalid,
+	Target
 };
 
-constexpr std::array<std::pair<std::string_view, SelectorType>, 40> kSelectorNames = {{
+constexpr std::array<std::pair<std::string_view, SelectorType>, 48> kSelectorNames = {{
     {"not", SelectorType::Not},
     {"is", SelectorType::Is},
     {"where", SelectorType::Where},
@@ -101,6 +109,14 @@ constexpr std::array<std::pair<std::string_view, SelectorType>, 40> kSelectorNam
     {"open", SelectorType::Open},
     {"closed", SelectorType::Closed},
     {"heading", SelectorType::Heading},
+    {"focus", SelectorType::Focus},
+    {"hover", SelectorType::Hover},
+    {"active", SelectorType::Active},
+    {"focus-within", SelectorType::FocusWithin},
+    {"focus-visible", SelectorType::FocusVisible},
+    {"valid", SelectorType::Valid},
+    {"invalid", SelectorType::Invalid},
+    {"target", SelectorType::Target},
 }};
 
 [[nodiscard]] std::optional<SelectorType> lookupSelectorName(std::string_view name) noexcept
@@ -231,6 +247,14 @@ const SimpleTagPseudoEntry *lookupSimpleTagPseudo(SelectorType type) noexcept
 	    {SelectorType::Blank, "Blank", TagSelector::Operator::Blank},
 	    {SelectorType::Open, "Open", TagSelector::Operator::Open},
 	    {SelectorType::Closed, "Closed", TagSelector::Operator::Closed},
+	    {SelectorType::Focus, "Focus", TagSelector::Operator::Focus},
+	    {SelectorType::Hover, "Hover", TagSelector::Operator::Hover},
+	    {SelectorType::Active, "Active", TagSelector::Operator::Active},
+	    {SelectorType::FocusWithin, "FocusWithin", TagSelector::Operator::FocusWithin},
+	    {SelectorType::FocusVisible, "FocusVisible", TagSelector::Operator::FocusVisible},
+	    {SelectorType::Valid, "Valid", TagSelector::Operator::Valid},
+	    {SelectorType::Invalid, "Invalid", TagSelector::Operator::Invalid},
+	    {SelectorType::Target, "Target", TagSelector::Operator::Target},
 	};
 	for (const auto &entry : table)
 	{

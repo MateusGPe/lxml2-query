@@ -29,3 +29,50 @@ enum class NodeType
 #else
 #include "backend/DomLibXml2.h"
 #endif
+
+#ifndef LXQ_BACKEND_BROWSER
+namespace lxq::dom
+{
+
+[[nodiscard]] inline std::optional<bool> liveChecked(NativeNodePtr /*node*/) noexcept
+{
+	return std::nullopt;
+}
+
+[[nodiscard]] inline std::optional<bool> liveSelected(NativeNodePtr /*node*/) noexcept
+{
+	return std::nullopt;
+}
+
+[[nodiscard]] inline std::optional<bool> liveIndeterminate(NativeNodePtr /*node*/) noexcept
+{
+	return std::nullopt;
+}
+
+[[nodiscard]] inline std::optional<bool> liveDisabled(NativeNodePtr /*node*/) noexcept
+{
+	return std::nullopt;
+}
+
+[[nodiscard]] inline std::optional<bool> liveReadOnly(NativeNodePtr /*node*/) noexcept
+{
+	return std::nullopt;
+}
+
+[[nodiscard]] inline std::optional<bool> liveHasValue(NativeNodePtr /*node*/) noexcept
+{
+	return std::nullopt;
+}
+
+[[nodiscard]] inline std::optional<bool> liveOpen(NativeNodePtr /*node*/) noexcept
+{
+	return std::nullopt;
+}
+
+[[nodiscard]] inline bool matchesDynamicPseudo(NativeNodePtr /*node*/, std::string_view /*pseudo*/) noexcept
+{
+	return false;
+}
+
+} // namespace lxq::dom
+#endif

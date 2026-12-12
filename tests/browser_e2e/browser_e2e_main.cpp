@@ -78,7 +78,7 @@ emscripten::val runLiveDomSuite(emscripten::val rootEl, emscripten::val shadowHo
 		return fail("XPath SVG namespace query failed");
 	}
 
-	// 4. ShadowRoot attach
+	// 4. ShadowRoot attach + Node::ShadowRoot() + Node::ToJsVal() + pierced attach
 	emscripten::val shadowRoot = shadowHost["shadowRoot"];
 	Document shadowDoc = Document::fromBrowserDom(shadowRoot, false);
 	if (!shadowDoc.isValid())
@@ -89,6 +89,69 @@ emscripten::val runLiveDomSuite(emscripten::val rootEl, emscripten::val shadowHo
 	if (!shadowHit.has_value() || shadowHit->Text() != "Shadow Hello")
 	{
 		return fail("ShadowRoot query failed");
+	}
+	auto hostNode = doc.FindFirst("#shadow-host");
+	if (!hostNode.has_value() || !hostNode->ShadowRoot().strictlyEquals(shadowRoot) ||
+	    !hostNode->ToJsVal().strictlyEquals(shadowHost))
+	{
+		return fail("Node::ShadowRoot() / Node::ToJsVal() mismatch");
+	}
+	{
+		lxq::browser::BrowserAttachOptions opts;
+		opts.observe_mutations = true;
+		opts.pierce_shadow_dom = true;
+		opts.auto_sync = true;
+		Document piercedDoc = Document::fromBrowserDom(emscripten::val::global("document"), opts);
+		auto piercedHit = piercedDoc.FindFirst("#shadow-host > span.shadow-label");
+		if (!piercedHit.has_value() || piercedHit->Text() != "Shadow Hello")
+		{
+			return fail("Pierced ShadowRoot query failed");
+		}
+	}
+
+	// 4b. Live form properties & dynamic UI pseudo-classes
+	if (doc.Find("#live-cb:checked").size() != 1u || doc.Find("#live-cb:indeterminate").size() != 1u)
+	{
+		return fail("Live checkbox :checked / :indeterminate failed");
+	}
+	if (doc.Find("#opt-b:checked").size() != 1u || doc.Find("#opt-a:checked").size() != 0u)
+	{
+		return fail("Live option :checked failed");
+	}
+	if (doc.Find("#fs-input:disabled").size() != 1u || doc.Find("#live-details:open").size() != 1u)
+	{
+		return fail("Live fieldset :disabled or details :open failed");
+	}
+	if (doc.Find("#live-text:placeholder-shown").size() != 1u || doc.Find("#live-text:invalid").size() != 1u)
+	{
+		return fail("Live :placeholder-shown / :invalid failed");
+	}
+	if (doc.Find("#live-text:focus").size() != 1u || doc.Find("#live-form:focus-within").size() != 1u)
+	{
+		return fail("Live :focus / :focus-within failed");
+	}
+
+	// 4c. Same-turn MutationObserver takeRecords() + autoSync
+	{
+		lxq::browser::BrowserAttachOptions opts;
+		opts.observe_mutations = true;
+		opts.auto_sync = true;
+		Document sameTurnDoc = Document::fromBrowserDom(rootEl, opts);
+		emscripten::val tempSpan =
+		    emscripten::val::global("document").call<emscripten::val>("createElement", std::string("span"));
+		tempSpan.set("className", std::string("same-turn-added"));
+		tempSpan.set("textContent", std::string("Immediate"));
+		rootEl.call<void>("appendChild", tempSpan);
+		if (!sameTurnDoc.isStale())
+		{
+			return fail("isStale() should detect same-turn mutation via takeRecords()");
+		}
+		auto immediateHit = sameTurnDoc.FindFirst("span.same-turn-added");
+		if (!immediateHit.has_value() || immediateHit->Text() != "Immediate" || sameTurnDoc.isStale())
+		{
+			return fail("autoSync failed on same-turn mutation");
+		}
+		rootEl.call<void>("removeChild", tempSpan);
 	}
 
 	// 5. DOMParser parseMemory & parseXmlMemory
