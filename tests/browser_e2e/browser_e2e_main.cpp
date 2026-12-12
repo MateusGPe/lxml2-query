@@ -151,6 +151,18 @@ emscripten::val runLiveDomSuite(emscripten::val rootEl, emscripten::val shadowHo
 		{
 			return fail("autoSync failed on same-turn mutation");
 		}
+		// P0: root() and documentNode() must also trigger autoSync
+		tempSpan.set("textContent", std::string("ImmediateViaRoot"));
+		auto rootNode = sameTurnDoc.root();
+		if (!rootNode.has_value() || sameTurnDoc.isStale())
+		{
+			return fail("autoSync failed on Document::root()");
+		}
+		auto rootHit = rootNode->FindFirst("span.same-turn-added");
+		if (!rootHit.has_value() || rootHit->Text() != "ImmediateViaRoot")
+		{
+			return fail("Document::root() returned stale text after mutation");
+		}
 		rootEl.call<void>("removeChild", tempSpan);
 	}
 
@@ -196,6 +208,110 @@ emscripten::val runLiveDomSuite(emscripten::val rootEl, emscripten::val shadowHo
 	res.set("packMs", packMs);
 	res.set("cssMs", cssMs);
 	res.set("xpMs", xpMs);
+
+	// 6b. P1 Incremental sync E2E: characterData, attributes (modify/add/remove), childList fallback, >64 burst
+	// fallback
+	{
+		Document incDoc = Document::fromBrowserDom(benchRoot, true);
+		auto firstVal = incDoc.FindFirst("div.row > span.val");
+		auto firstRow = incDoc.FindFirst("div.row");
+		if (!firstVal.has_value() || !firstRow.has_value())
+		{
+			return fail("P1 E2E setup failed");
+		}
+		const lxq::NativeNodePtr origValPtr = firstVal->getRaw();
+		const lxq::NativeNodePtr origRowPtr = firstRow->getRaw();
+
+		emscripten::val jsRow = benchRoot.call<emscripten::val>("querySelector", std::string("div.row"));
+		emscripten::val jsSpan = jsRow.call<emscripten::val>("querySelector", std::string("span.val"));
+		emscripten::val jsText = jsSpan["firstChild"];
+
+		// characterData in-place patch
+		jsText.set("nodeValue", std::string("patched-text"));
+		if (!incDoc.isStale() || !incDoc.syncIfStale() || incDoc.isStale())
+		{
+			return fail("P1 characterData syncIfStale failed");
+		}
+		auto afterText = incDoc.FindFirst("div.row > span.val");
+		if (!afterText.has_value() || afterText->Text() != "patched-text" || afterText->getRaw() != origValPtr)
+		{
+			return fail("P1 characterData did not patch in-place");
+		}
+
+		// attributes modify/add/remove in-place patch
+		jsRow.call<void>("setAttribute", std::string("data-even"), std::string("modified"));
+		jsRow.call<void>("setAttribute", std::string("data-added"), std::string("yes"));
+		if (!incDoc.syncIfStale())
+		{
+			return fail("P1 attr add/modify syncIfStale failed");
+		}
+		auto afterAttr = incDoc.FindFirst("div.row");
+		if (!afterAttr.has_value() || afterAttr->getRaw() != origRowPtr ||
+		    afterAttr->Attribute("data-even") != "modified" || afterAttr->Attribute("data-added") != "yes")
+		{
+			return fail("P1 attr add/modify did not patch in-place");
+		}
+		jsRow.call<void>("removeAttribute", std::string("data-added"));
+		if (!incDoc.syncIfStale())
+		{
+			return fail("P1 attr remove syncIfStale failed");
+		}
+		if (incDoc.FindFirst("div.row")->HasAttribute("data-added"))
+		{
+			return fail("P1 attr remove failed");
+		}
+
+		// Restore original state via childList mutation (triggers full rebuild)
+		emscripten::val tmpChild =
+		    emscripten::val::global("document").call<emscripten::val>("createElement", std::string("i"));
+		jsRow.call<void>("appendChild", tmpChild);
+		if (!incDoc.syncIfStale() || !incDoc.FindFirst("div.row > i").has_value())
+		{
+			return fail("P1 childList fallback failed");
+		}
+		jsRow.call<void>("removeChild", tmpChild);
+		incDoc.syncIfStale();
+
+		// Burst > 64 attribute mutations -> falls back cleanly
+		emscripten::val allRows = benchRoot.call<emscripten::val>("querySelectorAll", std::string("div.row"));
+		for (int i = 0; i < 70; ++i)
+		{
+			allRows[i].call<void>("setAttribute", std::string("data-burst"), std::string("1"));
+		}
+		if (!incDoc.syncIfStale() || incDoc.Find("div.row[data-burst='1']").size() != 70u)
+		{
+			return fail("P1 >64 burst fallback failed");
+		}
+		for (int i = 0; i < 70; ++i)
+		{
+			allRows[i].call<void>("removeAttribute", std::string("data-burst"));
+		}
+		jsText.set("nodeValue", std::string("item-0"));
+		jsRow.call<void>("setAttribute", std::string("data-even"), std::string("true"));
+	}
+
+	// 6c. P2 Subtree filtering options (skip_script_style, skip_svg, skip_whitespace_text)
+	{
+		lxq::browser::BrowserAttachOptions fOpts;
+		fOpts.observe_mutations = true;
+		fOpts.skip_script_style = true;
+		fOpts.skip_svg = true;
+		fOpts.skip_whitespace_text = true;
+		Document filteredDoc = Document::fromBrowserDom(emscripten::val::global("document"), fOpts);
+		if (!filteredDoc.isValid())
+		{
+			return fail("P2 filtered attach failed");
+		}
+		if (filteredDoc.Find("script, style, svg").size() != 0u)
+		{
+			return fail("P2 skip_script_style / skip_svg failed on attach");
+		}
+		// Force full rebuild via sync() and confirm filter options persist
+		if (!filteredDoc.sync() || filteredDoc.Find("script, style, svg").size() != 0u)
+		{
+			return fail("P2 filter options did not persist across sync()");
+		}
+	}
 
 	// 7. Attach a doc for MutationObserver test (returned via global handle for async microtask test)
 	auto *obsDoc = new Document(Document::fromBrowserDom(rootEl, true));

@@ -356,3 +356,39 @@ TEST(XPathEvaluateTest, NestedEnvVariableShadowing)
     ASSERT_EQ(res.size(), 1u);
     EXPECT_EQ(res[0].asAtomic().asInteger(), 30);
 }
+
+TEST(XPathEvaluateTest, DescendantAndSimpleAttrPredicateFastPath)
+{
+	Document htmlDoc;
+	ASSERT_TRUE(htmlDoc.parseMemory(
+	    "<section>"
+	    "<article class='card' data-id='1'><h2 class='title'>One</h2><p class='empty' data-empty=''></p></article>"
+	    "<article class='other' data-id='2'><h2 class='title'>Two</h2></article>"
+	    "<article class='card' data-id='3' data-active='yes'><h2 class='title'>Three</h2></article>"
+	    "</section>"));
+
+	EXPECT_EQ(htmlDoc.FindXPath("//article[@class='card']//h2[@class='title']").size(), 2u);
+	EXPECT_EQ(htmlDoc.EvaluateXPath("count(//article[@class='card']//h2[@class='title']/text())").stringValue(), "2");
+	EXPECT_EQ(htmlDoc.FindXPath("//article[@data-active]").size(), 1u);
+	EXPECT_EQ(htmlDoc.FindXPath("//article[@class='card'][@data-active='yes']").size(), 1u);
+	EXPECT_EQ(htmlDoc.FindXPath("//p[@data-empty='']").size(), 1u);
+	EXPECT_EQ(htmlDoc.FindXPath("//article[@class='missing']").size(), 0u);
+	// Mixed positional + attribute predicates
+	auto firstCard = htmlDoc.FindXPath("//article[@class='card'][1]/h2");
+	ASSERT_EQ(firstCard.size(), 1u);
+	EXPECT_EQ(firstCard[0]->Text(), "One");
+	auto secondCard = htmlDoc.FindXPath("//article[@class='card'][2]/h2");
+	ASSERT_EQ(secondCard.size(), 1u);
+	EXPECT_EQ(secondCard[0]->Text(), "Three");
+
+	// XML case sensitivity & namespaced attributes (when backend supports XML parsing)
+	Document xmlTestDoc;
+	if (xmlTestDoc.parseXmlMemory("<root xmlns:ns='urn:test'>"
+	                              "<Item Code='A' ns:tag='x'/><Item code='A'/>"
+	                              "</root>"))
+	{
+		EXPECT_EQ(xmlTestDoc.FindXPath("//Item[@Code='A']").size(), 1u);
+		EXPECT_EQ(xmlTestDoc.FindXPath("//item[@Code='A']").size(), 0u);
+		EXPECT_EQ(xmlTestDoc.FindXPath("//Item[@ns:tag='x']").size(), 1u);
+	}
+}

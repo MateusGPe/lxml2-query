@@ -418,17 +418,20 @@ struct LXQ_API NodeHandle
     [[nodiscard]] bool isElement() const noexcept { return kind == Kind::Element && node != nullptr; }
     [[nodiscard]] bool isHtml() const noexcept;
 
-    [[nodiscard]] std::string localName() const;
-    [[nodiscard]] std::string namespaceUri() const;
-    [[nodiscard]] std::string prefix() const;
-    [[nodiscard]] std::string nodeName() const;
-    [[nodiscard]] std::string stringValue() const;
+	[[nodiscard]] std::string_view localNameView() const noexcept;
+	[[nodiscard]] std::string_view namespaceUriView() const noexcept;
+	[[nodiscard]] std::string_view prefixView() const noexcept;
+	[[nodiscard]] std::string localName() const;
+	[[nodiscard]] std::string namespaceUri() const;
+	[[nodiscard]] std::string prefix() const;
+	[[nodiscard]] std::string nodeName() const;
+	[[nodiscard]] std::string stringValue() const;
 
-    [[nodiscard]] lxq::NativeDocPtr ownerDocument() const noexcept;
-    [[nodiscard]] NodeHandle parent() const noexcept;
+	[[nodiscard]] lxq::NativeDocPtr ownerDocument() const noexcept;
+	[[nodiscard]] NodeHandle parent() const noexcept;
 
-    [[nodiscard]] bool operator==(const NodeHandle &other) const noexcept;
-    [[nodiscard]] bool operator!=(const NodeHandle &other) const noexcept { return !(*this == other); }
+	[[nodiscard]] bool operator==(const NodeHandle &other) const noexcept;
+	[[nodiscard]] bool operator!=(const NodeHandle &other) const noexcept { return !(*this == other); }
 };
 
 class LXQ_API XdmItem

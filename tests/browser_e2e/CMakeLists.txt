@@ -21,3 +21,5 @@ target_link_options(browser_e2e PRIVATE
 
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/index.html"
                "${CMAKE_CURRENT_BINARY_DIR}/index.html" COPYONLY)
+configure_file("${CMAKE_CURRENT_SOURCE_DIR}/bench_browser.html"
+               "${CMAKE_CURRENT_BINARY_DIR}/bench_browser.html" COPYONLY)

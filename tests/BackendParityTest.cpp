@@ -258,7 +258,22 @@ namespace lxml2query
 
 		auto joined = doc.EvaluateXPath("string-join(//p/text(), ',')").stringValue();
 		EXPECT_EQ(joined, "1,2,3");
-	}
+
+	    Document cards;
+	    ASSERT_TRUE(
+	        cards.parseMemory("<section>"
+	                          "<article class='card' data-id='1'><h2 class='title'>One</h2></article>"
+	                          "<article class='other' data-id='2'><h2 class='title'>Two</h2></article>"
+	                          "<article class='card' data-id='3' data-flag='on'><h2 class='title'>Three</h2></article>"
+	                          "</section>"));
+	    EXPECT_EQ(cards.FindXPath("//article[@class='card']//h2[@class='title']").size(), 2u);
+	    EXPECT_EQ(
+	        cards.EvaluateXPath("string-join(//article[@class='card']//h2[@class='title']/text(), '|')").stringValue(),
+	        "One|Three");
+	    EXPECT_EQ(cards.FindXPath("//article[@data-flag]").size(), 1u);
+	    EXPECT_EQ(cards.FindXPath("//article[@class='card'][@data-flag='on']").size(), 1u);
+	    EXPECT_EQ(cards.FindXPath("//article[@class='card'][2]/h2")[0]->Text(), "Three");
+    }
 #endif
 
     TEST(BackendParityTest, DynamicUiPseudoClassesStaticFallbackParity)

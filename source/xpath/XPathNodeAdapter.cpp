@@ -161,41 +161,42 @@ bool matchesKindQName(const NodeHandle &node, const NodeTest &test, Axis axis,
 	{
 		if (!test.nsUri.empty())
 		{
-			return node.namespaceUri() == test.nsUri;
+			return node.namespaceUriView() == test.nsUri;
 		}
 		if (!test.prefix.empty())
 		{
 			auto it = nsBindings.find(test.prefix);
-			return (it != nsBindings.end()) ? (node.namespaceUri() == it->second) : (node.prefix() == test.prefix);
+			return (it != nsBindings.end()) ? (node.namespaceUriView() == it->second)
+			                                : (node.prefixView() == test.prefix);
 		}
 		return true;
 	}
 
-	if (!namesEqual(node.localName(), test.local, node.isHtml()))
+	if (!namesEqual(node.localNameView(), test.local, node.isHtml()))
 	{
 		return false;
 	}
 
 	if (!test.nsUri.empty())
 	{
-		return node.namespaceUri() == test.nsUri;
+		return node.namespaceUriView() == test.nsUri;
 	}
 	if (!test.prefix.empty())
 	{
 		auto it = nsBindings.find(test.prefix);
-		return (it != nsBindings.end()) ? (node.namespaceUri() == it->second) : (node.prefix() == test.prefix);
+		return (it != nsBindings.end()) ? (node.namespaceUriView() == it->second) : (node.prefixView() == test.prefix);
 	}
 	if (axis == Axis::Attribute)
 	{
-		const std::string uri = node.namespaceUri();
+		const std::string_view uri = node.namespaceUriView();
 		return uri.empty() || (node.isHtml() && uri == "http://www.w3.org/1999/xhtml");
 	}
 	auto it = nsBindings.find("");
 	if (it != nsBindings.end())
 	{
-		return node.namespaceUri() == it->second;
+		return node.namespaceUriView() == it->second;
 	}
-	const std::string uri = node.namespaceUri();
+	const std::string_view uri = node.namespaceUriView();
 	return uri.empty() || (node.isHtml() && uri == "http://www.w3.org/1999/xhtml");
 }
 
@@ -809,6 +810,10 @@ int compareDocumentOrder(const NodeHandle &a, const NodeHandle &b) noexcept
 
 	if (anchorA != nullptr && anchorB != nullptr)
 	{
+		if (auto fast = lxq::dom::compareDocumentOrderFast(anchorA, anchorB); fast.has_value())
+		{
+			return *fast;
+		}
 		return compareAnchorNodes(anchorA, anchorB);
 	}
 

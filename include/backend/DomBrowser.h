@@ -38,6 +38,7 @@ struct BrowserNode
 	uint32_t ns_uri_len{0};
 	uint32_t text_off{0};
 	uint32_t text_len{0};
+	uint32_t subtree_end_idx{0};
 	NodeType type{NodeType::Unknown};
 	uint16_t flags{0};
 };
@@ -79,6 +80,9 @@ struct BrowserAttachOptions
 	bool observe_mutations{true};
 	bool pierce_shadow_dom{false};
 	bool auto_sync{false};
+	bool skip_script_style{false};
+	bool skip_svg{false};
+	bool skip_whitespace_text{false};
 };
 
 struct PackedNode
@@ -177,12 +181,22 @@ struct BrowserDoc
 	uint32_t doc_node_idx{0};
 	uint32_t root_node_idx{0};
 	uint32_t js_doc_id{0};
+	uint32_t initial_string_bytes{0};
+	uint32_t initial_attr_count{0};
 	uint8_t dirty_flag{0};
+	uint8_t filter_flags{0};
 	bool is_html{true};
 	bool auto_sync{false};
 	bool pierce_shadow_dom{false};
+	bool is_preorder_contiguous{false};
 
 	[[nodiscard]] bool loadFromPacked(browser::SnapshotData &&snapshot) noexcept;
+	[[nodiscard]] bool loadFromPackedTrusted(browser::SnapshotData &&snapshot) noexcept;
+	[[nodiscard]] LXQ_API bool patchNodeText(uint32_t node_idx, std::string_view new_text) noexcept;
+	[[nodiscard]] LXQ_API bool patchNodeAttr(uint32_t node_idx, std::string_view name, std::string_view prefix,
+	                                         std::string_view ns_uri, std::optional<std::string_view> new_value,
+	                                         uint16_t live_flags) noexcept;
+	[[nodiscard]] LXQ_API bool exceedsArenaBloatLimit() const noexcept;
 };
 
 using NativeNodePtr = BrowserNode *;
@@ -476,6 +490,125 @@ namespace detail
 		}
 	}
 	return false;
+}
+
+namespace detail
+{
+[[nodiscard]] inline bool asciiEqNoCase(std::string_view a, std::string_view b) noexcept
+{
+	if (a.size() != b.size())
+	{
+		return false;
+	}
+	for (size_t i = 0; i < a.size(); ++i)
+	{
+		unsigned char ca = static_cast<unsigned char>(a[i]);
+		unsigned char cb = static_cast<unsigned char>(b[i]);
+		if (ca >= 'A' && ca <= 'Z')
+		{
+			ca = static_cast<unsigned char>(ca + ('a' - 'A'));
+		}
+		if (cb >= 'A' && cb <= 'Z')
+		{
+			cb = static_cast<unsigned char>(cb + ('a' - 'A'));
+		}
+		if (ca != cb)
+		{
+			return false;
+		}
+	}
+	return true;
+}
+} // namespace detail
+
+[[nodiscard]] inline bool hasAttributeCaseAware(NativeNodePtr node, std::string_view key,
+                                                bool caseInsensitiveName) noexcept
+{
+	if (node == nullptr || node->type != NodeType::Element || key.empty())
+	{
+		return false;
+	}
+	for (NativeAttrPtr a = firstAttr(node); a != nullptr; a = nextAttr(a))
+	{
+		const std::string_view aname = attrLocalName(a);
+		if (caseInsensitiveName ? detail::asciiEqNoCase(aname, key) : (aname == key))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+[[nodiscard]] inline bool attrValueEquals(NativeNodePtr node, std::string_view key, std::string_view expected,
+                                          bool caseInsensitiveName) noexcept
+{
+	if (node == nullptr || node->type != NodeType::Element || key.empty())
+	{
+		return false;
+	}
+	for (NativeAttrPtr a = firstAttr(node); a != nullptr; a = nextAttr(a))
+	{
+		const std::string_view aname = attrLocalName(a);
+		if (caseInsensitiveName ? detail::asciiEqNoCase(aname, key) : (aname == key))
+		{
+			return detail::slice(a->doc, a->value_off, a->value_len) == expected;
+		}
+	}
+	return false;
+}
+
+[[nodiscard]] inline std::optional<int> compareDocumentOrderFast(NativeNodePtr a, NativeNodePtr b) noexcept
+{
+	if (a == nullptr || b == nullptr || a->doc != b->doc || a->doc == nullptr || !a->doc->is_preorder_contiguous)
+	{
+		return std::nullopt;
+	}
+	if (a->id == b->id)
+	{
+		return 0;
+	}
+	return a->id < b->id ? -1 : 1;
+}
+
+template <typename Fn> inline void forEachDescendant(NativeNodePtr origin, Fn &&fn)
+{
+	if (origin == nullptr || origin->doc == nullptr)
+	{
+		return;
+	}
+	BrowserDoc *doc = origin->doc;
+	if (doc->is_preorder_contiguous && origin->subtree_end_idx > origin->id &&
+	    origin->subtree_end_idx <= doc->nodes.size())
+	{
+		const uint32_t endIdx = origin->subtree_end_idx;
+		for (uint32_t i = origin->id + 1u; i < endIdx; ++i)
+		{
+			fn(&doc->nodes[i]);
+		}
+		return;
+	}
+	NativeNodePtr cur = firstChild(origin);
+	while (cur != nullptr)
+	{
+		fn(cur);
+		if (cur->type == NodeType::Element)
+		{
+			if (NativeNodePtr child = firstChild(cur))
+			{
+				cur = child;
+				continue;
+			}
+		}
+		while (cur != origin && cur != nullptr && nextSibling(cur) == nullptr)
+		{
+			cur = parent(cur);
+		}
+		if (cur == origin || cur == nullptr)
+		{
+			break;
+		}
+		cur = nextSibling(cur);
+	}
 }
 
 [[nodiscard]] LXQ_API std::string outerHtml(NativeNodePtr node);

@@ -418,4 +418,79 @@ TEST(BrowserBackendTest, AutoSyncClearsStaleOnQueriesWhenEnabled)
 	EXPECT_EQ(moved.EvaluateXPath("count(//body)").stringValue(), "1");
 	EXPECT_FALSE(moved.isStale());
 #endif
+
+	// root() and documentNode() also trigger autoSync when enabled
+	lxq::browser::markStale(moved.getNativeDoc());
+	EXPECT_TRUE(moved.isStale());
+	EXPECT_TRUE(moved.root().has_value());
+	EXPECT_FALSE(moved.isStale());
+
+	lxq::browser::markStale(moved.getNativeDoc());
+	EXPECT_TRUE(moved.isStale());
+	EXPECT_TRUE(moved.documentNode().has_value());
+	EXPECT_FALSE(moved.isStale());
+
+	// Raw native getters remain non-syncing
+	lxq::browser::markStale(moved.getNativeDoc());
+	EXPECT_TRUE(moved.isStale());
+	EXPECT_NE(moved.getNativeRoot(), nullptr);
+	EXPECT_NE(moved.getNativeDoc(), nullptr);
+	EXPECT_TRUE(moved.isStale());
+}
+
+TEST(BrowserBackendTest, IncrementalPatchTextAndAttributesInPlace)
+{
+	Document doc = Document::fromBrowserSnapshot(buildSampleHtmlSnapshot());
+	ASSERT_TRUE(doc.isValid());
+	lxq::BrowserDoc *rawDoc = doc.getNativeDoc();
+	ASSERT_NE(rawDoc, nullptr);
+
+	auto itemOpt = doc.FindFirst("li.item");
+	ASSERT_TRUE(itemOpt.has_value());
+	const lxq::NativeNodePtr itemPtr = itemOpt->getRaw();
+	const uint32_t itemIdx = itemPtr->id;
+
+	// Find first text child inside li.item > a
+	lxq::NativeNodePtr linkNode = lxq::dom::firstChild(itemPtr);
+	ASSERT_NE(linkNode, nullptr);
+	lxq::NativeNodePtr textNode = lxq::dom::firstChild(linkNode);
+	ASSERT_NE(textNode, nullptr);
+	EXPECT_EQ(lxq::dom::nodeType(textNode), lxq::NodeType::Text);
+	const uint32_t textIdx = textNode->id;
+
+	// Patch text in-place -> pointer identity preserved, blank flag updated
+	EXPECT_TRUE(rawDoc->patchNodeText(textIdx, "   \t\n "));
+	EXPECT_EQ(itemOpt->Text(), "   \t\n ");
+	EXPECT_TRUE(lxq::dom::isBlankNode(textNode));
+
+	EXPECT_TRUE(rawDoc->patchNodeText(textIdx, "Patched Item"));
+	EXPECT_EQ(itemOpt->Text(), "Patched Item");
+	EXPECT_FALSE(lxq::dom::isBlankNode(textNode));
+	EXPECT_EQ(doc.FindFirst("li.item")->getRaw(), itemPtr);
+
+	// Out-of-bounds or non-text/comment node rejected
+	EXPECT_FALSE(rawDoc->patchNodeText(0, "bad"));
+	EXPECT_FALSE(rawDoc->patchNodeText(itemIdx, "element-cannot-patch-text"));
+	EXPECT_FALSE(rawDoc->patchNodeText(999999u, "oob"));
+
+	// Patch existing attribute, add new attribute, remove attribute, update live flags
+	EXPECT_TRUE(rawDoc->patchNodeAttr(itemIdx, "data-id", "", "", std::string_view("42"),
+	                                  lxq::browser::kNodeFlagLiveStateValid | lxq::browser::kNodeFlagChecked));
+	EXPECT_EQ(itemOpt->Attribute("data-id"), "42");
+	EXPECT_EQ(lxq::dom::liveChecked(itemPtr), std::optional<bool>(true));
+
+	EXPECT_TRUE(rawDoc->patchNodeAttr(itemIdx, "data-extra", "", "", std::string_view("hello"),
+	                                  lxq::browser::kNodeFlagLiveStateValid));
+	EXPECT_EQ(itemOpt->Attribute("data-extra"), "hello");
+	EXPECT_EQ(lxq::dom::liveChecked(itemPtr), std::optional<bool>(false));
+
+	EXPECT_TRUE(rawDoc->patchNodeAttr(itemIdx, "data-extra", "", "", std::nullopt, 0));
+	EXPECT_FALSE(itemOpt->HasAttribute("data-extra"));
+	EXPECT_EQ(doc.FindFirst("li.item")->getRaw(), itemPtr);
+
+	// Arena bloat detection triggers when strings exceed max(2 * initial, 64KB)
+	EXPECT_FALSE(rawDoc->exceedsArenaBloatLimit());
+	std::string big(70000u, 'x');
+	EXPECT_TRUE(rawDoc->patchNodeText(textIdx, big));
+	EXPECT_TRUE(rawDoc->exceedsArenaBloatLimit());
 }

@@ -409,6 +409,55 @@ extern "C"
 		return reinterpret_cast<uintptr_t>(vec.data());
 	}
 
+	EMSCRIPTEN_KEEPALIVE uintptr_t lxq_browser_grow_scratch(uint32_t needed)
+	{
+		static std::vector<char> scratch;
+		if (needed > browser::kMaxStringBytes)
+		{
+			return 0;
+		}
+		if (needed > scratch.size())
+		{
+			const size_t target = std::min<size_t>(
+			    browser::kMaxStringBytes, std::max<size_t>(needed, std::max<size_t>(4096u, scratch.size() * 2u)));
+			scratch.resize(target);
+		}
+		return reinterpret_cast<uintptr_t>(scratch.data());
+	}
+
+	EMSCRIPTEN_KEEPALIVE int lxq_browser_patch_text(uintptr_t doc_ptr, uint32_t node_idx, const char *ptr, uint32_t len)
+	{
+		auto *doc = reinterpret_cast<BrowserDoc *>(doc_ptr);
+		if (doc == nullptr)
+		{
+			return 0;
+		}
+		const std::string_view sv(len > 0 && ptr != nullptr ? ptr : "", len);
+		return doc->patchNodeText(node_idx, sv) ? 1 : 0;
+	}
+
+	EMSCRIPTEN_KEEPALIVE int lxq_browser_patch_attr(uintptr_t doc_ptr, uint32_t node_idx, const char *name_ptr,
+	                                                uint32_t name_len, const char *pfx_ptr, uint32_t pfx_len,
+	                                                const char *ns_ptr, uint32_t ns_len, const char *val_ptr,
+	                                                int32_t val_len, uint32_t live_flags)
+	{
+		auto *doc = reinterpret_cast<BrowserDoc *>(doc_ptr);
+		if (doc == nullptr)
+		{
+			return 0;
+		}
+		const std::string_view name(name_len > 0 && name_ptr != nullptr ? name_ptr : "", name_len);
+		const std::string_view pfx(pfx_len > 0 && pfx_ptr != nullptr ? pfx_ptr : "", pfx_len);
+		const std::string_view ns(ns_len > 0 && ns_ptr != nullptr ? ns_ptr : "", ns_len);
+		std::optional<std::string_view> val;
+		if (val_len >= 0)
+		{
+			const uint32_t ulen = static_cast<uint32_t>(val_len);
+			val = std::string_view(ulen > 0 && val_ptr != nullptr ? val_ptr : "", ulen);
+		}
+		return doc->patchNodeAttr(node_idx, name, pfx, ns, val, static_cast<uint16_t>(live_flags)) ? 1 : 0;
+	}
+
 } // extern "C"
 
 namespace
@@ -421,10 +470,57 @@ EM_JS(void, js_ensure_browser_registry, (), {
 			nextDocId: 1,
 			docs: new Map(),
 			encoder: new TextEncoder(),
+			scratchCap: 0,
+			scratchPtr: 0,
 			get(docId, nodeId) {
 				const entry = this.docs.get(docId);
 				if (!entry || nodeId <= 0 || nodeId >= entry.nodes.length) return null;
 				return entry.nodes[nodeId];
+			},
+			computeLiveFlags(el) {
+				let nodeFlags = 2; // kNodeFlagLiveStateValid
+				if (el.checked) nodeFlags |= 4;
+				if (el.selected) nodeFlags |= 8;
+				if (el.indeterminate) nodeFlags |= 16;
+				if (el.disabled) nodeFlags |= 32;
+				if (el.readOnly) nodeFlags |= 64;
+				if (typeof el.value === 'string' && el.value.length > 0) nodeFlags |= 128;
+				if (el.open) nodeFlags |= 256;
+				return nodeFlags;
+			},
+			enqueueRecords(entry, recs) {
+				if (!entry || !recs || recs.length === 0) return;
+				HEAPU8[entry.dirtyPtr] = 1;
+				if (entry.needsFullRebuild) return;
+				const maxDirty = Math.max(64, Math.floor(entry.nodes.length * 0.10));
+				for (let i = 0; i < recs.length; ++i) {
+					const r = recs[i];
+					if (r.type === 'childList' || !entry.nodeToIdx.has(r.target)) {
+						entry.needsFullRebuild = true;
+						entry.dirtyQueue.length = 0;
+						return;
+					}
+					entry.dirtyQueue.push(r);
+					if (entry.dirtyQueue.length > 64 || entry.dirtyQueue.length > maxDirty) {
+						entry.needsFullRebuild = true;
+						entry.dirtyQueue.length = 0;
+						return;
+					}
+				}
+			},
+			writeScratch(str, offset) {
+				if (!str || str.length === 0) return [offset, 0];
+				const maxBytes = str.length * 3;
+				const needed = offset + maxBytes;
+				if (needed > this.scratchCap) {
+					const ptr = _lxq_browser_grow_scratch(needed);
+					if (!ptr) return [-1, 0];
+					this.scratchPtr = ptr;
+					this.scratchCap = Math.max(needed, this.scratchCap * 2, 4096);
+				}
+				const view = HEAPU8.subarray(this.scratchPtr + offset, this.scratchPtr + this.scratchCap);
+				const res = this.encoder.encodeInto(str, view);
+				return [offset, res.written];
 			}
 		};
 	}
@@ -445,9 +541,106 @@ EM_JS(int, js_has_pending_mutations, (uint32_t doc_id), {
 	const reg = globalThis.__lxqBrowserDom;
 	if (!reg) return 0;
 	const entry = reg.docs.get(doc_id);
-	if (!entry || !entry.observer) return 0;
-	const recs = entry.observer.takeRecords();
-	return (recs && recs.length > 0) ? 1 : 0;
+	if (!entry) return 0;
+	if (entry.observer) {
+		const recs = entry.observer.takeRecords();
+		if (recs && recs.length > 0) {
+			reg.enqueueRecords(entry, recs);
+			return 1;
+		}
+	}
+	return (entry.needsFullRebuild || entry.dirtyQueue.length > 0) ? 1 : 0;
+});
+
+EM_JS(int, js_try_incremental_sync, (uint32_t doc_id, uintptr_t doc_ptr), {
+	const reg = globalThis.__lxqBrowserDom;
+	if (!reg) return 0;
+	const entry = reg.docs.get(doc_id);
+	if (!entry) return 0;
+	if (entry.observer) {
+		const recs = entry.observer.takeRecords();
+		if (recs && recs.length > 0) {
+			reg.enqueueRecords(entry, recs);
+		}
+	}
+	if (entry.needsFullRebuild) return 0;
+	if (entry.dirtyQueue.length === 0) return 1;
+
+	const textTargets = new Set();
+	const attrTargets = new Map();
+	for (let i = 0; i < entry.dirtyQueue.length; ++i) {
+		const r = entry.dirtyQueue[i];
+		const idx = entry.nodeToIdx.get(r.target);
+		if (!idx) {
+			entry.needsFullRebuild = true;
+			entry.dirtyQueue.length = 0;
+			return 0;
+		}
+		if (r.type === 'characterData') {
+			textTargets.add(idx);
+		} else if (r.type === 'attributes') {
+			const aName = r.attributeName || '';
+			const aNs = r.attributeNamespace || '';
+			const key = idx + '\0' + aName + '\0' + aNs;
+			attrTargets.set(key, { idx, el: r.target, name: aName, ns: aNs });
+		} else {
+			entry.needsFullRebuild = true;
+			entry.dirtyQueue.length = 0;
+			return 0;
+		}
+	}
+	entry.dirtyQueue.length = 0;
+
+	for (const idx of textTargets) {
+		const n = entry.nodes[idx];
+		if (!n) return 0;
+		const val = n.nodeValue || '';
+		const pair = reg.writeScratch(val, 0);
+		if (pair[0] < 0) return 0;
+		const ptr = pair[1] > 0 ? (reg.scratchPtr + pair[0]) : 0;
+		if (!_lxq_browser_patch_text(doc_ptr, idx, ptr, pair[1])) return 0;
+	}
+
+	for (const item of attrTargets.values()) {
+		const el = item.el;
+		if (!el || el.nodeType !== 1) return 0;
+		let attrNode = null;
+		if (item.ns && typeof el.getAttributeNodeNS === 'function') {
+			attrNode = el.getAttributeNodeNS(item.ns, item.name);
+		} else if (typeof el.getAttributeNode === 'function') {
+			attrNode = el.getAttributeNode(item.name);
+		}
+		const aName = attrNode ? (attrNode.localName || attrNode.name || item.name) : item.name;
+		const aPfx = attrNode && attrNode.prefix ? String(attrNode.prefix) : '';
+		const aNs = attrNode && attrNode.namespaceURI ? String(attrNode.namespaceURI) : item.ns;
+		const hasVal = attrNode !== null && attrNode !== undefined;
+		const aVal = hasVal ? (attrNode.value || '') : '';
+
+		let off = 0;
+		const pName = reg.writeScratch(aName, off);
+		if (pName[0] < 0) return 0;
+		off += pName[1];
+		const pPfx = reg.writeScratch(aPfx, off);
+		if (pPfx[0] < 0) return 0;
+		off += pPfx[1];
+		const pNs = reg.writeScratch(aNs, off);
+		if (pNs[0] < 0) return 0;
+		off += pNs[1];
+		const pVal = hasVal ? reg.writeScratch(aVal, off) : [0, 0];
+		if (pVal[0] < 0) return 0;
+
+		const liveFlags = reg.computeLiveFlags(el);
+		const ok = _lxq_browser_patch_attr(
+			doc_ptr, item.idx,
+			pName[1] > 0 ? (reg.scratchPtr + pName[0]) : 0, pName[1],
+			pPfx[1] > 0 ? (reg.scratchPtr + pPfx[0]) : 0, pPfx[1],
+			pNs[1] > 0 ? (reg.scratchPtr + pNs[0]) : 0, pNs[1],
+			(hasVal && pVal[1] > 0) ? (reg.scratchPtr + pVal[0]) : 0, hasVal ? pVal[1] : -1,
+			liveFlags
+		);
+		if (!ok) return 0;
+	}
+	return 1;
 });
 
 EM_JS(int, js_matches_dynamic_pseudo, (uint32_t doc_id, uint32_t node_id, const char *pseudo_ptr, int pseudo_len), {
@@ -463,7 +656,7 @@ EM_JS(int, js_matches_dynamic_pseudo, (uint32_t doc_id, uint32_t node_id, const 
 	}
 });
 
-EM_JS(int, js_pack_dom_tree, (emscripten::EM_VAL root_handle, uint32_t doc_id, uintptr_t dirty_ptr, int observe_mutations, int pierce_shadow_dom, uint32_t *out_meta), {
+EM_JS(int, js_pack_dom_tree, (emscripten::EM_VAL root_handle, uint32_t doc_id, uintptr_t dirty_ptr, int observe_mutations, int pierce_shadow_dom, int filter_flags, uint32_t *out_meta), {
 	const reg = globalThis.__lxqBrowserDom;
 	const inputNode = Emval.toValue(root_handle);
 	if (!reg || !inputNode) return 0;
@@ -500,29 +693,47 @@ EM_JS(int, js_pack_dom_tree, (emscripten::EM_VAL root_handle, uint32_t doc_id, u
 	let strLen = 0;
 	const internMap = new Map();
 	const enc = reg.encoder;
+	let tmpOff = 0;
+	let tmpLen = 0;
 
 	function writeString(str) {
-		if (!str || str.length === 0) return [0, 0];
+		if (!str || str.length === 0) {
+			tmpOff = 0;
+			tmpLen = 0;
+			return true;
+		}
 		const maxBytes = str.length * 3;
-		if (strLen + maxBytes > strCap) {
-			strBase = _lxq_browser_grow_strings(strLen + maxBytes);
-			if (!strBase) return [-1, 0];
-			strCap = strLen + maxBytes;
+		const needed = strLen + maxBytes;
+		if (needed > strCap) {
+			strBase = _lxq_browser_grow_strings(needed);
+			if (!strBase) return false;
+			strCap = Math.min(256 * 1024 * 1024, Math.max(needed, strCap * 2, 4096));
 		}
 		const view = HEAPU8.subarray(strBase + strLen, strBase + strCap);
 		const res = enc.encodeInto(str, view);
-		const off = strLen;
-		strLen += res.written;
-		return [off, res.written];
+		tmpOff = strLen;
+		tmpLen = res.written;
+		strLen += tmpLen;
+		return true;
 	}
 
 	function internString(str) {
-		if (!str || str.length === 0) return [0, 0];
+		if (!str || str.length === 0) {
+			tmpOff = 0;
+			tmpLen = 0;
+			return true;
+		}
 		const cached = internMap.get(str);
-		if (cached !== undefined) return cached;
-		const pair = writeString(str);
-		if (pair[0] >= 0) internMap.set(str, pair);
-		return pair;
+		if (cached !== undefined) {
+			tmpLen = cached & 0xFFFFFF;
+			tmpOff = (cached - tmpLen) / 16777216;
+			return true;
+		}
+		if (!writeString(str)) return false;
+		if (tmpLen < 0x1000000) {
+			internMap.set(str, tmpOff * 16777216 + tmpLen);
+		}
+		return true;
 	}
 
 	function ensureNodeCap(needed) {
@@ -530,7 +741,7 @@ EM_JS(int, js_pack_dom_tree, (emscripten::EM_VAL root_handle, uint32_t doc_id, u
 		const ptr = _lxq_browser_grow_nodes(needed);
 		if (!ptr) return false;
 		nodeBase = ptr;
-		nodeCap = needed;
+		nodeCap = Math.min(2000001, Math.max(needed, nodeCap * 2, 64));
 		return true;
 	}
 
@@ -539,7 +750,15 @@ EM_JS(int, js_pack_dom_tree, (emscripten::EM_VAL root_handle, uint32_t doc_id, u
 		const ptr = _lxq_browser_grow_attrs(needed);
 		if (!ptr) return false;
 		attrBase = ptr;
-		attrCap = needed;
+		attrCap = Math.min(8000001, Math.max(needed, attrCap * 2, 64));
+		return true;
+	}
+
+	function isAsciiBlank(s) {
+		for (let i = 0; i < s.length; ++i) {
+			const c = s.charCodeAt(i);
+			if (c !== 32 && c !== 9 && c !== 10 && c !== 13 && c !== 12) return false;
+		}
 		return true;
 	}
 
@@ -558,63 +777,81 @@ EM_JS(int, js_pack_dom_tree, (emscripten::EM_VAL root_handle, uint32_t doc_id, u
 		}
 	}
 
+	const skipScriptStyle = (filter_flags & 1) !== 0;
+	const skipSvg = (filter_flags & 2) !== 0;
+	const skipWhitespace = (filter_flags & 4) !== 0;
+	const trackNodes = observe_mutations !== 0;
+
 	const jsNodes = [null];
+	const nodeToIdx = trackNodes ? new WeakMap() : null;
 	const shadowRootsToObserve = [];
 	const startNode = (nt === 9) ? inputNode : jsRoot;
-	const stack = [{ node: startNode, parentIdx: 0, prevSibIdx: 0 }];
-	const lastChildMap = new Map();
+	const nodeStack = [startNode];
+	const parentStack = [0];
+	let sp = 1;
 	let docNodeIdx = 0;
 	let rootNodeIdx = 0;
 
-	while (stack.length > 0) {
-		const frame = stack.pop();
-		const n = frame.node;
+	while (sp > 0) {
+		--sp;
+		const n = nodeStack[sp];
+		const parentIdx = parentStack[sp];
+		const nType = n.nodeType | 0;
+
+		if (skipWhitespace && nType === 3) {
+			const txt = n.nodeValue || '';
+			if (isAsciiBlank(txt)) continue;
+		}
+		if (nType === 1 && (skipScriptStyle || skipSvg)) {
+			const rawLn = n.localName || n.nodeName || '';
+			const lc = String(rawLn).toLowerCase();
+			if (skipScriptStyle && (lc === 'script' || lc === 'style')) continue;
+			if (skipSvg && (lc === 'svg' || n.namespaceURI === 'http://www.w3.org/2000/svg')) continue;
+		}
+
 		const idx = nodeCount++;
 		if (!ensureNodeCap(nodeCount)) return 0;
 
 		jsNodes.push(n);
+		if (trackNodes) nodeToIdx.set(n, idx);
 		if (n === jsDoc) docNodeIdx = idx;
 		if (n === jsRoot) rootNodeIdx = idx;
 
-		const nType = n.nodeType | 0;
 		const mappedType = mapType(nType);
-		const parentIdx = frame.parentIdx;
 		let prevSibIdx = 0;
 		if (parentIdx !== 0) {
-			const prevLast = lastChildMap.get(parentIdx) || 0;
+			const pOff = (nodeBase >> 2) + parentIdx * 16;
+			const prevLast = HEAPU32[pOff + 3]; // last_child_idx
 			if (prevLast === 0) {
-				const pOff = (nodeBase >> 2) + parentIdx * 16;
 				HEAPU32[pOff + 2] = idx; // first_child_idx
 			} else {
 				HEAPU32[(nodeBase >> 2) + prevLast * 16 + 4] = idx; // next_sibling_idx
 				prevSibIdx = prevLast;
 			}
-			HEAPU32[(nodeBase >> 2) + parentIdx * 16 + 3] = idx; // last_child_idx
-			lastChildMap.set(parentIdx, idx);
+			HEAPU32[pOff + 3] = idx; // last_child_idx
 		}
 
-		let namePair = [0, 0];
-		let prefixPair = [0, 0];
-		let nsPair = [0, 0];
-		let textPair = [0, 0];
+		let nameOff = 0, nameLen = 0;
+		let pfxOff = 0, pfxLen = 0;
+		let nsOff = 0, nsLen = 0;
+		let txtOff = 0, txtLen = 0;
 		let firstAttrIdx = 0;
 		let aCount = 0;
 		let nodeFlags = 0;
 
 		if (nType === 1) {
-			nodeFlags = 2; // kNodeFlagLiveStateValid
-			if (n.checked) nodeFlags |= 4;
-			if (n.selected) nodeFlags |= 8;
-			if (n.indeterminate) nodeFlags |= 16;
-			if (n.disabled) nodeFlags |= 32;
-			if (n.readOnly) nodeFlags |= 64;
-			if (typeof n.value === 'string' && n.value.length > 0) nodeFlags |= 128;
-			if (n.open) nodeFlags |= 256;
-
+			nodeFlags = reg.computeLiveFlags(n);
 			const ln = n.localName || n.nodeName || '';
-			namePair = internString(isHtml ? String(ln).toLowerCase() : String(ln));
-			if (n.prefix) prefixPair = internString(String(n.prefix));
-			if (n.namespaceURI) nsPair = internString(String(n.namespaceURI));
+			if (!internString(isHtml ? String(ln).toLowerCase() : String(ln))) return 0;
+			nameOff = tmpOff; nameLen = tmpLen;
+			if (n.prefix) {
+				if (!internString(String(n.prefix))) return 0;
+				pfxOff = tmpOff; pfxLen = tmpLen;
+			}
+			if (n.namespaceURI) {
+				if (!internString(String(n.namespaceURI))) return 0;
+				nsOff = tmpOff; nsLen = tmpLen;
+			}
 
 			const attrs = n.attributes;
 			if (attrs && attrs.length > 0) {
@@ -625,31 +862,46 @@ EM_JS(int, js_pack_dom_tree, (emscripten::EM_VAL root_handle, uint32_t doc_id, u
 				for (let i = 0; i < len; ++i) {
 					const a = attrs[i];
 					const aIdx = attrCount++;
-					const aName = internString(a.localName || a.name || '');
-					const aPfx = a.prefix ? internString(String(a.prefix)) : [0, 0];
-					const aNs = a.namespaceURI ? internString(String(a.namespaceURI)) : [0, 0];
-					const aVal = writeString(a.value || '');
-					if (aName[0] < 0 || aVal[0] < 0) return 0;
 					const aOff = (attrBase >> 2) + aIdx * 10;
 					HEAPU32[aOff + 0] = idx;
 					HEAPU32[aOff + 1] = (i + 1 < len) ? (aIdx + 1) : 0;
-					HEAPU32[aOff + 2] = aName[0];
-					HEAPU32[aOff + 3] = aName[1];
-					HEAPU32[aOff + 4] = aPfx[0];
-					HEAPU32[aOff + 5] = aPfx[1];
-					HEAPU32[aOff + 6] = aNs[0];
-					HEAPU32[aOff + 7] = aNs[1];
-					HEAPU32[aOff + 8] = aVal[0];
-					HEAPU32[aOff + 9] = aVal[1];
+
+					if (!internString(a.localName || a.name || '')) return 0;
+					HEAPU32[aOff + 2] = tmpOff;
+					HEAPU32[aOff + 3] = tmpLen;
+
+					if (a.prefix) {
+						if (!internString(String(a.prefix))) return 0;
+						HEAPU32[aOff + 4] = tmpOff;
+						HEAPU32[aOff + 5] = tmpLen;
+					} else {
+						HEAPU32[aOff + 4] = 0;
+						HEAPU32[aOff + 5] = 0;
+					}
+
+					if (a.namespaceURI) {
+						if (!internString(String(a.namespaceURI))) return 0;
+						HEAPU32[aOff + 6] = tmpOff;
+						HEAPU32[aOff + 7] = tmpLen;
+					} else {
+						HEAPU32[aOff + 6] = 0;
+						HEAPU32[aOff + 7] = 0;
+					}
+
+					if (!writeString(a.value || '')) return 0;
+					HEAPU32[aOff + 8] = tmpOff;
+					HEAPU32[aOff + 9] = tmpLen;
 				}
 			}
 		} else if (nType === 3 || nType === 4 || nType === 8) {
-			textPair = writeString(n.nodeValue || '');
+			if (!writeString(n.nodeValue || '')) return 0;
+			txtOff = tmpOff; txtLen = tmpLen;
 		} else if (nType === 7) {
-			namePair = internString(n.target || n.nodeName || '');
-			textPair = writeString(n.data || n.nodeValue || '');
+			if (!internString(n.target || n.nodeName || '')) return 0;
+			nameOff = tmpOff; nameLen = tmpLen;
+			if (!writeString(n.data || n.nodeValue || '')) return 0;
+			txtOff = tmpOff; txtLen = tmpLen;
 		}
-		if (namePair[0] < 0 || textPair[0] < 0) return 0;
 
 		const nOff = (nodeBase >> 2) + idx * 16;
 		HEAPU32[nOff + 0] = (mappedType & 0xFF) | ((nodeFlags & 0xFFFF) << 8);
@@ -660,24 +912,28 @@ EM_JS(int, js_pack_dom_tree, (emscripten::EM_VAL root_handle, uint32_t doc_id, u
 		HEAPU32[nOff + 5] = prevSibIdx;
 		HEAPU32[nOff + 6] = firstAttrIdx;
 		HEAPU32[nOff + 7] = aCount;
-		HEAPU32[nOff + 8] = namePair[0];
-		HEAPU32[nOff + 9] = namePair[1];
-		HEAPU32[nOff + 10] = prefixPair[0];
-		HEAPU32[nOff + 11] = prefixPair[1];
-		HEAPU32[nOff + 12] = nsPair[0];
-		HEAPU32[nOff + 13] = nsPair[1];
-		HEAPU32[nOff + 14] = textPair[0];
-		HEAPU32[nOff + 15] = textPair[1];
+		HEAPU32[nOff + 8] = nameOff;
+		HEAPU32[nOff + 9] = nameLen;
+		HEAPU32[nOff + 10] = pfxOff;
+		HEAPU32[nOff + 11] = pfxLen;
+		HEAPU32[nOff + 12] = nsOff;
+		HEAPU32[nOff + 13] = nsLen;
+		HEAPU32[nOff + 14] = txtOff;
+		HEAPU32[nOff + 15] = txtLen;
 
 		if (pierce_shadow_dom && nType === 1 && n.shadowRoot) {
 			shadowRootsToObserve.push(n.shadowRoot);
 			for (let c = n.shadowRoot.lastChild; c; c = c.previousSibling) {
-				stack.push({ node: c, parentIdx: idx, prevSibIdx: 0 });
+				nodeStack[sp] = c;
+				parentStack[sp] = idx;
+				++sp;
 			}
 		}
 		if (n.lastChild) {
 			for (let c = n.lastChild; c; c = c.previousSibling) {
-				stack.push({ node: c, parentIdx: idx, prevSibIdx: 0 });
+				nodeStack[sp] = c;
+				parentStack[sp] = idx;
+				++sp;
 			}
 		}
 	}
@@ -690,8 +946,8 @@ EM_JS(int, js_pack_dom_tree, (emscripten::EM_VAL root_handle, uint32_t doc_id, u
 	}
 	let observer = null;
 	if (observe_mutations && typeof MutationObserver !== 'undefined') {
-		observer = new MutationObserver(() => {
-			HEAPU8[dirty_ptr] = 1;
+		observer = new MutationObserver((recs) => {
+			reg.enqueueRecords(reg.docs.get(doc_id), recs);
 		});
 		const obsOpts = {
 			subtree: true,
@@ -707,6 +963,10 @@ EM_JS(int, js_pack_dom_tree, (emscripten::EM_VAL root_handle, uint32_t doc_id, u
 	reg.docs.set(doc_id, {
 		root: inputNode,
 		nodes: jsNodes,
+		nodeToIdx,
+		dirtyQueue: [],
+		needsFullRebuild: false,
+		dirtyPtr: dirty_ptr,
 		observer,
 		observe: !!observe_mutations,
 		pierceShadow: !!pierce_shadow_dom
@@ -747,7 +1007,8 @@ bool packIntoDoc(BrowserDoc *doc, emscripten::val dom_node, bool observe_mutatio
 	activePackContext() = &ctx;
 	uint32_t meta[6] = {0, 0, 0, 0, 0, 1};
 	const int ok = js_pack_dom_tree(dom_node.as_handle(), doc->js_doc_id, reinterpret_cast<uintptr_t>(&doc->dirty_flag),
-	                                observe_mutations ? 1 : 0, pierce_shadow_dom ? 1 : 0, meta);
+	                                observe_mutations ? 1 : 0, pierce_shadow_dom ? 1 : 0,
+	                                static_cast<int>(doc->filter_flags), meta);
 	activePackContext() = nullptr;
 	if (ok == 0)
 	{
@@ -760,7 +1021,7 @@ bool packIntoDoc(BrowserDoc *doc, emscripten::val dom_node, bool observe_mutatio
 	ctx.data.doc_node_idx = meta[3];
 	ctx.data.root_node_idx = meta[4];
 	ctx.data.is_html = (meta[5] != 0);
-	return doc->loadFromPacked(std::move(ctx.data));
+	return doc->loadFromPackedTrusted(std::move(ctx.data));
 }
 
 #endif // __EMSCRIPTEN__
@@ -1050,6 +1311,7 @@ void materializeNodes(BrowserDoc *doc, const browser::SnapshotData &snapshot)
 		bn.text_len = pn.text_len;
 		bn.type = static_cast<NodeType>(pn.type_and_flags & kTypeMask);
 		bn.flags = static_cast<uint16_t>((pn.type_and_flags >> 8u) & 0xFFFFu);
+		bn.subtree_end_idx = static_cast<uint32_t>(i + 1);
 
 		const bool flaggedBlank = (pn.type_and_flags & kFlagBlankBit) != 0;
 		if (bn.type == NodeType::Text || bn.type == NodeType::CData)
@@ -1061,6 +1323,44 @@ void materializeNodes(BrowserDoc *doc, const browser::SnapshotData &snapshot)
 			}
 		}
 	}
+
+	bool preorder = (doc->nodes.size() >= 2u);
+	for (size_t i = doc->nodes.size(); i > 1u; --i)
+	{
+		const size_t idx = i - 1u;
+		const BrowserNode &bn = doc->nodes[idx];
+		if (bn.parent_idx >= idx)
+		{
+			preorder = false;
+			break;
+		}
+		if (bn.parent_idx != 0)
+		{
+			BrowserNode &parent = doc->nodes[bn.parent_idx];
+			if (bn.subtree_end_idx > parent.subtree_end_idx)
+			{
+				parent.subtree_end_idx = bn.subtree_end_idx;
+			}
+		}
+	}
+	if (preorder)
+	{
+		for (size_t i = 1; i < doc->nodes.size(); ++i)
+		{
+			const BrowserNode &bn = doc->nodes[i];
+			if ((bn.first_child_idx != 0 && bn.first_child_idx != i + 1u) ||
+			    (bn.next_sibling_idx != 0 && bn.next_sibling_idx != bn.subtree_end_idx))
+			{
+				preorder = false;
+				break;
+			}
+		}
+		if (preorder && doc->nodes[1].subtree_end_idx != doc->nodes.size())
+		{
+			preorder = false;
+		}
+	}
+	doc->is_preorder_contiguous = preorder;
 }
 
 void materializeAttrs(BrowserDoc *doc, const std::vector<browser::PackedAttr> &pAttrs)
@@ -1090,6 +1390,65 @@ void materializeAttrs(BrowserDoc *doc, const std::vector<browser::PackedAttr> &p
 	}
 }
 
+bool appendStringToDoc(BrowserDoc *doc, std::string_view sv, uint32_t &outOff, uint32_t &outLen) noexcept
+{
+	if (sv.empty())
+	{
+		outOff = 0;
+		outLen = 0;
+		return true;
+	}
+	if (sv.size() > browser::kMaxStringBytes || doc->strings.size() > browser::kMaxStringBytes - sv.size())
+	{
+		return false;
+	}
+	try
+	{
+		outOff = static_cast<uint32_t>(doc->strings.size());
+		outLen = static_cast<uint32_t>(sv.size());
+		doc->strings.insert(doc->strings.end(), sv.begin(), sv.end());
+		return true;
+	}
+	catch (...)
+	{
+		return false;
+	}
+}
+
+uint32_t findMatchingAttr(const BrowserDoc *doc, const BrowserNode &bn, std::string_view name, std::string_view ns_uri,
+                          uint32_t &outPrevIdx) noexcept
+{
+	outPrevIdx = 0;
+	uint32_t cur = bn.first_attr_idx;
+	while (cur != 0 && cur < doc->attrs.size())
+	{
+		const BrowserAttr &ba = doc->attrs[cur];
+		const std::string_view curName = dom::detail::slice(doc, ba.name_off, ba.name_len);
+		const std::string_view curNs = dom::detail::slice(doc, ba.ns_uri_off, ba.ns_uri_len);
+		if (curName == name && curNs == ns_uri)
+		{
+			return cur;
+		}
+		outPrevIdx = cur;
+		cur = ba.next_attr_idx;
+	}
+	return 0;
+}
+
+bool commitSnapshot(BrowserDoc *doc, browser::SnapshotData &&snapshot) noexcept
+{
+	materializeNodes(doc, snapshot);
+	materializeAttrs(doc, snapshot.attrs);
+	doc->strings = std::move(snapshot.strings);
+	doc->doc_node_idx = snapshot.doc_node_idx;
+	doc->root_node_idx = snapshot.root_node_idx;
+	doc->initial_string_bytes = static_cast<uint32_t>(doc->strings.size());
+	doc->initial_attr_count = static_cast<uint32_t>(doc->attrs.size());
+	doc->is_html = snapshot.is_html;
+	doc->dirty_flag = 0;
+	return true;
+}
+
 } // namespace
 
 bool BrowserDoc::loadFromPacked(browser::SnapshotData &&snapshot) noexcept
@@ -1098,14 +1457,157 @@ bool BrowserDoc::loadFromPacked(browser::SnapshotData &&snapshot) noexcept
 	{
 		return false;
 	}
-	materializeNodes(this, snapshot);
-	materializeAttrs(this, snapshot.attrs);
-	strings = std::move(snapshot.strings);
-	doc_node_idx = snapshot.doc_node_idx;
-	root_node_idx = snapshot.root_node_idx;
-	is_html = snapshot.is_html;
-	dirty_flag = 0;
+	return commitSnapshot(this, std::move(snapshot));
+}
+
+bool BrowserDoc::loadFromPackedTrusted(browser::SnapshotData &&snapshot) noexcept
+{
+	if (snapshot.nodes.size() < 2u || snapshot.nodes.size() > browser::kMaxNodes + 1u ||
+	    snapshot.attrs.size() > browser::kMaxAttrs + 1u || snapshot.strings.size() > browser::kMaxStringBytes ||
+	    snapshot.root_node_idx == 0 || snapshot.root_node_idx >= snapshot.nodes.size() ||
+	    snapshot.doc_node_idx >= snapshot.nodes.size())
+	{
+		return false;
+	}
+	return commitSnapshot(this, std::move(snapshot));
+}
+
+bool BrowserDoc::patchNodeText(uint32_t node_idx, std::string_view new_text) noexcept
+{
+	if (node_idx == 0 || node_idx >= nodes.size())
+	{
+		return false;
+	}
+	BrowserNode &bn = nodes[node_idx];
+	if (bn.type != NodeType::Text && bn.type != NodeType::CData && bn.type != NodeType::Comment &&
+	    bn.type != NodeType::ProcessingInstruction)
+	{
+		return false;
+	}
+	uint32_t off = 0;
+	uint32_t len = 0;
+	if (!appendStringToDoc(this, new_text, off, len))
+	{
+		return false;
+	}
+	bn.text_off = off;
+	bn.text_len = len;
+	if (bn.type == NodeType::Text || bn.type == NodeType::CData)
+	{
+		if (isAllAsciiSpace(new_text))
+		{
+			bn.flags |= browser::kNodeFlagBlank;
+		}
+		else
+		{
+			bn.flags &= static_cast<uint16_t>(~browser::kNodeFlagBlank);
+		}
+	}
 	return true;
+}
+
+bool BrowserDoc::patchNodeAttr(uint32_t node_idx, std::string_view name, std::string_view prefix,
+                               std::string_view ns_uri, std::optional<std::string_view> new_value,
+                               uint16_t live_flags) noexcept
+{
+	if (node_idx == 0 || node_idx >= nodes.size() || name.empty())
+	{
+		return false;
+	}
+	BrowserNode &bn = nodes[node_idx];
+	if (bn.type != NodeType::Element)
+	{
+		return false;
+	}
+	bn.flags = static_cast<uint16_t>((bn.flags & browser::kNodeFlagBlank) |
+	                                 (live_flags & static_cast<uint16_t>(~browser::kNodeFlagBlank)));
+
+	uint32_t prevIdx = 0;
+	const uint32_t matchIdx = findMatchingAttr(this, bn, name, ns_uri, prevIdx);
+	if (!new_value.has_value())
+	{
+		if (matchIdx != 0)
+		{
+			const uint32_t nextIdx = attrs[matchIdx].next_attr_idx;
+			if (prevIdx == 0)
+			{
+				bn.first_attr_idx = nextIdx;
+			}
+			else
+			{
+				attrs[prevIdx].next_attr_idx = nextIdx;
+			}
+			if (bn.attr_count > 0)
+			{
+				--bn.attr_count;
+			}
+		}
+		return true;
+	}
+
+	uint32_t valOff = 0;
+	uint32_t valLen = 0;
+	if (!appendStringToDoc(this, *new_value, valOff, valLen))
+	{
+		return false;
+	}
+	if (matchIdx != 0)
+	{
+		attrs[matchIdx].value_off = valOff;
+		attrs[matchIdx].value_len = valLen;
+		return true;
+	}
+
+	if (attrs.size() >= browser::kMaxAttrs + 1u)
+	{
+		return false;
+	}
+	uint32_t nameOff = 0;
+	uint32_t nameLen = 0;
+	uint32_t pfxOff = 0;
+	uint32_t pfxLen = 0;
+	uint32_t nsOff = 0;
+	uint32_t nsLen = 0;
+	if (!appendStringToDoc(this, name, nameOff, nameLen) || !appendStringToDoc(this, prefix, pfxOff, pfxLen) ||
+	    !appendStringToDoc(this, ns_uri, nsOff, nsLen))
+	{
+		return false;
+	}
+	try
+	{
+		if (attrs.empty())
+		{
+			attrs.emplace_back();
+		}
+		const uint32_t newIdx = static_cast<uint32_t>(attrs.size());
+		BrowserAttr ba;
+		ba.doc = this;
+		ba.owner_idx = node_idx;
+		ba.next_attr_idx = bn.first_attr_idx;
+		ba.name_off = nameOff;
+		ba.name_len = nameLen;
+		ba.prefix_off = pfxOff;
+		ba.prefix_len = pfxLen;
+		ba.ns_uri_off = nsOff;
+		ba.ns_uri_len = nsLen;
+		ba.value_off = valOff;
+		ba.value_len = valLen;
+		attrs.push_back(ba);
+		bn.first_attr_idx = newIdx;
+		++bn.attr_count;
+		return true;
+	}
+	catch (...)
+	{
+		return false;
+	}
+}
+
+bool BrowserDoc::exceedsArenaBloatLimit() const noexcept
+{
+	const size_t strLimit = std::max<size_t>(static_cast<size_t>(initial_string_bytes) * 2u, 65536u);
+	const size_t attrLimit = std::max<size_t>(static_cast<size_t>(initial_attr_count) * 2u, 1024u);
+	return strings.size() > strLimit || attrs.size() > attrLimit;
 }
 
 namespace browser
@@ -1183,6 +1685,12 @@ bool sync(NativeDocPtr doc) noexcept
 	{
 		return false;
 	}
+	if (js_try_incremental_sync(doc->js_doc_id, reinterpret_cast<uintptr_t>(doc)) != 0 &&
+	    !doc->exceedsArenaBloatLimit())
+	{
+		doc->dirty_flag = 0;
+		return true;
+	}
 	const bool observe = entry["observe"].as<bool>();
 	return packIntoDoc(doc, entry["root"], observe, doc->pierce_shadow_dom);
 #else
@@ -1214,6 +1722,8 @@ NativeDocPtr attachDom(emscripten::val dom_node, const BrowserAttachOptions &opt
 	doc->js_doc_id = docId;
 	doc->auto_sync = opts.auto_sync;
 	doc->pierce_shadow_dom = opts.pierce_shadow_dom;
+	doc->filter_flags = static_cast<uint8_t>((opts.skip_script_style ? 1u : 0u) | (opts.skip_svg ? 2u : 0u) |
+	                                         (opts.skip_whitespace_text ? 4u : 0u));
 	if (!packIntoDoc(doc.get(), dom_node, opts.observe_mutations, opts.pierce_shadow_dom))
 	{
 		js_free_browser_doc(docId);

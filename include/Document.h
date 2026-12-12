@@ -77,15 +77,8 @@ public:
 	[[nodiscard]] QueryResult FindXPath(const lxml2::xpath::XPathExprPtr &expr) const;
 #endif
 
-	[[nodiscard]] std::optional<Node> root() const noexcept
-	{
-		return root_ != nullptr ? std::optional<Node>(Node(root_)) : std::nullopt;
-	}
-	[[nodiscard]] std::optional<Node> documentNode() const noexcept
-	{
-		lxq::NativeNodePtr dn = lxq::dom::docAsNode(htmldoc_.get());
-		return dn != nullptr ? std::optional<Node>(Node(dn)) : std::nullopt;
-	}
+	[[nodiscard]] std::optional<Node> root() const noexcept;
+	[[nodiscard]] std::optional<Node> documentNode() const noexcept;
 	[[nodiscard]] bool isHtml() const noexcept { return lxq::dom::isHtmlDoc(htmldoc_.get()); }
 
 	[[nodiscard]] lxq::NativeNodePtr getNativeRoot() const noexcept { return root_; }
@@ -114,7 +107,7 @@ public:
 #endif
 
 protected:
-	void maybeAutoSync() const;
+	void maybeAutoSync() const noexcept;
 	std::unique_ptr<std::remove_pointer_t<lxq::NativeDocPtr>, void (*)(lxq::NativeDocPtr) noexcept> htmldoc_;
 	lxq::NativeNodePtr root_{nullptr};
 };

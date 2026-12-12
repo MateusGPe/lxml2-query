@@ -525,19 +525,126 @@ XdmValue expandDescendantOrSelf(const XdmValue &current)
 	return nodesToValue(std::move(expanded));
 }
 
+struct SimpleAttrPred
+{
+	std::string_view attrName;
+	std::optional<std::string> expectedValue;
+};
+
+std::optional<std::string_view> extractSimpleAttrName(const XPathExpr &expr) noexcept
+{
+	const auto *path = dynamic_cast<const PathExpr *>(&expr);
+	if (path == nullptr || path->isAbsolute() || path->steps().size() != 1)
+	{
+		return std::nullopt;
+	}
+	const PathStep &s = path->steps()[0];
+	if (!s.isAxis || s.descendantOrSelfBefore || s.axis != Axis::Attribute || !s.predicates.empty())
+	{
+		return std::nullopt;
+	}
+	if (s.test.kind != NodeTest::Kind::Name || !s.test.prefix.empty() || !s.test.nsUri.empty() ||
+	    s.test.local.empty() || s.test.local == "*")
+	{
+		return std::nullopt;
+	}
+	return std::string_view(s.test.local);
+}
+
+std::optional<SimpleAttrPred> extractSimpleAttrPredicate(const XPathExpr &expr) noexcept
+{
+	if (auto attr = extractSimpleAttrName(expr); attr.has_value())
+	{
+		return SimpleAttrPred{*attr, std::nullopt};
+	}
+	const auto *bin = dynamic_cast<const BinaryExpr *>(&expr);
+	if (bin == nullptr || (bin->op() != BinaryExpr::Op::GenEq && bin->op() != BinaryExpr::Op::ValEq) || !bin->left() ||
+	    !bin->right())
+	{
+		return std::nullopt;
+	}
+	if (auto attr = extractSimpleAttrName(*bin->left()); attr.has_value())
+	{
+		const auto *lit = dynamic_cast<const LiteralExpr *>(bin->right().get());
+		if (lit != nullptr && lit->value().type() == AtomicType::String)
+		{
+			return SimpleAttrPred{*attr, lit->value().asString()};
+		}
+	}
+	if (auto attr = extractSimpleAttrName(*bin->right()); attr.has_value())
+	{
+		const auto *lit = dynamic_cast<const LiteralExpr *>(bin->left().get());
+		if (lit != nullptr && lit->value().type() == AtomicType::String)
+		{
+			return SimpleAttrPred{*attr, lit->value().asString()};
+		}
+	}
+	return std::nullopt;
+}
+
+bool extractSimpleAttrPredicates(const std::vector<XPathExprPtr> &predicates, std::vector<SimpleAttrPred> &out)
+{
+	out.clear();
+	if (predicates.empty())
+	{
+		return false;
+	}
+	for (const auto &pred : predicates)
+	{
+		if (!pred)
+		{
+			return false;
+		}
+		auto simple = extractSimpleAttrPredicate(*pred);
+		if (!simple.has_value())
+		{
+			out.clear();
+			return false;
+		}
+		out.push_back(*simple);
+	}
+	return true;
+}
+
+bool matchesSimpleAttrPreds(lxq::NativeNodePtr node, const std::vector<SimpleAttrPred> &preds, bool isHtml)
+{
+	if (node == nullptr || lxq::dom::nodeType(node) != lxq::NodeType::Element)
+	{
+		return false;
+	}
+	for (const auto &p : preds)
+	{
+		if (p.expectedValue.has_value())
+		{
+			if (!lxq::dom::attrValueEquals(node, p.attrName, *p.expectedValue, isHtml))
+			{
+				return false;
+			}
+		}
+		else if (!lxq::dom::hasAttributeCaseAware(node, p.attrName, isHtml))
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
 void collectChildMatchingNodes(const NodeHandle &origin, const NodeTest &test,
                                const std::unordered_map<std::string, std::string> &ns,
-                               std::vector<NodeHandle> &matchedNodes)
+                               const std::vector<SimpleAttrPred> *simplePreds, std::vector<NodeHandle> &matchedNodes)
 {
 	if (origin.kind != NodeHandle::Kind::Document && origin.kind != NodeHandle::Kind::Element)
 	{
 		return;
 	}
+	const bool checkPreds = simplePreds != nullptr && !simplePreds->empty();
+	const bool isHtml = checkPreds && origin.isHtml();
 	for (lxq::NativeNodePtr child = lxq::dom::firstChild(origin.node); child != nullptr;
 	     child = lxq::dom::nextSibling(child))
 	{
 		NodeHandle h = NodeHandle::fromNativeNode(child);
-		if (h.isValid() && matchesNodeTest(h, test, Axis::Child, ns))
+		if (h.isValid() && matchesNodeTest(h, test, Axis::Child, ns) &&
+		    (!checkPreds || matchesSimpleAttrPreds(child, *simplePreds, isHtml)))
 		{
 			matchedNodes.push_back(h);
 		}
@@ -564,9 +671,15 @@ void collectAttrMatchingNodes(const NodeHandle &origin, const NodeTest &test,
 
 void collectDescendantMatchingNodes(const NodeHandle &origin, Axis axis, const NodeTest &test,
                                     const std::unordered_map<std::string, std::string> &ns,
+                                    const std::vector<SimpleAttrPred> *simplePreds,
                                     std::vector<NodeHandle> &matchedNodes)
 {
-	if (axis == Axis::DescendantOrSelf && matchesNodeTest(origin, test, axis, ns))
+	const bool checkPreds = simplePreds != nullptr && !simplePreds->empty();
+	const bool isHtml = checkPreds && origin.isHtml();
+	const bool elemNameFast = test.kind == NodeTest::Kind::Name;
+
+	if (axis == Axis::DescendantOrSelf && matchesNodeTest(origin, test, axis, ns) &&
+	    (!checkPreds || matchesSimpleAttrPreds(origin.node, *simplePreds, isHtml)))
 	{
 		matchedNodes.push_back(origin);
 	}
@@ -575,37 +688,25 @@ void collectDescendantMatchingNodes(const NodeHandle &origin, Axis axis, const N
 	{
 		return;
 	}
-	lxq::NativeNodePtr cur = lxq::dom::firstChild(origin.node);
-	while (cur != nullptr)
-	{
-		NodeHandle h = NodeHandle::fromNativeNode(cur);
-		if (h.isValid() && matchesNodeTest(h, test, axis, ns))
-		{
-			matchedNodes.push_back(h);
-		}
-		if (h.kind == NodeHandle::Kind::Element)
-		{
-			if (lxq::NativeNodePtr child = lxq::dom::firstChild(cur))
-			{
-				cur = child;
-				continue;
-			}
-		}
-		while (cur != origin.node && cur != nullptr && lxq::dom::nextSibling(cur) == nullptr)
-		{
-			cur = lxq::dom::parent(cur);
-		}
-		if (cur == origin.node || cur == nullptr)
-		{
-			break;
-		}
-		cur = lxq::dom::nextSibling(cur);
-	}
+	lxq::dom::forEachDescendant(origin.node,
+	                            [&](lxq::NativeNodePtr cur)
+	                            {
+		                            if (elemNameFast && lxq::dom::nodeType(cur) != lxq::NodeType::Element)
+		                            {
+			                            return;
+		                            }
+		                            NodeHandle h = NodeHandle::fromNativeNode(cur);
+		                            if (h.isValid() && matchesNodeTest(h, test, axis, ns) &&
+		                                (!checkPreds || matchesSimpleAttrPreds(cur, *simplePreds, isHtml)))
+		                            {
+			                            matchedNodes.push_back(h);
+		                            }
+	                            });
 }
 
 void collectMatchingAxisNodes(const NodeHandle &origin, Axis axis, const NodeTest &test,
                               const std::unordered_map<std::string, std::string> &ns,
-                              std::vector<NodeHandle> &matchedNodes)
+                              const std::vector<SimpleAttrPred> *simplePreds, std::vector<NodeHandle> &matchedNodes)
 {
 	matchedNodes.clear();
 	if (!origin.isValid())
@@ -614,7 +715,7 @@ void collectMatchingAxisNodes(const NodeHandle &origin, Axis axis, const NodeTes
 	}
 	if (axis == Axis::Child)
 	{
-		collectChildMatchingNodes(origin, test, ns, matchedNodes);
+		collectChildMatchingNodes(origin, test, ns, simplePreds, matchedNodes);
 		return;
 	}
 	if (axis == Axis::Attribute)
@@ -624,7 +725,7 @@ void collectMatchingAxisNodes(const NodeHandle &origin, Axis axis, const NodeTes
 	}
 	if (axis == Axis::Descendant || axis == Axis::DescendantOrSelf)
 	{
-		collectDescendantMatchingNodes(origin, axis, test, ns, matchedNodes);
+		collectDescendantMatchingNodes(origin, axis, test, ns, simplePreds, matchedNodes);
 		return;
 	}
 
@@ -646,14 +747,20 @@ XdmValue evaluateAxisStep(const XdmValue &current, const PathStep &step, XPathCo
 	const bool reverse = isReverseAxis(step.axis);
 	const bool hasPreds = !step.predicates.empty();
 
+	std::vector<SimpleAttrPred> simplePreds;
+	const bool inlinePreds =
+	    (step.axis == Axis::Child || step.axis == Axis::Descendant || step.axis == Axis::DescendantOrSelf) &&
+	    extractSimpleAttrPredicates(step.predicates, simplePreds);
+
 	for (const auto &item : current.items())
 	{
 		if (!item.isNode())
 		{
 			throw lxml2::XPathTypeException("Axis step requires node context item", "XPTY0019");
 		}
-		collectMatchingAxisNodes(item.asNode(), step.axis, step.test, ns, matchedNodes);
-		if (!hasPreds)
+		collectMatchingAxisNodes(item.asNode(), step.axis, step.test, ns, inlinePreds ? &simplePreds : nullptr,
+		                         matchedNodes);
+		if (!hasPreds || inlinePreds)
 		{
 			nextNodes.insert(nextNodes.end(), matchedNodes.begin(), matchedNodes.end());
 			continue;

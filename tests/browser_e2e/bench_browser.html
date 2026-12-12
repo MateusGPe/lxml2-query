@@ -1,0 +1,196 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>lxml2-query Browser Benchmark</title></head>
+<body>
+  <div id="bench-host"></div>
+
+  <script src="browser_e2e.js"></script>
+  <script>
+    (async () => {
+      const report = { ok: false, sizes: [] };
+      try {
+        const mod = await createLxqE2E();
+        const host = document.getElementById('bench-host');
+
+        function buildTree(cardCount) {
+          host.textContent = '';
+          const container = document.createElement('section');
+          container.id = 'cards-root';
+          const frag = document.createDocumentFragment();
+          for (let i = 0; i < cardCount; ++i) {
+            const art = document.createElement('article');
+            art.className = 'card';
+            art.setAttribute('data-idx', String(i));
+
+            const h2 = document.createElement('h2');
+            h2.className = 'title';
+            h2.textContent = 'Title ' + i;
+
+            const p = document.createElement('p');
+            p.className = 'body';
+            p.textContent = 'Body text ' + i;
+
+            const a = document.createElement('a');
+            a.className = 'link';
+            a.setAttribute('data-id', 'id-' + i);
+            a.setAttribute('href', '/item/' + i);
+            a.textContent = 'Link ' + i;
+
+            art.appendChild(h2);
+            art.appendChild(p);
+            art.appendChild(a);
+            frag.appendChild(art);
+          }
+          container.appendChild(frag);
+          host.appendChild(container);
+          return container;
+        }
+
+        function median(arr) {
+          const sorted = arr.slice().sort((a, b) => a - b);
+          const mid = sorted.length >> 1;
+          return (sorted.length % 2 !== 0) ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) * 0.5;
+        }
+
+        function bench(fn, warmup = 3, iters = 11) {
+          for (let i = 0; i < warmup; ++i) fn();
+          const times = [];
+          for (let i = 0; i < iters; ++i) {
+            const t0 = performance.now();
+            fn();
+            times.push(performance.now() - t0);
+          }
+          return Number(median(times).toFixed(3));
+        }
+
+        const configs = [
+          { label: '~180 nodes', cards: 30, iters: 15 },
+          { label: '~1,800 nodes', cards: 300, iters: 11 },
+          { label: '~9,000 nodes', cards: 1500, iters: 9 }
+        ];
+
+        for (const cfg of configs) {
+          const container = buildTree(cfg.cards);
+
+          // 1. Cold attach + delete
+          const attachMs = bench(() => {
+            const d = mod.LxqDocument.attach(document, { observeMutations: false });
+            d.delete();
+          }, 2, cfg.iters);
+
+          // Warm document (with MutationObserver enabled for mutation benchmarks)
+          const doc = mod.LxqDocument.attach(document, { observeMutations: true, autoSync: false });
+
+          // 2. Warm CSS vs native querySelectorAll
+          const cssNativeMs = bench(() => {
+            const els = container.querySelectorAll('article.card h2.title');
+            if (els.length !== cfg.cards) throw new Error('native CSS mismatch');
+          }, 3, cfg.iters);
+
+          const cssLxqMs = bench(() => {
+            const hits = doc.find('article.card h2.title');
+            if (hits.length !== cfg.cards) throw new Error('lxq CSS mismatch: ' + hits.length);
+            for (let i = 0; i < hits.length; ++i) hits[i].delete();
+          }, 3, cfg.iters);
+
+          // 3. Warm XPath vs native document.evaluate
+          const xpExpr = "//article[@class='card']//h2[@class='title']";
+          const xpTextExpr = "count(//article[@class='card']//h2[@class='title']/text())";
+
+          const xpNativeMs = bench(() => {
+            const snap = document.evaluate(xpExpr, document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
+            if (snap.snapshotLength !== cfg.cards) throw new Error('native XP mismatch');
+          }, 3, cfg.iters);
+
+          const xpLxqMs = bench(() => {
+            const hits = doc.findXPath(xpExpr);
+            if (hits.length !== cfg.cards) throw new Error('lxq XP mismatch: ' + hits.length);
+            for (let i = 0; i < hits.length; ++i) hits[i].delete();
+          }, 3, cfg.iters);
+
+          const xpTextNativeMs = bench(() => {
+            const res = document.evaluate(xpTextExpr, document, null, XPathResult.NUMBER_TYPE, null);
+            if (res.numberValue !== cfg.cards) throw new Error('native XP text mismatch');
+          }, 3, cfg.iters);
+
+          const xpTextLxqMs = bench(() => {
+            const val = doc.evaluateXPathString(xpTextExpr);
+            if (Number(val) !== cfg.cards) throw new Error('lxq XP text mismatch: ' + val);
+          }, 3, cfg.iters);
+
+          // 4. Warm multi-field extract
+          const extractNativeMs = bench(() => {
+            const titles = container.querySelectorAll('article.card h2.title');
+            const links = container.querySelectorAll('article.card a.link');
+            let acc = 0;
+            for (let i = 0; i < titles.length; ++i) {
+              acc += titles[i].textContent.length + (links[i].getAttribute('data-id') || '').length;
+            }
+            if (acc === 0) throw new Error('empty');
+          }, 3, cfg.iters);
+
+          const extractLxqMs = bench(() => {
+            const titles = doc.find('article.card h2.title');
+            const links = doc.find('article.card a.link');
+            let acc = 0;
+            for (let i = 0; i < titles.length; ++i) {
+              acc += titles[i].text().length + (links[i].attribute('data-id') || '').length;
+              titles[i].delete();
+              links[i].delete();
+            }
+            if (acc === 0) throw new Error('empty');
+          }, 3, cfg.iters);
+
+          // 5. Single-node characterData mutation + syncIfStale + CSS
+          const targetTextNode = container.querySelector('h2.title').firstChild;
+          let textToggle = 0;
+          const mutCharMs = bench(() => {
+            targetTextNode.nodeValue = 'Updated Title ' + (++textToggle);
+            doc.syncIfStale();
+            const hits = doc.find('h2.title');
+            if (hits.length !== cfg.cards) throw new Error('mutChar CSS mismatch');
+            for (let i = 0; i < hits.length; ++i) hits[i].delete();
+          }, 2, cfg.iters);
+
+          // 6. Single-node attributes mutation + syncIfStale + CSS
+          const targetEl = container.querySelector('a.link');
+          let attrToggle = 0;
+          const mutAttrMs = bench(() => {
+            targetEl.setAttribute('data-id', 'mut-' + (++attrToggle));
+            doc.syncIfStale();
+            const hits = doc.find('a.link');
+            if (hits.length !== cfg.cards) throw new Error('mutAttr CSS mismatch');
+            for (let i = 0; i < hits.length; ++i) hits[i].delete();
+          }, 2, cfg.iters);
+
+          doc.delete();
+          report.sizes.push({
+            label: cfg.label,
+            cards: cfg.cards,
+            attachMs,
+            cssNativeMs,
+            cssLxqMs,
+            xpNativeMs,
+            xpLxqMs,
+            xpTextNativeMs,
+            xpTextLxqMs,
+            extractNativeMs,
+            extractLxqMs,
+            mutCharMs,
+            mutAttrMs
+          });
+        }
+
+        report.ok = true;
+      } catch (err) {
+        report.error = String(err && err.stack ? err.stack : err);
+      }
+      await fetch('/report', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(report)
+      });
+    })();
+  </script>
+</body>
+</html>

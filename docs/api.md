@@ -17,7 +17,7 @@ This document covers the C++ DOM wrapper, query-result, and zero-allocation trav
 
 ## `Document`
 
-`Document` owns the underlying native DOM tree (`lxq::NativeDocPtr`: `xmlDocPtr` under `LXQ_BACKEND_LIBXML2`, or `lxb_dom_document_t*` under `LXQ_BACKEND_LEXBOR`). It is non-copyable and movable.
+`Document` owns the underlying native DOM tree (`lxq::NativeDocPtr`: `xmlDocPtr` under `LXQ_BACKEND_LIBXML2`, `lxb_dom_document_t*` under `LXQ_BACKEND_LEXBOR`, or `lxq::BrowserDoc*` under `LXQ_BACKEND_BROWSER`). It is non-copyable and movable.
 
 ### Parsing & Validity
 
@@ -32,10 +32,10 @@ This document covers the C++ DOM wrapper, query-result, and zero-allocation trav
 
 | Method | Signature | Description |
 | :--- | :--- | :--- |
-| `root` | `std::optional<Node> root() const noexcept` | Returns the root element as a `Node`, or `std::nullopt` if uninitialized. |
-| `documentNode` | `std::optional<Node> documentNode() const noexcept` | Returns the document node itself (`lxq::NodeType::Document` / `HtmlDocument`) as a `Node`. |
-| `getNativeRoot` | `lxq::NativeNodePtr getNativeRoot() const noexcept` | Portable raw pointer to the root element. |
-| `getNativeDoc` | `lxq::NativeDocPtr getNativeDoc() const noexcept` | Portable raw pointer to the native document. |
+| `root` | `std::optional<Node> root() const noexcept` | Returns the root element as a `Node`, or `std::nullopt` if uninitialized. Triggers `autoSync` when enabled under `LXQ_BACKEND_BROWSER`. |
+| `documentNode` | `std::optional<Node> documentNode() const noexcept` | Returns the document node itself (`lxq::NodeType::Document` / `HtmlDocument`) as a `Node`. Triggers `autoSync` when enabled under `LXQ_BACKEND_BROWSER`. |
+| `getNativeRoot` | `lxq::NativeNodePtr getNativeRoot() const noexcept` | Portable raw pointer to the root element (non-syncing). |
+| `getNativeDoc` | `lxq::NativeDocPtr getNativeDoc() const noexcept` | Portable raw pointer to the native document (non-syncing). |
 | `getRoot` / `getDoc` | `xmlNodePtr getRoot()` / `xmlDocPtr getDoc()` | *(Only when `LXQ_BACKEND_LIBXML2` is defined)* `libxml2`-typed raw accessors. |
 
 ### Querying
@@ -46,6 +46,17 @@ This document covers the C++ DOM wrapper, query-result, and zero-allocation trav
 | `FindFirst` | `std::optional<Node> FindFirst(std::string_view) const` / `(const SelectorPtr &) const` | Short-circuiting CSS query returning the first matching element in document order. |
 | `EvaluateXPath` | `XdmValue EvaluateXPath(std::string_view, ...) const` | *(When `LXQ_HAS_XPATH3`)* Evaluates an XPath 3.1 expression with the document node as context. |
 | `FindXPath` | `QueryResult FindXPath(std::string_view) const` / `(const XPathExprPtr &) const` | *(When `LXQ_HAS_XPATH3`)* Evaluates an XPath 3.1 expression and converts element results to `QueryResult`. |
+
+### Browser Backend Lifecycle & Sync (`LXQ_BACKEND_BROWSER`)
+
+| Method | Signature | Description |
+| :--- | :--- | :--- |
+| `fromBrowserDom` | `static Document fromBrowserDom(emscripten::val dom_node, const BrowserAttachOptions &opts)` | *(Emscripten)* Snapshots a live browser DOM node with mutation observation, shadow-DOM piercing, `autoSync`, and subtree filtering options. |
+| `fromBrowserSnapshot` | `static Document fromBrowserSnapshot(lxq::browser::SnapshotData &&snapshot)` | Materializes a `Document` from a packed snapshot after full structural/cycle validation. |
+| `isStale` | `bool isStale() const noexcept` | Returns `true` if `MutationObserver` (including synchronous `takeRecords()`) or `markStale()` recorded pending changes. |
+| `sync` / `syncIfStale` | `bool sync()` / `bool syncIfStale()` | Synchronizes the snapshot with the live DOM (patching `characterData` / `attributes` in-place when eligible, or rebuilding on `childList` / threshold overflow). |
+| `setAutoSync` / `autoSync` | `void setAutoSync(bool) noexcept` / `bool autoSync() const noexcept` | Enables or queries automatic `syncIfStale()` on `Find`, `FindFirst`, `EvaluateXPath`, `FindXPath`, `root()`, and `documentNode()`. |
+| `toJsVal` | `emscripten::val toJsVal() const` | *(Emscripten)* Returns the underlying live JS `Document` / root `Node`. |
 
 ---
 

@@ -73,6 +73,22 @@
             pierceShadowDom: true,
             autoSync: true
           });
+          // P2: Test Embind subtree filter options
+          const filtDoc = mod.LxqDocument.attach(document, {
+            observeMutations: false,
+            skipScriptStyle: true,
+            skipSvg: true,
+            skipWhitespaceText: true
+          });
+          const filtSvg = filtDoc.find('svg');
+          const filtScript = filtDoc.find('script');
+          const filtOk = filtSvg.length === 0 && filtScript.length === 0;
+          for (let i = 0; i < filtSvg.length; ++i) filtSvg[i].delete();
+          for (let i = 0; i < filtScript.length; ++i) filtScript[i].delete();
+          filtDoc.delete();
+          if (!filtOk) {
+            throw new Error('Embind skipScriptStyle/skipSvg failed');
+          }
           const shadowHits = embDoc.find('#shadow-host > span.shadow-label');
           if (shadowHits.length !== 1 || shadowHits[0].text() !== 'Shadow Hello') {
             report.error = 'Embind pierced shadow DOM query failed';
@@ -87,9 +103,17 @@
             const srNew = embDoc.findFirst('#shadow-host > span.shadow-added');
             const srOk = srNew && srNew.text() === 'Shadow Dynamic';
             if (srNew) srNew.delete();
+
+            // P0: Embind LxqDocument.root() triggers autoSync on same-turn mutation
+            srSpan.textContent = 'Shadow Dynamic Via Root';
+            const embRoot = embDoc.root();
+            const srRootHit = embRoot ? embRoot.findFirst('#shadow-host > span.shadow-added') : null;
+            const srRootOk = srRootHit && srRootHit.text() === 'Shadow Dynamic Via Root';
+            if (srRootHit) srRootHit.delete();
+            if (embRoot) embRoot.delete();
             embDoc.delete();
 
-            if (!srOk) {
+            if (!srOk || !srRootOk) {
               report.error = 'Embind same-turn shadow DOM autoSync failed';
             } else {
               // Mutate live DOM and yield so MutationObserver fires

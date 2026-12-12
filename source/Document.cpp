@@ -77,14 +77,33 @@ bool Document::parseXmlMemory(std::string_view input)
 	return finalizeDocument(htmldoc_, root_, lxq::dom::parseXmlMemory(input));
 }
 
-void Document::maybeAutoSync() const
+void Document::maybeAutoSync() const noexcept
 {
 #ifdef LXQ_BACKEND_BROWSER
 	if (htmldoc_ && lxq::browser::autoSync(htmldoc_.get()))
 	{
-		const_cast<Document *>(this)->syncIfStale();
+		try
+		{
+			const_cast<Document *>(this)->syncIfStale();
+		}
+		catch (...)
+		{
+		}
 	}
 #endif
+}
+
+std::optional<Node> Document::root() const noexcept
+{
+	maybeAutoSync();
+	return root_ != nullptr ? std::optional<Node>(Node(root_)) : std::nullopt;
+}
+
+std::optional<Node> Document::documentNode() const noexcept
+{
+	maybeAutoSync();
+	lxq::NativeNodePtr dn = lxq::dom::docAsNode(htmldoc_.get());
+	return dn != nullptr ? std::optional<Node>(Node(dn)) : std::nullopt;
 }
 
 QueryResult Document::Find(std::string_view strsel) const

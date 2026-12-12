@@ -119,48 +119,65 @@ bool NodeHandle::isHtml() const noexcept
 	return isHtmlDocument(d);
 }
 
-std::string NodeHandle::localName() const
+std::string_view NodeHandle::localNameView() const noexcept
 {
 	switch (kind)
 	{
 		case Kind::Element:
 		case Kind::ProcessingInstruction:
-			return std::string(lxq::dom::localName(node));
+			return lxq::dom::localName(node);
 		case Kind::Attribute:
-			return std::string(lxq::dom::attrLocalName(attr));
+			return lxq::dom::attrLocalName(attr);
 #ifdef LXQ_BACKEND_LIBXML2
 		case Kind::Namespace:
-			return (ns != nullptr && ns->prefix != nullptr) ? reinterpret_cast<const char *>(ns->prefix) : "";
+			return (ns != nullptr && ns->prefix != nullptr)
+			           ? std::string_view(reinterpret_cast<const char *>(ns->prefix))
+			           : std::string_view{};
 #endif
 		default:
-			return "";
+			return {};
 	}
+}
+
+std::string_view NodeHandle::namespaceUriView() const noexcept
+{
+	switch (kind)
+	{
+		case Kind::Element:
+			return lxq::dom::namespaceUri(node);
+		case Kind::Attribute:
+			return lxq::dom::attrNamespaceUri(attr);
+		default:
+			return {};
+	}
+}
+
+std::string_view NodeHandle::prefixView() const noexcept
+{
+	switch (kind)
+	{
+		case Kind::Element:
+			return lxq::dom::prefix(node);
+		case Kind::Attribute:
+			return lxq::dom::attrPrefix(attr);
+		default:
+			return {};
+	}
+}
+
+std::string NodeHandle::localName() const
+{
+	return std::string(localNameView());
 }
 
 std::string NodeHandle::namespaceUri() const
 {
-	switch (kind)
-	{
-		case Kind::Element:
-			return std::string(lxq::dom::namespaceUri(node));
-		case Kind::Attribute:
-			return std::string(lxq::dom::attrNamespaceUri(attr));
-		default:
-			return "";
-	}
+	return std::string(namespaceUriView());
 }
 
 std::string NodeHandle::prefix() const
 {
-	switch (kind)
-	{
-		case Kind::Element:
-			return std::string(lxq::dom::prefix(node));
-		case Kind::Attribute:
-			return std::string(lxq::dom::attrPrefix(attr));
-		default:
-			return "";
-	}
+	return std::string(prefixView());
 }
 
 std::string NodeHandle::nodeName() const

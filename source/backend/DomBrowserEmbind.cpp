@@ -94,6 +94,9 @@ BrowserAttachOptions parseAttachOptions(const emscripten::val &options)
 	opts.observe_mutations = readBool("observeMutations", opts.observe_mutations);
 	opts.pierce_shadow_dom = readBool("pierceShadowDom", opts.pierce_shadow_dom);
 	opts.auto_sync = readBool("autoSync", opts.auto_sync);
+	opts.skip_script_style = readBool("skipScriptStyle", opts.skip_script_style);
+	opts.skip_svg = readBool("skipSvg", opts.skip_svg);
+	opts.skip_whitespace_text = readBool("skipWhitespaceText", opts.skip_whitespace_text);
 	return opts;
 }
 
@@ -136,6 +139,15 @@ public:
 	}
 	[[nodiscard]] bool autoSync() const noexcept { return doc_ && doc_->autoSync(); }
 	[[nodiscard]] emscripten::val toJsVal() const { return doc_ ? doc_->toJsVal() : emscripten::val::null(); }
+	[[nodiscard]] emscripten::val root() const
+	{
+		if (!doc_)
+		{
+			return emscripten::val::null();
+		}
+		auto r = doc_->root();
+		return r.has_value() ? emscripten::val(LxqNode(*r)) : emscripten::val::null();
+	}
 
 	[[nodiscard]] emscripten::val find(const std::string &selector) const
 	{
@@ -206,6 +218,7 @@ EMSCRIPTEN_BINDINGS(lxq_browser)
 	    .function("setAutoSync", &LxqDocument::setAutoSync)
 	    .function("autoSync", &LxqDocument::autoSync)
 	    .function("toJsVal", &LxqDocument::toJsVal)
+	    .function("root", &LxqDocument::root)
 	    .function("find", &LxqDocument::find)
 #ifdef LXQ_HAS_XPATH3
 	    .function("findXPath", &LxqDocument::findXPath)

@@ -56,6 +56,7 @@ public:
 	[[nodiscard]] XdmValue evaluate(XPathContext &ctx) const override;
 	[[nodiscard]] std::string toString() const override;
 	[[nodiscard]] bool mayDependOnOuterPosition() const noexcept override { return false; }
+	[[nodiscard]] const XdmAtomicValue &value() const noexcept { return value_; }
 
 private:
 	XdmAtomicValue value_;
@@ -124,6 +125,8 @@ public:
 		return false;
 	}
 	[[nodiscard]] bool isNonNumericPredicate() const noexcept override { return !mayDependOnOuterPosition(); }
+	[[nodiscard]] bool isAbsolute() const noexcept { return isAbsolute_; }
+	[[nodiscard]] const std::vector<PathStep> &steps() const noexcept { return steps_; }
 
 private:
 	bool isAbsolute_{false};
@@ -227,6 +230,9 @@ public:
 				return false;
 		}
 	}
+	[[nodiscard]] Op op() const noexcept { return op_; }
+	[[nodiscard]] const XPathExprPtr &left() const noexcept { return left_; }
+	[[nodiscard]] const XPathExprPtr &right() const noexcept { return right_; }
 
 private:
 	Op op_;
