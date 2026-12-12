@@ -129,7 +129,9 @@ lxml2::xpath::XdmValue Document::EvaluateXPath(const lxml2::xpath::XPathExprPtr 
 	{
 		throw lxml2::XPathException("XPath expression is null", "XPTY0004");
 	}
-	lxml2::xpath::XPathContext ctx(lxml2::xpath::NodeHandle::fromNativeDoc(htmldoc_.get()));
+	lxq::NativeNodePtr docNode = lxq::dom::docAsNode(htmldoc_.get());
+	lxml2::xpath::XPathContext ctx(docNode != nullptr ? lxml2::xpath::NodeHandle::fromNativeDoc(htmldoc_.get())
+	                                                  : lxml2::xpath::NodeHandle::fromNativeNode(root_));
 	return expr->evaluate(ctx);
 }
 
@@ -152,5 +154,51 @@ QueryResult Document::FindXPath(std::string_view expr) const
 QueryResult Document::FindXPath(const lxml2::xpath::XPathExprPtr &expr) const
 {
 	return EvaluateXPath(expr).toQueryResult();
+}
+#endif
+
+#ifdef LXQ_BACKEND_BROWSER
+Document Document::fromBrowserSnapshot(lxq::browser::SnapshotData &&snapshot)
+{
+	Document doc;
+	finalizeDocument(doc.htmldoc_, doc.root_, lxq::browser::createFromSnapshot(std::move(snapshot)));
+	return doc;
+}
+
+#ifdef __EMSCRIPTEN__
+Document Document::fromBrowserDom(emscripten::val dom_node, bool observe_mutations)
+{
+	Document doc;
+	finalizeDocument(doc.htmldoc_, doc.root_, lxq::browser::attachDom(dom_node, observe_mutations));
+	return doc;
+}
+#endif
+
+bool Document::isStale() const noexcept
+{
+	return lxq::browser::isStale(htmldoc_.get());
+}
+
+bool Document::sync()
+{
+	if (!htmldoc_)
+	{
+		return false;
+	}
+	if (!lxq::browser::sync(htmldoc_.get()))
+	{
+		return false;
+	}
+	root_ = lxq::dom::docRoot(htmldoc_.get());
+	return root_ != nullptr;
+}
+
+bool Document::syncIfStale()
+{
+	if (!isStale())
+	{
+		return false;
+	}
+	return sync();
 }
 #endif

@@ -24,6 +24,8 @@ enum class NodeType
 
 #if defined(LXQ_BACKEND_LEXBOR)
 #include "backend/DomLexbor.h"
+#elif defined(LXQ_BACKEND_BROWSER)
+#include "backend/DomBrowser.h"
 #else
 #include "backend/DomLibXml2.h"
 #endif

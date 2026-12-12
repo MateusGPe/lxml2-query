@@ -9,6 +9,9 @@
 #include "DomBackend.h"
 #include "QueryResult.h"
 #include "Exceptions.h"
+#if defined(LXQ_BACKEND_BROWSER) && defined(__EMSCRIPTEN__)
+#include <emscripten/val.h>
+#endif
 #ifdef LXQ_HAS_XPATH3
 #include "xpath/XPathAst.h"
 #include "xpath/XPathContext.h"
@@ -35,8 +38,7 @@ public:
 	Document(const Document &) = delete;
 	Document &operator=(const Document &) = delete;
 
-	Document(Document &&other) noexcept
-		: htmldoc_(std::move(other.htmldoc_)), root_(other.root_)
+	Document(Document &&other) noexcept : htmldoc_(std::move(other.htmldoc_)), root_(other.root_)
 	{
 		other.root_ = nullptr;
 	}
@@ -68,7 +70,8 @@ public:
 #ifdef LXQ_HAS_XPATH3
 	[[nodiscard]] lxml2::xpath::XdmValue EvaluateXPath(std::string_view expr) const;
 	[[nodiscard]] lxml2::xpath::XdmValue EvaluateXPath(const lxml2::xpath::XPathExprPtr &expr) const;
-	[[nodiscard]] lxml2::xpath::XdmValue EvaluateXPath(std::string_view expr, const lxml2::xpath::XPathContext &ctx) const;
+	[[nodiscard]] lxml2::xpath::XdmValue EvaluateXPath(std::string_view expr,
+	                                                   const lxml2::xpath::XPathContext &ctx) const;
 
 	[[nodiscard]] QueryResult FindXPath(std::string_view expr) const;
 	[[nodiscard]] QueryResult FindXPath(const lxml2::xpath::XPathExprPtr &expr) const;
@@ -94,6 +97,16 @@ public:
 #endif
 
 	[[nodiscard]] bool isValid() const noexcept { return htmldoc_ && root_ != nullptr; }
+
+#ifdef LXQ_BACKEND_BROWSER
+	[[nodiscard]] static Document fromBrowserSnapshot(lxq::browser::SnapshotData &&snapshot);
+#ifdef __EMSCRIPTEN__
+	[[nodiscard]] static Document fromBrowserDom(emscripten::val dom_node, bool observe_mutations = true);
+#endif
+	[[nodiscard]] bool isStale() const noexcept;
+	bool sync();
+	bool syncIfStale();
+#endif
 
 protected:
 	std::unique_ptr<std::remove_pointer_t<lxq::NativeDocPtr>, void (*)(lxq::NativeDocPtr) noexcept> htmldoc_;

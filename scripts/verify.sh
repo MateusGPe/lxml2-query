@@ -116,8 +116,13 @@ if [[ "$MODE" != "quick" ]]; then
 	cmake --build --preset strict-lexbor --parallel
 	ctest --preset strict-lexbor
 
+	echo "==> [2b-browser/4] Strict build & tests (browser)"
+	cmake --preset strict-browser
+	cmake --build --preset strict-browser --parallel
+	ctest --preset strict-browser
+
 	if command -v clang++ >/dev/null 2>&1; then
-		echo "==> [2c/4] Strict Clang -Weverything build & tests (libxml2 & lexbor)"
+		echo "==> [2c/4] Strict Clang -Weverything build & tests (libxml2, lexbor & browser)"
 		cmake --preset strict-clang-libxml2
 		cmake --build --preset strict-clang-libxml2 --parallel
 		ctest --preset strict-clang-libxml2
@@ -125,6 +130,10 @@ if [[ "$MODE" != "quick" ]]; then
 		cmake --preset strict-clang-lexbor
 		cmake --build --preset strict-clang-lexbor --parallel
 		ctest --preset strict-clang-lexbor
+
+		cmake --preset strict-clang-browser
+		cmake --build --preset strict-clang-browser --parallel
+		ctest --preset strict-clang-browser
 	else
 		echo "    WARNING: clang++ not found; skipping Clang -Weverything strict builds." >&2
 	fi
@@ -138,7 +147,18 @@ if command -v clang-tidy >/dev/null 2>&1; then
 		if [[ -d "build-strict-clang-libxml2" ]]; then
 			TIDY_BUILD_DIR="build-strict-clang-libxml2"
 		fi
-		echo "$TIDY_FILES" | xargs -r clang-tidy -p "$TIDY_BUILD_DIR" --extra-arg=-Wno-unknown-warning-option
+		TIDY_BROWSER_DIR="build-strict-browser"
+		if [[ -d "build-strict-clang-browser" ]]; then
+			TIDY_BROWSER_DIR="build-strict-clang-browser"
+		fi
+		TIDY_CORE_FILES="$(echo "$TIDY_FILES" | grep -v '^source/backend/DomBrowser\.cpp$' || true)"
+		TIDY_BROWSER_FILES="$(echo "$TIDY_FILES" | grep '^source/backend/DomBrowser\.cpp$' || true)"
+		if [[ -n "$TIDY_CORE_FILES" ]]; then
+			echo "$TIDY_CORE_FILES" | xargs -r clang-tidy -p "$TIDY_BUILD_DIR" --extra-arg=-Wno-unknown-warning-option
+		fi
+		if [[ -n "$TIDY_BROWSER_FILES" ]]; then
+			echo "$TIDY_BROWSER_FILES" | xargs -r clang-tidy -p "$TIDY_BROWSER_DIR" --extra-arg=-Wno-unknown-warning-option
+		fi
 		echo "    clang-tidy passed on $(echo "$TIDY_FILES" | wc -l) translation unit(s)."
 	else
 		echo "    No changed source/*.cpp files to analyze."
@@ -148,7 +168,7 @@ else
 fi
 
 if [[ "$RUN_SANITIZERS" -eq 1 ]]; then
-	echo "==> [4a/4] Sanitizers (libxml2 & lexbor)"
+	echo "==> [4a/4] Sanitizers (libxml2, lexbor & browser)"
 	cmake --preset sanitizers-libxml2
 	cmake --build --preset sanitizers-libxml2 --parallel
 	ctest --preset sanitizers-libxml2
@@ -156,6 +176,10 @@ if [[ "$RUN_SANITIZERS" -eq 1 ]]; then
 	cmake --preset sanitizers-lexbor
 	cmake --build --preset sanitizers-lexbor --parallel
 	ctest --preset sanitizers-lexbor
+
+	cmake --preset sanitizers-browser
+	cmake --build --preset sanitizers-browser --parallel
+	ctest --preset sanitizers-browser
 fi
 
 if [[ "$RUN_COVERAGE" -eq 1 ]]; then

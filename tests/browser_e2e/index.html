@@ -1,0 +1,77 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>lxml2-query Browser E2E</title></head>
+<body>
+  <div id="app">
+    <nav id="main-nav">
+      <ul>
+        <li data-active="true"><a href="/home">Home</a></li>
+        <li data-active="false"><a href="/about">About</a></li>
+      </ul>
+    </nav>
+    <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40">
+      <circle cx="20" cy="20" r="15" />
+    </svg>
+  </div>
+  <div id="shadow-host"></div>
+  <div id="bench-root"></div>
+
+  <script src="browser_e2e.js"></script>
+  <script>
+    (async () => {
+      const report = { ok: false };
+      try {
+        const host = document.getElementById('shadow-host');
+        const shadow = host.attachShadow({ mode: 'open' });
+        shadow.innerHTML = '<span class="shadow-label">Shadow Hello</span>';
+
+        const benchRoot = document.getElementById('bench-root');
+        const frag = document.createDocumentFragment();
+        for (let i = 0; i < 2000; ++i) {
+          const row = document.createElement('div');
+          row.className = 'row';
+          row.setAttribute('data-even', (i % 2 === 0) ? 'true' : 'false');
+          const sp = document.createElement('span');
+          sp.className = 'val';
+          sp.textContent = 'item-' + i;
+          row.appendChild(sp);
+          frag.appendChild(row);
+        }
+        benchRoot.appendChild(frag);
+
+        const mod = await createLxqE2E();
+        const app = document.getElementById('app');
+        const suiteRes = mod.runLiveDomSuite(app, host, benchRoot);
+        if (!suiteRes.ok) {
+          report.error = suiteRes.error || 'runLiveDomSuite failed';
+        } else {
+          // Mutate live DOM and yield so MutationObserver fires
+          const ul = app.querySelector('ul');
+          const li = document.createElement('li');
+          li.className = 'dynamically-added';
+          li.textContent = 'Dynamic Item';
+          ul.appendChild(li);
+
+          await new Promise((r) => setTimeout(r, 20));
+          const mutRes = mod.checkMutationAndSync(suiteRes.obsDocPtr);
+          report.ok = !!mutRes.ok;
+          report.packMs = suiteRes.packMs;
+          report.cssMs = suiteRes.cssMs;
+          report.xpMs = suiteRes.xpMs;
+          report.mutation = mutRes;
+          if (!report.ok) {
+            report.error = mutRes.error || 'MutationObserver/sync check failed';
+          }
+        }
+      } catch (err) {
+        report.error = String(err && err.stack ? err.stack : err);
+      }
+      await fetch('/report', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(report)
+      });
+    })();
+  </script>
+</body>
+</html>

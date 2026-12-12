@@ -48,6 +48,17 @@
       }
     },
     {
+      "name": "strict-browser",
+      "displayName": "Strict (browser, -Werror)",
+      "inherits": "base",
+      "binaryDir": "${sourceDir}/build-strict-browser",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "LXML2_QUERY_BACKEND": "BROWSER",
+        "LXML2_QUERY_STRICT": "ON"
+      }
+    },
+    {
       "name": "strict-clang-libxml2",
       "displayName": "Strict Clang -Weverything (libxml2, -Werror)",
       "inherits": "base",
@@ -74,6 +85,19 @@
       }
     },
     {
+      "name": "strict-clang-browser",
+      "displayName": "Strict Clang -Weverything (browser, -Werror)",
+      "inherits": "base",
+      "binaryDir": "${sourceDir}/build-strict-clang-browser",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_CXX_COMPILER": "clang++",
+        "LXML2_QUERY_BACKEND": "BROWSER",
+        "LXML2_QUERY_STRICT": "ON"
+      }
+    },
+    {
       "name": "sanitizers-libxml2",
       "displayName": "Sanitizers (libxml2, ASan+UBSan)",
       "inherits": "base",
@@ -96,6 +120,17 @@
       }
     },
     {
+      "name": "sanitizers-browser",
+      "displayName": "Sanitizers (browser, ASan+UBSan)",
+      "inherits": "base",
+      "binaryDir": "${sourceDir}/build-san-browser",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "LXML2_QUERY_BACKEND": "BROWSER",
+        "LXML2_QUERY_SANITIZE": "ON"
+      }
+    },
+    {
       "name": "coverage",
       "displayName": "Coverage (gcov, libxml2)",
       "inherits": "base",
@@ -111,10 +146,13 @@
     { "name": "dev-libxml2", "configurePreset": "dev-libxml2" },
     { "name": "strict-libxml2", "configurePreset": "strict-libxml2" },
     { "name": "strict-lexbor", "configurePreset": "strict-lexbor" },
+    { "name": "strict-browser", "configurePreset": "strict-browser" },
     { "name": "strict-clang-libxml2", "configurePreset": "strict-clang-libxml2" },
     { "name": "strict-clang-lexbor", "configurePreset": "strict-clang-lexbor" },
+    { "name": "strict-clang-browser", "configurePreset": "strict-clang-browser" },
     { "name": "sanitizers-libxml2", "configurePreset": "sanitizers-libxml2" },
     { "name": "sanitizers-lexbor", "configurePreset": "sanitizers-lexbor" },
+    { "name": "sanitizers-browser", "configurePreset": "sanitizers-browser" },
     { "name": "coverage", "configurePreset": "coverage" }
   ],
   "testPresets": [
@@ -129,6 +167,11 @@
       "output": { "outputOnFailure": true }
     },
     {
+      "name": "strict-browser",
+      "configurePreset": "strict-browser",
+      "output": { "outputOnFailure": true }
+    },
+    {
       "name": "strict-clang-libxml2",
       "configurePreset": "strict-clang-libxml2",
       "output": { "outputOnFailure": true }
@@ -139,6 +182,11 @@
       "output": { "outputOnFailure": true }
     },
     {
+      "name": "strict-clang-browser",
+      "configurePreset": "strict-clang-browser",
+      "output": { "outputOnFailure": true }
+    },
+    {
       "name": "sanitizers-libxml2",
       "configurePreset": "sanitizers-libxml2",
       "output": { "outputOnFailure": true }
@@ -146,6 +194,11 @@
     {
       "name": "sanitizers-lexbor",
       "configurePreset": "sanitizers-lexbor",
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "sanitizers-browser",
+      "configurePreset": "sanitizers-browser",
       "output": { "outputOnFailure": true }
     },
     {

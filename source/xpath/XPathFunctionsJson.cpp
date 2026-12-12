@@ -312,7 +312,7 @@ XdmValue fnXmlToJson(const std::vector<XdmValue> &args, XPathContext &)
 	lxq::NativeNodePtr target = n.node;
 	if (n.kind == NodeHandle::Kind::Document && target != nullptr)
 	{
-		target = lxq::dom::docRoot(reinterpret_cast<lxq::NativeDocPtr>(target));
+		target = lxq::dom::docRoot(lxq::dom::ownerDoc(target));
 	}
 	jsoncons::ojson j = xmlNodeToJson(target);
 	std::string out;
