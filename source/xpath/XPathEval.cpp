@@ -1465,7 +1465,10 @@ std::string TryCatchExpr::toString() const
 	return "try { ... } catch ...";
 }
 
-[[noreturn]] XdmValue PlaceholderExpr::evaluate(XPathContext & /*ctx*/) const
+#if !defined(_MSC_VER)
+[[noreturn]]
+#endif
+XdmValue PlaceholderExpr::evaluate(XPathContext & /*ctx*/) const
 {
 	throw lxml2::XPathException("Unexpected '?' placeholder outside function call", "XPST0003");
 }

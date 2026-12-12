@@ -113,7 +113,6 @@ function(target_set_warnings)
         "-Wimplicit-fallthrough"
         "-Wcast-align"
         "-Wcast-qual"
-        "-Wnull-dereference"
         "-Wuseless-cast"
         "-Wlogical-op"
         "-Wduplicated-cond"
@@ -152,11 +151,14 @@ function(target_set_warnings)
       list(APPEND WarningFlags "/wd4251" "/wd4275")
     elseif(WGCC OR WCLANG)
       list(APPEND WarningFlags -Wno-switch-enum)
-      if(WCLANG)
+      if(WGCC)
+        list(APPEND WarningFlags -Wno-null-dereference)
+      elseif(WCLANG)
         list(
           APPEND
           WarningFlags
           -Wno-unknown-warning-option
+          -Wno-poison-system-directories
           -Wno-padded
           -Wno-covered-switch-default
           -Wno-unsafe-buffer-usage
@@ -172,7 +174,7 @@ function(target_set_warnings)
                                                        # recognize...
           list(APPEND WarningFlags -Wno-unused-command-line-argument)
         endif()
-      endif(WCLANG)
+      endif()
     endif()
   endif()
 
