@@ -9,7 +9,7 @@ endif()
 
 project(
   "lxml2-query"
-  VERSION 0.3.0
+  VERSION 0.3.1
   LANGUAGES C CXX)
 
 set(PROJECT_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/include")
