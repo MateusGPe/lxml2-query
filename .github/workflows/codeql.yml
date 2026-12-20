@@ -69,7 +69,7 @@ jobs:
             -DLXML2_QUERY_TESTS=ON \
             -DLXML2_QUERY_CONFORMANCE_TESTS=OFF \
             $BACKEND_FLAGS
-          cmake --build build-codeql-${{ matrix.backend }} --parallel
+          cmake --build build-codeql-${{ matrix.backend }} --parallel 2
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@v3
