@@ -94,4 +94,6 @@ bool isAbstractTypeName(std::string_view name) noexcept;
 double parseXsdDouble(std::string_view sv, const char *targetLabel = "xs:double");
 DecimalSciParts decomposeShortestDouble(double v);
 
+bool utf8procMapString(std::string_view input, int options, std::string &out);
+
 } // namespace lxml2::xpath::detail

@@ -1,0 +1,1 @@
+<script>if (a < b && c > d) { return '</div>'; }</script><style>div > p { color: red; }</style>

@@ -1,0 +1,1 @@
+let $m := map { 'k': [1, 2, 3] } return $m?k?2

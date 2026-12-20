@@ -223,5 +223,19 @@ namespace lxml2query
         QueryResult multiRoot(overlapping);
         QueryResult deduped = multiRoot.Find("p");
         EXPECT_EQ(deduped.size(), 2u);
+
+        // Move constructor from NodeSet, vector with nullptr node, operator() cache population
+        QueryResult::NodeSet movedSet;
+        movedSet.insert(div1);
+        QueryResult fromMoved(std::move(movedSet));
+        EXPECT_EQ(fromMoved().size(), 1u);
+
+        std::vector<lxq::NativeNodePtr> withNull{nullptr, div1};
+        QueryResult resWithNull(withNull);
+        EXPECT_EQ(resWithNull.Find("p").size(), 2u);
+        EXPECT_EQ(resWithNull().size(), 2u);
+        EXPECT_TRUE(resWithNull.at(0).has_value());
+        EXPECT_FALSE(resWithNull.at(99).has_value());
+        EXPECT_EQ(resWithNull.toVector().size(), 2u);
     }
     } // namespace lxml2query

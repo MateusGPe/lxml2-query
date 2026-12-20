@@ -286,6 +286,10 @@ namespace lxml2query
 
         AttributeSelector classIcase(AttributeSelector::Operator::Includes, "class", "Bar", true);
         EXPECT_EQ(classIcase.toString(), "[class~=\"bar\" i]");
+
+        AttributeSelector anyNs(AttributeSelector::Operator::Exists, "href", "", false, Selector::NsMode::Any, "");
+        EXPECT_EQ(anyNs.toString(), "[*|href]");
+        EXPECT_FALSE(anyNs.matches(nullptr));
     }
 
 #ifdef LXQ_CSS_USE_RE2

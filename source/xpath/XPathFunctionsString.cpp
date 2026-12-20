@@ -1,4 +1,5 @@
 #include "xpath/detail/XPathFunctionsInternal.h"
+#include "xpath/detail/XPathTypesInternal.h"
 #include "Helpers.h"
 
 #include <algorithm>
@@ -183,17 +184,11 @@ XdmValue fnNormalizeUnicode(const std::vector<XdmValue> &args, XPathContext &)
 	{
 		return XdmValue::fromString("");
 	}
-	utf8proc_uint8_t *mapped = nullptr;
-	utf8proc_ssize_t len =
-	    utf8proc_map(reinterpret_cast<const utf8proc_uint8_t *>(s.data()), static_cast<utf8proc_ssize_t>(s.size()),
-	                 &mapped, static_cast<utf8proc_option_t>(opts));
-	if (len < 0 || mapped == nullptr)
+	std::string out;
+	if (!detail::utf8procMapString(s, opts, out))
 	{
-		std::free(mapped);
 		throw lxml2::XPathException("Unicode normalization failed", "FOCH0003");
 	}
-	std::string out(reinterpret_cast<const char *>(mapped), static_cast<std::size_t>(len));
-	std::free(mapped);
 	return XdmValue::fromString(std::move(out));
 }
 

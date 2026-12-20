@@ -1,7 +1,9 @@
 #include <gtest/gtest.h>
 #include "Document.h"
+#include "Html5Parser.h"
 #include "Node.h"
 #include "QueryResult.h"
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -241,6 +243,59 @@ namespace lxml2query
 		// Foreign namespaces & attributes in XPath 3.1
 		EXPECT_EQ(doc.EvaluateXPath("string(//Q{http://www.w3.org/2000/svg}svg/@viewBox)").stringValue(), "0 0 10 10");
 		EXPECT_EQ(doc.FindXPath("//Q{http://www.w3.org/1998/Math/MathML}mi[text()='x']").size(), 1u);
+	}
+#endif
+
+#ifdef LXQ_HAS_HTML5
+	TEST(Html5ParserTest, DoctypePublicSystemIdsCommentsCdataAndEmptyTemplates)
+	{
+		// DOCTYPE with PUBLIC and SYSTEM identifiers
+		Document doc;
+		ASSERT_TRUE(doc.parseMemory(
+			"<!DOCTYPE html PUBLIC \"-//W3C//DTD HTML 4.01//EN\" \"http://www.w3.org/TR/html4/strict.dtd\">"
+			"<html><body>"
+			"<!----><!-- non-empty -->"
+			"<template id='empty-tpl'></template>"
+			"<svg><desc><![CDATA[raw <svg> & data]]></desc></svg>"
+			"<math><mi>y</mi></math>"
+			"<div data-empty='' data-val='ok'></div>"
+			"</body></html>"));
+
+		EXPECT_TRUE(doc.isValid());
+		EXPECT_EQ(doc.Find("template#empty-tpl").size(), 1u);
+		EXPECT_EQ(doc.Find("math mi").size(), 1u);
+		auto div = doc.Find("div").at(0);
+		ASSERT_TRUE(div.has_value());
+		EXPECT_EQ(div->Attribute("data-empty"), "");
+		EXPECT_EQ(div->Attribute("data-val"), "ok");
+
+		// Empty input returns false / nullptr
+		Document emptyDoc;
+		EXPECT_FALSE(emptyDoc.parseMemory(""));
+		EXPECT_EQ(lxml2::parseHtml5MemoryToXmlDoc(""), nullptr);
+
+		// Missing file returns nullptr
+		EXPECT_EQ(lxml2::parseHtml5FileToXmlDoc("/nonexistent/path/lxml2_query_missing.html"), nullptr);
+
+		// Zero-byte file returns nullptr
+		const std::string zeroPath = "/tmp/lxml2_query_zero_html5.html";
+		{
+			std::ofstream ofs(zeroPath, std::ios::binary | std::ios::trunc);
+			ASSERT_TRUE(ofs.is_open());
+		}
+		EXPECT_EQ(lxml2::parseHtml5FileToXmlDoc(zeroPath), nullptr);
+		std::remove(zeroPath.c_str());
+
+		// Valid file parses cleanly
+		const std::string validPath = "/tmp/lxml2_query_valid_html5.html";
+		{
+			std::ofstream ofs(validPath, std::ios::binary | std::ios::trunc);
+			ofs << "<!DOCTYPE html><html><body><p id='f'>from file</p></body></html>";
+		}
+		xmlDocPtr parsedFile = lxml2::parseHtml5FileToXmlDoc(validPath);
+		ASSERT_NE(parsedFile, nullptr);
+		xmlFreeDoc(parsedFile);
+		std::remove(validPath.c_str());
 	}
 #endif
 #endif

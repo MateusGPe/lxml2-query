@@ -1,0 +1,1 @@
+span/* comment */[id]/* c */:not([id='1'])

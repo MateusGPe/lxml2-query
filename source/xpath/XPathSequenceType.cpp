@@ -47,10 +47,11 @@ std::vector<std::string_view> splitTopLevelComma(std::string_view s)
 		}
 		else if (c == ')' || c == '}' || c == ']')
 		{
-			if (depth > 0)
+			if (depth == 0)
 			{
-				--depth;
+				throw lxml2::ParseException("Unmatched closing delimiter in SequenceType", i);
 			}
+			--depth;
 		}
 		else if (c == ',' && depth == 0)
 		{

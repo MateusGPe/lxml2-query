@@ -129,4 +129,59 @@ namespace lxml2query
         EXPECT_FALSE(unarySelector.matches(textNode));
         freeNode(node);
     }
+
+    TEST(UnarySelectorTest, IsWhereHasRelativeAndNullSelectorEdgeCases)
+    {
+        lxq::NativeNodePtr doc = createNode("<div><a id='a'>txt<!--c--></a><b id='b'><span>x</span></b></div>");
+        ASSERT_NE(doc, nullptr);
+        lxq::NativeNodePtr a = lxq::dom::firstChild(doc);
+        ASSERT_NE(a, nullptr);
+
+        UnarySelector nullNot(UnarySelector::Operator::Not, nullptr);
+        UnarySelector nullIs(UnarySelector::Operator::Is, nullptr);
+        UnarySelector nullWhere(UnarySelector::Operator::Where, nullptr);
+        UnarySelector nullHas(UnarySelector::Operator::HasDescendant, nullptr);
+        UnarySelector nullHasChild(UnarySelector::Operator::HasChild, nullptr);
+        EXPECT_FALSE(nullNot.matches(a));
+        EXPECT_FALSE(nullIs.matches(a));
+        EXPECT_FALSE(nullWhere.matches(a));
+        EXPECT_FALSE(nullHas.matches(a));
+        EXPECT_FALSE(nullHasChild.matches(a));
+        EXPECT_EQ(nullIs.toString(), ":is()");
+        EXPECT_EQ(nullWhere.toString(), ":where()");
+        EXPECT_EQ(nullHasChild.toString(), ":has-child()");
+
+        // :has with empty selector branch, following sibling (+ / ~), and descendant
+        auto spanSel = SelectorParser::Create("span");
+        std::vector<UnarySelector::HasBranch> branches;
+        branches.push_back({' ', nullptr, ""});
+        branches.push_back({'+', spanSel, "+ span"});
+        branches.push_back({' ', spanSel, "span"});
+        UnarySelector hasRel(std::move(branches));
+        EXPECT_EQ(hasRel.toString(), ":has(, + span, span)");
+        EXPECT_TRUE(hasRel.matches(a)); // matches b > span via '+' following branch
+
+        // Descendant-only HasRelative on element with no children vs with matching child
+        std::vector<UnarySelector::HasBranch> descBranches;
+        descBranches.push_back({' ', spanSel, "span"});
+        UnarySelector hasRelDesc(std::move(descBranches));
+        EXPECT_FALSE(hasRelDesc.matches(a));
+        EXPECT_TRUE(hasRelDesc.matches(doc));
+
+        // HasChild skips non-element children (text/comment)
+        UnarySelector hasChildSpan(UnarySelector::Operator::HasChild, spanSel);
+        EXPECT_FALSE(hasChildSpan.matches(a));
+
+        // Null-node & null-operand safety guards
+        EXPECT_FALSE(hasRel.matches(nullptr));
+        EXPECT_FALSE(hasChildSpan.matches(nullptr));
+        UnarySelector notNull(UnarySelector::Operator::Not, nullptr);
+        EXPECT_FALSE(notNull.matches(a));
+        UnarySelector hasDescNull(UnarySelector::Operator::HasDescendant, nullptr);
+        EXPECT_FALSE(hasDescNull.matches(a));
+        UnarySelector hasChildNull(UnarySelector::Operator::HasChild, nullptr);
+        EXPECT_FALSE(hasChildNull.matches(a));
+
+        freeNode(doc);
+    }
     } // namespace lxml2query

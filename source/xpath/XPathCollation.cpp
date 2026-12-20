@@ -1,12 +1,46 @@
 #include "xpath/XPathCollation.h"
+#include "xpath/detail/XPathTypesInternal.h"
 #include "Exceptions.h"
 #include "Helpers.h"
 
-#include <cstdlib>
+#include <algorithm>
 #include <utf8proc.h>
+#include <vector>
 
 namespace lxml2::xpath
 {
+
+namespace detail
+{
+
+bool utf8procMapString(std::string_view input, int options, std::string &out)
+{
+	const auto *src = reinterpret_cast<const utf8proc_uint8_t *>(input.data());
+	const auto srcLen = static_cast<utf8proc_ssize_t>(input.size());
+	const auto opts = static_cast<utf8proc_option_t>(options);
+
+	// Always pass a non-null buffer to utf8proc_decompose to avoid upstream
+	// NULL + wpos pointer-overflow UB in utf8proc_decompose_custom.
+	std::vector<utf8proc_int32_t> buf(std::max<std::size_t>(input.size() + 1, 16));
+	utf8proc_ssize_t len = utf8proc_decompose(src, srcLen, buf.data(), static_cast<utf8proc_ssize_t>(buf.size()), opts);
+	if (len >= 0 && static_cast<std::size_t>(len) >= buf.size())
+	{
+		buf.resize(static_cast<std::size_t>(len) + 1);
+		len = utf8proc_decompose(src, srcLen, buf.data(), static_cast<utf8proc_ssize_t>(buf.size()), opts);
+	}
+	if (len >= 0)
+	{
+		len = utf8proc_reencode(buf.data(), len, opts);
+	}
+	if (len < 0)
+	{
+		return false;
+	}
+	out.assign(reinterpret_cast<const char *>(buf.data()), static_cast<std::size_t>(len));
+	return true;
+}
+
+} // namespace detail
 
 namespace
 {
@@ -19,17 +53,11 @@ std::string utf8CaseFold(std::string_view s)
 	{
 		return {};
 	}
-	utf8proc_uint8_t *folded = nullptr;
-	utf8proc_ssize_t len =
-	    utf8proc_map(reinterpret_cast<const utf8proc_uint8_t *>(s.data()), static_cast<utf8proc_ssize_t>(s.size()),
-	                 &folded, static_cast<utf8proc_option_t>(UTF8PROC_STABLE | UTF8PROC_COMPOSE | UTF8PROC_CASEFOLD));
-	if (len < 0 || folded == nullptr)
+	std::string out;
+	if (!detail::utf8procMapString(s, UTF8PROC_STABLE | UTF8PROC_COMPOSE | UTF8PROC_CASEFOLD, out))
 	{
-		std::free(folded);
 		return std::string(s);
 	}
-	std::string out(reinterpret_cast<const char *>(folded), static_cast<std::size_t>(len));
-	std::free(folded);
 	return out;
 }
 

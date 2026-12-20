@@ -1,50 +1,7 @@
-#include <gtest/gtest.h>
-#include "TestsUtils.hpp"
+#include "BinarySelectorTestMocks.hpp"
 
 namespace lxml2query
 {
-    class MockSelector : public Selector
-    {
-    public:
-        MockSelector(bool match) : match_(match) {}
-	    using Selector::matches;
-	    bool matches(lxq::NativeNodePtr /*node*/) const override { return match_; }
-	    std::string toString() const override { return match_ ? "MockTrue" : "MockFalse"; }
-
-	private:
-	    bool match_;
-    };
-
-    class MockName : public Selector
-    {
-    public:
-        MockName(const std::string &match) : match_(match) {}
-	    using Selector::matches;
-	    bool matches(lxq::NativeNodePtr node) const override
-	    {
-		    const std::string_view name = lxq::dom::localName(node);
-		    bool result = (name == match_);
-		    GTEST_LOG_(INFO) << "node->name: " << name << " == " << match_ << " = " << std::boolalpha << result;
-		    return result;
-	    }
-	    std::string toString() const override { return match_; }
-
-	private:
-	    std::string match_;
-    };
-
-    class MockAlphaSelector : public Selector
-    {
-    public:
-        MockAlphaSelector(bool match) : match_(match) {}
-	    using Selector::matches;
-	    bool matches(lxq::NativeNodePtr /*node*/) const override { return match_; }
-	    std::string toString() const override { return match_ ? "alpha" : "beta"; }
-
-	private:
-	    bool match_;
-    };
-
     TEST(BinarySelectorTest, Union_TrueTrue)
     {
         auto lselector = std::make_shared<MockSelector>(true);
@@ -265,57 +222,6 @@ namespace lxml2query
         freeNode(node);
     }
 
-    TEST(BinarySelectorTest, ToString_Union)
-    {
-        auto lselector = std::make_shared<MockSelector>(true);
-        auto rselector = std::make_shared<MockSelector>(false);
-        BinarySelector selector(BinarySelector::Operator::Union, lselector, rselector);
-        EXPECT_EQ(selector.toString(), "MockTrue, MockFalse");
-    }
-
-    TEST(BinarySelectorTest, ToString_Intersection)
-    {
-        auto lselector = std::make_shared<MockSelector>(true);
-        auto rselector = std::make_shared<MockSelector>(false);
-        BinarySelector selector(BinarySelector::Operator::Intersection, lselector, rselector);
-        EXPECT_EQ(selector.toString(), "MockTrue MockFalse");
-    }
-
-    TEST(BinarySelectorTest, ToString_Child)
-    {
-        auto lselector = std::make_shared<MockSelector>(true);
-        auto rselector = std::make_shared<MockSelector>(false);
-        BinarySelector selector(BinarySelector::Operator::Child, lselector, rselector);
-        EXPECT_EQ(selector.toString(), "MockTrue > MockFalse");
-    }
-
-    TEST(BinarySelectorTest, ToString_Descendant)
-    {
-        auto lselector = std::make_shared<MockSelector>(true);
-        auto rselector = std::make_shared<MockSelector>(false);
-        BinarySelector selector(BinarySelector::Operator::Descendant, lselector, rselector);
-        EXPECT_EQ(selector.toString(), "MockTrue MockFalse");
-    }
-
-    TEST(BinarySelectorTest, ToString_Adjacent)
-    {
-        auto lselector = std::make_shared<MockSelector>(true);
-        auto rselector = std::make_shared<MockSelector>(false);
-        BinarySelector selector(lselector, rselector, true);
-        EXPECT_EQ(selector.toString(), "MockTrue + MockFalse");
-
-        BinarySelector selector2(lselector, rselector, false);
-        EXPECT_EQ(selector2.toString(), "MockTrue ~ MockFalse");
-    }
-
-    TEST(BinarySelectorTest, ToString_Descendant_Alphanumeric)
-    {
-        auto lselector = std::make_shared<MockSelector>(true);
-        auto rselector = std::make_shared<MockAlphaSelector>(true);
-        BinarySelector selector(BinarySelector::Operator::Descendant, lselector, rselector);
-        EXPECT_EQ(selector.toString(), "MockTrue alpha");
-    }
-
     TEST(BinarySelectorTest, Adjacent_NonElementSibling)
     {
         lxq::NativeNodePtr node = createNode("<parent><sibling1></sibling1><sibling2></sibling2></parent>");
@@ -426,12 +332,4 @@ namespace lxml2query
         freeNode(root);
     }
 
-    TEST(BinarySelectorTest, NullSelectorSafety)
-    {
-        lxq::NativeNodePtr node = createNode("<test/>");
-        BinarySelector selector(BinarySelector::Operator::Child, nullptr, nullptr);
-        EXPECT_FALSE(selector.matches(node));
-        EXPECT_FALSE(selector.matches(nullptr));
-        freeNode(node);
-    }
-    } // namespace lxml2query
+} // namespace lxml2query

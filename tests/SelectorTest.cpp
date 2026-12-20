@@ -167,4 +167,34 @@ namespace lxml2query
 	    EXPECT_TRUE(notFocus->matches(node));
 	    freeNode(node);
     }
+
+    TEST(SelectorTest, BaseSelectorTraversalAndMatchAllIntoCoverage)
+    {
+        struct ExposedSelector : Selector
+        {
+            using Selector::matchAllInto;
+        };
+        ExposedSelector base;
+        EXPECT_TRUE(base.MatchAll(nullptr).empty());
+        EXPECT_TRUE(base.MatchAllOrdered(nullptr).empty());
+
+        lxq::NativeNodePtr root = createNode("<div><p>text</p><!--cm--><span><em/></span></div>");
+        ASSERT_NE(root, nullptr);
+        EXPECT_EQ(base.MatchAll(root).size(), 4u);
+        EXPECT_EQ(base.MatchAllOrdered(root).size(), 4u);
+
+        Selector::NodeList list;
+        std::unordered_set<lxq::NativeNodePtr> seen;
+        base.matchAllInto(root, list, seen);
+        EXPECT_EQ(list.size(), 4u);
+        // Second call deduplicates every node
+        base.matchAllInto(root, list, seen);
+        EXPECT_EQ(list.size(), 4u);
+
+        // Non-element root with children skipped in matching
+        lxq::NativeNodePtr textNode = lxq::dom::firstChild(lxq::dom::firstChild(root));
+        EXPECT_TRUE(base.MatchAllOrdered(textNode).empty());
+
+        freeNode(root);
+    }
     } // namespace lxml2query

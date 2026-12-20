@@ -1,0 +1,1 @@
+fn:round(-0.5), fn:round-half-to-even(2.5), fn:round-half-to-even(3.5)

@@ -123,4 +123,25 @@ namespace lxml2query
         freeNode(node);
     }
 #endif
+
+    TEST(TextSelectorTest, NullAndNonElementAndAllToStrings)
+    {
+        TextSelector contains(TextSelector::Operator::Contains, "hi");
+        TextSelector own(TextSelector::Operator::OwnContains, "hi");
+        TextSelector matches(TextSelector::Operator::Matches, "hi");
+        TextSelector matchesOwn(TextSelector::Operator::MatchesOwn, "hi");
+        EXPECT_EQ(contains.toString(), ":contains(hi)");
+        EXPECT_EQ(own.toString(), ":contains-own(hi)");
+        EXPECT_EQ(matches.toString(), ":matches(hi)");
+        EXPECT_EQ(matchesOwn.toString(), ":matches-own(hi)");
+
+        lxq::NativeNodePtr div = createNode("<div>hi<span>bye</span></div>");
+        lxq::NativeNodePtr textNode = lxq::dom::firstChild(div);
+        EXPECT_FALSE(contains.matches(textNode));
+        EXPECT_FALSE(own.matches(nullptr));
+        EXPECT_FALSE(matches.matches(textNode));
+        EXPECT_FALSE(matchesOwn.matches(nullptr));
+        EXPECT_TRUE(own.matches(div));
+        freeNode(div);
+    }
     } // namespace lxml2query
